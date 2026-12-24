@@ -11,6 +11,7 @@ import {
   CardTitle,
   EmptyState,
   PageContainer,
+  PageHeader,
   Skeleton,
   useDelayedPending,
 } from "@taskdesk/ui";
@@ -69,14 +70,10 @@ export function PortalAnnouncementsList({
   return (
     <PageContainer scroll={false} gutter="responsive" width="4xl">
       <PortalPageTitle title={t("portal:announcements.title")} />
-      <header className="space-y-1">
-        <h1 className="font-semibold text-xl/7">
-          {t("portal:announcements.title")}
-        </h1>
-        <p className="text-sm/5.5 text-muted-foreground">
-          {t("portal:announcements.description")}
-        </p>
-      </header>
+      <PageHeader
+        title={t("portal:announcements.title")}
+        description={t("portal:announcements.description")}
+      />
       <PortalAnnouncementsTabs />
       {!announcements.isError &&
       (announcements.isPending || placeholderVisible) ? (

@@ -280,6 +280,19 @@ export function useNotificationClick() {
         return;
       }
 
+      if (
+        notification.kind === "budget.threshold_reached" &&
+        notification.resourceType === "project" &&
+        notification.resourceId
+      ) {
+        void navigate({
+          href: routes.projectSettingsBudget.build({
+            projectId: notification.resourceId,
+          }),
+        });
+        return;
+      }
+
       const workItemHref = getWorkItemNotificationHref(notification);
       if (workItemHref) {
         void navigate({ href: workItemHref });

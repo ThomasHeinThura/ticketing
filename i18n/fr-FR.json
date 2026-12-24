@@ -2615,7 +2615,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Lues",
+			"clearRead": "Effacer les notifications lues",
+			"emptyRead": "Aucune notification lue",
+			"preview": "Aperçu de la notification",
+			"openTarget": "Ouvrir la destination",
+			"projectBudget": "Ouvrir le budget du projet"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2639,6 +2645,11 @@
 		"openNotifications": "Ouvrir les notifications",
 		"settingsSearch": {
 			"title": "Paramètres"
+		},
+		"allTasks": {
+			"title": "Toutes les tâches",
+			"emptyTitle": "Aucune tâche trouvée",
+			"emptyDescription": "Aucune tâche accessible dans cet espace de travail."
 		}
 	},
 	"notifications": {
@@ -2706,7 +2717,10 @@
 			"days_many": "{{count}} jours",
 			"hours_many": "{{count}} heures"
 		},
-		"newCount_many": "{{count}} nouvelles"
+		"newCount_many": "{{count}} nouvelles",
+		"clearReadDialogTitle": "Effacer les notifications lues ?",
+		"clearReadDialogDescription": "Les notifications lues seront supprimées définitivement. Les notifications non lues resteront dans la boîte de réception.",
+		"clearError": "Impossible d’effacer les notifications. Réessayez."
 	},
 	"activity": {
 		"assignedToSelf": "s'est assigné la {{term_work_item_one}}",
@@ -3487,7 +3501,17 @@
 			"saveTooLarge": "Cet arrangement est trop volumineux pour être enregistré.",
 			"saveFailed": "L'ordre n'a pas pu être enregistré. Réessayez.",
 			"savePending": "Pas encore enregistré. Une nouvelle tentative aura lieu à la prochaine synchronisation.",
-			"saveTooLargeDrag": "{{name}} n'a pas été déplacé, car cet arrangement est trop volumineux pour être enregistré."
+			"saveTooLargeDrag": "{{name}} n'a pas été déplacé, car cet arrangement est trop volumineux pour être enregistré.",
+			"listView": "Affichage en liste des projets",
+			"gridView": "Grille",
+			"tableView": "Tableau",
+			"openProject": "Ouvrir {{name}}",
+			"totalWorkItems": "éléments de travail",
+			"summary": {
+				"active": "Projets actifs",
+				"overdueProjects": "Projets avec des tâches en retard",
+				"atRisk": "Projets à risque"
+			}
 		},
 		"search": {
 			"pageTitle": "Rechercher",
@@ -6853,7 +6877,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "Impossible de charger les personnes.",
+				"peopleEmpty": "Aucune personne ne correspond à votre recherche."
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

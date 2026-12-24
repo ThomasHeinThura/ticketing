@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   Badge,
@@ -14,13 +14,16 @@ import {
   TabsTrigger,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import PageTitle from "@/components/page-title";
 import WorkItemList from "@/components/work-item/work-item-list";
+import { refreshMyWorkQueries } from "@/components/work-item/work-item-save";
 import { postWorkItemSearch } from "@/fetchers/work-item/search-work-items";
 import useGetMyApprovals from "@/hooks/queries/approval/use-get-my-approvals";
+import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
+import { useNativeWorkItemRealtime } from "@/hooks/use-native-work-item-realtime";
 import { formatDateMedium } from "@/lib/format";
 import type { AgentMyWorkLens } from "@/lib/routes";
 import type { WorkItemFilter } from "@/lib/work-item-filter";
@@ -34,6 +37,8 @@ const WorkItemSidePane = lazy(
 );
 
 const OPEN_STATE_GROUPS = ["backlog", "unstarted", "started"];
+const MAX_WORKSPACE_REALTIME_TOPICS = 16;
+const EMPTY_PROJECTS: never[] = [];
 
 const LENS_FILTER: Record<"assigned" | "watching", WorkItemFilter> = {
   assigned: {
@@ -59,11 +64,13 @@ const LENS_FILTER: Record<"assigned" | "watching", WorkItemFilter> = {
  * (`GET /api/me/approvals`).
  */
 export default function MyWork({
+  scope = "mine",
   lens,
   item,
   onLensChange,
   onItemChange,
 }: {
+  scope?: "mine" | "all";
   lens: AgentMyWorkLens;
   item: string | undefined;
   onLensChange: (lens: AgentMyWorkLens) => void;
@@ -72,25 +79,46 @@ export default function MyWork({
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-4 p-4">
-      <PageTitle title={t("navigation:sidebar.myWork")} />
-      <h1 className="sr-only">{t("navigation:sidebar.myWork")}</h1>
-      <Tabs
-        value={lens}
-        onValueChange={(value) => onLensChange(value as AgentMyWorkLens)}
-      >
-        <TabsList className="bg-sidebar gap-2">
-          <TabsTrigger value="assigned">
-            {t("navigation:myWork.assigned")}
-          </TabsTrigger>
-          <TabsTrigger value="watching">
-            {t("navigation:myWork.watching")}
-          </TabsTrigger>
-          <TabsTrigger value="approvals">
-            {t("navigation:myWork.approvals")}
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
-      {lens === "approvals" ? <MyApprovals /> : <MyWorkItems lens={lens} />}
+      <PageTitle
+        title={t(
+          scope === "all"
+            ? "navigation:allTasks.title"
+            : "navigation:sidebar.myWork",
+        )}
+      />
+      <h1 className="sr-only">
+        {t(
+          scope === "all"
+            ? "navigation:allTasks.title"
+            : "navigation:sidebar.myWork",
+        )}
+      </h1>
+      {scope === "mine" ? (
+        <Tabs
+          value={lens}
+          onValueChange={(value) => onLensChange(value as AgentMyWorkLens)}
+        >
+          <TabsList className="bg-sidebar gap-2">
+            <TabsTrigger value="assigned">
+              {t("navigation:myWork.assigned")}
+            </TabsTrigger>
+            <TabsTrigger value="watching">
+              {t("navigation:myWork.watching")}
+            </TabsTrigger>
+            <TabsTrigger value="approvals">
+              {t("navigation:myWork.approvals")}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      ) : null}
+      {lens === "approvals" && scope !== "all" ? (
+        <MyApprovals />
+      ) : (
+        <MyWorkItems
+          lens={lens === "watching" ? "watching" : "assigned"}
+          scope={scope}
+        />
+      )}
       {item ? (
         <Suspense fallback={null}>
           <WorkItemSidePane
@@ -103,21 +131,90 @@ export default function MyWork({
   );
 }
 
-function MyWorkItems({ lens }: { lens: "assigned" | "watching" }) {
+function MyWorkItems({
+  lens,
+  scope,
+}: {
+  lens: "assigned" | "watching";
+  scope: "mine" | "all";
+}) {
   const { t } = useTranslation();
   const { data: workspace } = useActiveWorkspace();
+  const queryClient = useQueryClient();
+  const {
+    data: projects = EMPTY_PROJECTS,
+    isError: projectsError,
+    isSuccess: projectsLoaded,
+  } = useGetProjects({
+    workspaceId: workspace?.id ?? "",
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+  });
+  const projectIdsKey = projects
+    .map((project) => project.id)
+    .sort()
+    .join("\0");
+  const projectSnapshot = useRef<
+    { workspaceId: string; key?: string } | undefined
+  >(undefined);
+  useEffect(() => {
+    if (!workspace?.id) {
+      projectSnapshot.current = undefined;
+      return;
+    }
+    if (projectSnapshot.current?.workspaceId !== workspace.id) {
+      projectSnapshot.current = { workspaceId: workspace.id };
+    }
+    if (!projectsLoaded || projectsError) return;
+    if (projectSnapshot.current.key === undefined) {
+      projectSnapshot.current.key = projectIdsKey;
+      return;
+    }
+    if (projectSnapshot.current.key !== projectIdsKey) {
+      projectSnapshot.current.key = projectIdsKey;
+      void refreshMyWorkQueries(queryClient, workspace.id);
+    }
+  }, [
+    projectIdsKey,
+    projectsError,
+    projectsLoaded,
+    queryClient,
+    workspace?.id,
+  ]);
+  const topics = useMemo(
+    () =>
+      projects
+        .map((project) => `project:${project.id}`)
+        .sort()
+        .slice(0, MAX_WORKSPACE_REALTIME_TOPICS),
+    [projects],
+  );
+  const { status: realtimeStatus } = useNativeWorkItemRealtime(topics);
   const [sort, setSort] = useState<WorkItemSortField>("dueDate");
   const [dir, setDir] = useState<WorkItemSortDirection>("asc");
   const sortField = sort === "position" ? "key" : sort;
   const results = useInfiniteQuery({
-    queryKey: ["my-work", workspace?.id, lens, sortField, dir],
+    queryKey: [
+      "my-work",
+      workspace?.id,
+      scope === "all" ? "all" : lens,
+      sortField,
+      dir,
+    ],
     enabled: !!workspace?.id,
+    refetchInterval:
+      projects.length > MAX_WORKSPACE_REALTIME_TOPICS ||
+      realtimeStatus !== "available" ||
+      projectsError
+        ? 30_000
+        : false,
+    refetchIntervalInBackground: false,
     refetchOnMount: "always",
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       postWorkItemSearch({
         workspaceId: workspace?.id as string,
-        filter: LENS_FILTER[lens],
+        ...(scope === "all" ? {} : { filter: LENS_FILTER[lens] }),
         sort: [{ field: sortField, order: dir }],
         cursor: pageParam,
         signal,
@@ -135,8 +232,16 @@ function MyWorkItems({ lens }: { lens: "assigned" | "watching" }) {
       isLoading={results.isPending || !workspace}
       isError={results.isError}
       isFiltered
-      emptyTitle={t(`navigation:myWork.empty.${lens}Title`)}
-      emptyDescription={t(`navigation:myWork.empty.${lens}Description`)}
+      emptyTitle={t(
+        scope === "all"
+          ? "navigation:allTasks.emptyTitle"
+          : `navigation:myWork.empty.${lens}Title`,
+      )}
+      emptyDescription={t(
+        scope === "all"
+          ? "navigation:allTasks.emptyDescription"
+          : `navigation:myWork.empty.${lens}Description`,
+      )}
       sort={sort}
       dir={dir}
       onSortChange={(nextSort, nextDir) => {

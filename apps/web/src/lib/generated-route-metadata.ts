@@ -5,6 +5,7 @@ export const generatedRouteMetadata = {
     // Canonical full paths for this surface.
     "/",
     "/agent",
+    "/agent/all-tasks",
     "/agent/dashboard",
     "/agent/dashboard/edit",
     "/agent/god-mode/$",

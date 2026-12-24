@@ -2605,7 +2605,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "既読",
+			"clearRead": "既読を削除",
+			"emptyRead": "既読の通知はありません",
+			"preview": "通知のプレビュー",
+			"openTarget": "リンク先を開く",
+			"projectBudget": "プロジェクト予算を開く"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2629,6 +2635,11 @@
 		"openNotifications": "通知を開く",
 		"settingsSearch": {
 			"title": "設定"
+		},
+		"allTasks": {
+			"title": "すべてのタスク",
+			"emptyTitle": "タスクが見つかりません",
+			"emptyDescription": "このワークスペースにアクセス可能なタスクはありません。"
 		}
 	},
 	"notifications": {
@@ -2688,7 +2699,10 @@
 				"title": "連携アプリがサインアウトされました",
 				"content": "「{{clientName}}」のリフレッシュトークンが2回使用されたため、アクセスが取り消されました。"
 			}
-		}
+		},
+		"clearReadDialogTitle": "既読の通知を削除しますか？",
+		"clearReadDialogDescription": "既読の通知は完全に削除されます。未読の通知は受信トレイに残ります。",
+		"clearError": "通知を削除できませんでした。もう一度お試しください。"
 	},
 	"activity": {
 		"assignedToSelf": "が{{term_work_item_one}}を自分に割り当てました",
@@ -3467,7 +3481,17 @@
 			"saveTooLarge": "この配置は大きすぎて保存できません。",
 			"saveFailed": "順序を保存できませんでした。もう一度お試しください。",
 			"savePending": "まだ保存されていません。次回の同期時に再試行します。",
-			"saveTooLargeDrag": "この配置は大きすぎて保存できないため、{{name}}は移動されませんでした。"
+			"saveTooLargeDrag": "この配置は大きすぎて保存できないため、{{name}}は移動されませんでした。",
+			"listView": "プロジェクトのリスト表示",
+			"gridView": "グリッド",
+			"tableView": "テーブル",
+			"openProject": "{{name}}を開く",
+			"totalWorkItems": "作業項目",
+			"summary": {
+				"active": "進行中のプロジェクト",
+				"overdueProjects": "期限超過の作業があるプロジェクト",
+				"atRisk": "リスクのあるプロジェクト"
+			}
 		},
 		"search": {
 			"pageTitle": "検索",
@@ -6800,7 +6824,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "ユーザーを読み込めませんでした。",
+				"peopleEmpty": "検索に一致するユーザーはいません。"
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

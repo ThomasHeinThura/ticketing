@@ -15,6 +15,7 @@ import {
   EmptyHeader,
   LoadingStatus,
   PageContainer,
+  PageHeader,
   Skeleton,
   Tabs,
   TabsList,
@@ -114,26 +115,24 @@ export function PortalNotificationInbox({
     <PageContainer scroll={false} gutter="responsive" width="4xl">
       <section className="flex min-w-0 flex-col gap-4">
         <PortalPageTitle title={t("notifications.title")} />
-        <header className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1
-              id="portal-notifications-title"
-              className="text-xl/7 font-semibold"
-            >
-              {t("notifications.title")}
-            </h1>
-            <p className="text-sm/5.5 text-muted-foreground" aria-live="polite">
+        <PageHeader
+          title={t("notifications.title")}
+          titleId="portal-notifications-title"
+          description={
+            <span aria-live="polite">
               {t("notifications.unreadCount", { count: unreadCount })}
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            disabled={unreadCount === 0 || updateAll.isPending}
-            onClick={() => updateAll.mutate()}
-          >
-            {t("notifications.markAllRead")}
-          </Button>
-        </header>
+            </span>
+          }
+          actions={
+            <Button
+              variant="outline"
+              disabled={unreadCount === 0 || updateAll.isPending}
+              onClick={() => updateAll.mutate()}
+            >
+              {t("notifications.markAllRead")}
+            </Button>
+          }
+        />
 
         <Tabs
           value={filter}

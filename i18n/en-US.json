@@ -2610,7 +2610,13 @@
 			"mentions": "Mentions",
 			"assignments": "Assignments",
 			"emptyMentions": "No mentions.",
-			"emptyAssignments": "No assignments."
+			"emptyAssignments": "No assignments.",
+			"read": "Read",
+			"clearRead": "Clear read",
+			"emptyRead": "No read notifications",
+			"preview": "Notification preview",
+			"openTarget": "Open target",
+			"projectBudget": "Open project budget"
 		},
 		"myWork": {
 			"assigned": "Assigned to me",
@@ -2634,6 +2640,11 @@
 		"openNotifications": "Open notifications",
 		"settingsSearch": {
 			"title": "Settings"
+		},
+		"allTasks": {
+			"title": "All tasks",
+			"emptyTitle": "No tasks found",
+			"emptyDescription": "There are no reachable tasks in this workspace."
 		}
 	},
 	"notifications": {
@@ -2697,7 +2708,10 @@
 				"title": "A connected app was signed out",
 				"content": "A refresh token for \"{{clientName}}\" was used twice, so its access was revoked."
 			}
-		}
+		},
+		"clearReadDialogTitle": "Clear read notifications?",
+		"clearReadDialogDescription": "This permanently deletes your read notifications. Unread notifications will stay in your inbox.",
+		"clearError": "Notifications could not be cleared. Try again."
 	},
 	"activity": {
 		"assignedToSelf": "assigned the {{term_work_item_one}} to themselves",
@@ -3477,7 +3491,17 @@
 			"saveTooLarge": "This arrangement is too large to save.",
 			"saveFailed": "The order couldn't be saved. Try again.",
 			"savePending": "Not saved yet. We'll retry on the next sync.",
-			"saveTooLargeDrag": "{{name}} couldn't be moved because this arrangement is too large to save."
+			"saveTooLargeDrag": "{{name}} couldn't be moved because this arrangement is too large to save.",
+			"listView": "Project list view",
+			"gridView": "Grid",
+			"tableView": "Table",
+			"openProject": "Open {{name}}",
+			"totalWorkItems": "work items",
+			"summary": {
+				"active": "Active projects",
+				"overdueProjects": "Projects with overdue work",
+				"atRisk": "At-risk projects"
+			}
 		},
 		"search": {
 			"pageTitle": "Search",
@@ -7640,7 +7664,9 @@
 				"errorTitle": "Could not place legal hold",
 				"errorNotFound": "The specified organisation or person does not exist.",
 				"errorConflict": "An active legal hold already exists for this target.",
-				"errorGeneric": "The legal hold could not be saved. Try again."
+				"errorGeneric": "The legal hold could not be saved. Try again.",
+				"peopleLoadError": "People could not be loaded.",
+				"peopleEmpty": "No people match your search."
 			},
 			"lift": {
 				"title": "Lift legal hold",

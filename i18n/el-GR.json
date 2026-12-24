@@ -2610,7 +2610,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Διαβασμένα",
+			"clearRead": "Διαγραφή διαβασμένων",
+			"emptyRead": "Δεν υπάρχουν διαβασμένες ειδοποιήσεις",
+			"preview": "Προεπισκόπηση ειδοποίησης",
+			"openTarget": "Άνοιγμα προορισμού",
+			"projectBudget": "Άνοιγμα προϋπολογισμού έργου"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2634,6 +2640,11 @@
 		"openNotifications": "Άνοιγμα ειδοποιήσεων",
 		"settingsSearch": {
 			"title": "Ρυθμίσεις"
+		},
+		"allTasks": {
+			"title": "Όλες οι εργασίες",
+			"emptyTitle": "Δεν βρέθηκαν εργασίες",
+			"emptyDescription": "Δεν υπάρχουν προσβάσιμες εργασίες σε αυτόν τον χώρο εργασίας."
 		}
 	},
 	"notifications": {
@@ -2697,7 +2708,10 @@
 			"hours_other": "{{count}} ώρες",
 			"days_one": "{{count}} ημέρα",
 			"days_other": "{{count}} ημέρες"
-		}
+		},
+		"clearReadDialogTitle": "Να διαγραφούν οι διαβασμένες ειδοποιήσεις;",
+		"clearReadDialogDescription": "Οι διαβασμένες ειδοποιήσεις θα διαγραφούν οριστικά. Οι μη διαβασμένες θα παραμείνουν στα εισερχόμενα.",
+		"clearError": "Δεν ήταν δυνατή η διαγραφή ειδοποιήσεων. Δοκιμάστε ξανά."
 	},
 	"activity": {
 		"assignedToSelf": "ανέθεσε την {{term_work_item_one}} στον εαυτό του/της",
@@ -3477,7 +3491,17 @@
 			"saveTooLarge": "Αυτή η διάταξη είναι πολύ μεγάλη για αποθήκευση.",
 			"saveFailed": "Δεν ήταν δυνατή η αποθήκευση της σειράς. Δοκιμάστε ξανά.",
 			"savePending": "Δεν έχει αποθηκευτεί ακόμη. Θα γίνει νέα προσπάθεια στον επόμενο συγχρονισμό.",
-			"saveTooLargeDrag": "Το {{name}} δεν μετακινήθηκε επειδή αυτή η διάταξη είναι πολύ μεγάλη για αποθήκευση."
+			"saveTooLargeDrag": "Το {{name}} δεν μετακινήθηκε επειδή αυτή η διάταξη είναι πολύ μεγάλη για αποθήκευση.",
+			"listView": "Προβολή λίστας έργων",
+			"gridView": "Πλέγμα",
+			"tableView": "Πίνακας",
+			"openProject": "Άνοιγμα {{name}}",
+			"totalWorkItems": "στοιχεία εργασίας",
+			"summary": {
+				"active": "Ενεργά έργα",
+				"overdueProjects": "Έργα με εκπρόθεσμες εργασίες",
+				"atRisk": "Έργα σε κίνδυνο"
+			}
 		},
 		"search": {
 			"pageTitle": "Αναζήτηση",
@@ -6825,7 +6849,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "Δεν ήταν δυνατή η φόρτωση ατόμων.",
+				"peopleEmpty": "Δεν βρέθηκαν άτομα για την αναζήτησή σας."
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

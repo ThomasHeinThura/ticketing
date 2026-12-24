@@ -14,6 +14,14 @@ import MyWork from "./my-work";
 
 const postWorkItemSearch = vi.hoisted(() => vi.fn());
 const transitionWorkItem = vi.hoisted(() => vi.fn());
+const getProjects = vi.hoisted(() => vi.fn());
+const auth = vi.hoisted(() => ({
+  useSession: vi.fn(() => ({ data: { user: { id: "person-1" } } })),
+  getSession: vi.fn(async () => ({
+    data: { user: { id: "person-1" } },
+    error: null,
+  })),
+}));
 const latestOnLoadMore = vi.hoisted(() => ({
   current: undefined as (() => void) | undefined,
 }));
@@ -47,6 +55,10 @@ vi.mock("@/fetchers/work-item/transition-work-item", () => ({
 vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
   default: () => ({ data: { id: "workspace-1" } }),
 }));
+vi.mock("@/hooks/queries/project/use-get-projects", () => ({
+  default: (...args: unknown[]) => getProjects(...args),
+}));
+vi.mock("@/lib/auth-client", () => ({ authClient: auth }));
 vi.mock("@/hooks/queries/approval/use-get-my-approvals", () => ({
   default: () => ({
     data: { approvals: [] },
@@ -107,7 +119,55 @@ vi.mock("@/components/work-item/work-item-list", async () => {
 
 const queryClients: QueryClient[] = [];
 
+class MockWebSocket {
+  static OPEN = 1;
+  static instances: MockWebSocket[] = [];
+  readyState = 0;
+  closed = false;
+  sent: string[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+
+  constructor(public url: string) {
+    MockWebSocket.instances.push(this);
+  }
+
+  send(data: string) {
+    this.sent.push(data);
+  }
+
+  close() {
+    this.closed = true;
+    this.readyState = 3;
+    this.onclose?.();
+  }
+
+  open() {
+    this.readyState = MockWebSocket.OPEN;
+    this.onopen?.();
+  }
+
+  frame(data: unknown) {
+    this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent);
+  }
+}
+
 beforeEach(() => {
+  vi.stubGlobal("WebSocket", MockWebSocket);
+  MockWebSocket.instances = [];
+  auth.useSession.mockReturnValue({ data: { user: { id: "person-1" } } });
+  auth.getSession.mockResolvedValue({
+    data: { user: { id: "person-1" } },
+    error: null,
+  });
+  getProjects.mockReset();
+  getProjects.mockReturnValue({
+    data: [{ id: "project-1" }],
+    isError: false,
+    isSuccess: true,
+  });
   postWorkItemSearch.mockReset();
   postWorkItemSearch.mockResolvedValue(searchPage([]));
   transitionWorkItem.mockReset();
@@ -118,6 +178,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   for (const queryClient of queryClients.splice(0)) queryClient.clear();
+  vi.unstubAllGlobals();
 });
 
 function createTestQueryClient() {
@@ -204,6 +265,29 @@ function renderMyWork(queryClient: QueryClient, lens: "assigned" | "watching") {
       />
     </QueryClientProvider>,
   );
+}
+
+function renderAllTasks(queryClient: QueryClient) {
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MyWork
+        scope="all"
+        lens="assigned"
+        item={undefined}
+        onLensChange={() => undefined}
+        onItemChange={() => undefined}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+function myWorkRefetchInterval(queryClient: QueryClient) {
+  const query = queryClient
+    .getQueryCache()
+    .getAll()
+    .find((candidate) => candidate.queryKey[0] === "my-work");
+  return (query?.options as { refetchInterval?: number | false } | undefined)
+    ?.refetchInterval;
 }
 
 function rerenderMyWork(
@@ -581,5 +665,291 @@ describe("My work item lenses", () => {
     } finally {
       cancelSpy.mockRestore();
     }
+  });
+});
+
+describe("All Tasks realtime refresh", () => {
+  it("refreshes and reorders the mounted list after a project event", async () => {
+    getProjects.mockReturnValue({
+      data: [{ id: "project-b" }, { id: "project-a" }],
+      isError: false,
+    });
+    const queryClient = createTestQueryClient();
+    const firstRows = [
+      { ...openItem, key: "HELP-1" },
+      { ...openItem, key: "HELP-2" },
+    ];
+    const refreshedRows = [
+      { ...openItem, key: "HELP-2" },
+      { ...openItem, key: "HELP-1" },
+      { ...openItem, key: "HELP-3" },
+    ];
+    let rows = firstRows;
+    postWorkItemSearch.mockImplementation(async () => searchPage(rows));
+    renderAllTasks(queryClient);
+
+    expect(await screen.findByText("HELP-1")).toBeInTheDocument();
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected realtime socket");
+    act(() => {
+      socket.open();
+      socket.frame({ type: "subscribed", topic: "project:project-a" });
+      socket.frame({ type: "subscribed", topic: "project:project-b" });
+    });
+    await waitFor(() =>
+      expect(
+        socket.sent
+          .map((frame) => JSON.parse(frame) as { topic: string })
+          .filter((frame) => frame.topic.startsWith("project:"))
+          .map((frame) => frame.topic)
+          .sort(),
+      ).toEqual(["project:project-a", "project:project-b"]),
+    );
+
+    rows = refreshedRows;
+    const callsBeforeEvent = postWorkItemSearch.mock.calls.length;
+    act(() =>
+      socket.frame({
+        type: "work_item.updated",
+        topic: "project:project-a",
+        eventId: "other-session-update",
+        payload: { key: "HELP-1" },
+      }),
+    );
+
+    await waitFor(() =>
+      expect(postWorkItemSearch.mock.calls.length).toBeGreaterThan(
+        callsBeforeEvent,
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        Array.from(document.querySelectorAll("li")).map((row) =>
+          row.textContent?.trim(),
+        ),
+      ).toEqual(["HELP-2", "HELP-1", "HELP-3"]),
+    );
+  });
+
+  it.each([21, 49])(
+    "keeps %i project subscriptions inside the server frame limit and polls",
+    async (projectCount) => {
+      getProjects.mockReturnValue({
+        data: Array.from({ length: projectCount }, (_, index) => ({
+          id: `project-${String(index + 1).padStart(2, "0")}`,
+        })).reverse(),
+        isError: false,
+        isSuccess: true,
+      });
+      const queryClient = createTestQueryClient();
+      renderAllTasks(queryClient);
+
+      const socket = MockWebSocket.instances[0];
+      if (!socket) throw new Error("Expected realtime socket");
+      act(() => socket.open());
+      await waitFor(() =>
+        expect(
+          socket.sent
+            .map((frame) => JSON.parse(frame) as { topic: string })
+            .filter((frame) => frame.topic.startsWith("project:")),
+        ).toHaveLength(16),
+      );
+      const topics = socket.sent
+        .map((frame) => JSON.parse(frame) as { topic: string })
+        .filter((frame) => frame.topic.startsWith("project:"))
+        .map((frame) => frame.topic);
+      expect(topics).toEqual(
+        Array.from(
+          { length: 16 },
+          (_, index) => `project-${String(index + 1).padStart(2, "0")}`,
+        ).map((id) => `project:${id}`),
+      );
+      await waitFor(() =>
+        expect(myWorkRefetchInterval(queryClient)).toBe(30_000),
+      );
+      const query = queryClient
+        .getQueryCache()
+        .getAll()
+        .find((candidate) => candidate.queryKey[0] === "my-work");
+      expect(
+        (
+          query?.options as
+            | { refetchIntervalInBackground?: boolean }
+            | undefined
+        )?.refetchIntervalInBackground,
+      ).toBe(false);
+      const framesWithinWindow = socket.sent.filter((frame) => {
+        const parsed = JSON.parse(frame) as { topic?: string };
+        return parsed.topic?.startsWith("project:");
+      });
+      expect(framesWithinWindow.length).toBeLessThanOrEqual(20);
+      expect(socket.closed).toBeFalsy();
+    },
+  );
+
+  it("subscribes to a newly discovered project and refreshes All Tasks", async () => {
+    const queryClient = createTestQueryClient();
+    let rows: unknown[] = [];
+    postWorkItemSearch.mockImplementation(async () => searchPage(rows));
+    const view = renderAllTasks(queryClient);
+    expect(getProjects).toHaveBeenCalledWith({
+      workspaceId: "workspace-1",
+      refetchInterval: 30_000,
+      refetchIntervalInBackground: false,
+    });
+    const firstSocket = MockWebSocket.instances[0];
+    if (!firstSocket) throw new Error("Expected first session socket");
+    act(() => {
+      firstSocket.open();
+      firstSocket.frame({ type: "subscribed", topic: "project:project-1" });
+    });
+    await waitFor(() =>
+      expect(firstSocket.sent).toContain(
+        JSON.stringify({ type: "subscribe", topic: "project:project-1" }),
+      ),
+    );
+    const readsBeforeDiscovery = postWorkItemSearch.mock.calls.length;
+
+    // A second session creates project-2 and its first task; the project refresh exposes it here.
+    rows = [{ ...openItem, key: "HELP-NEW" }];
+    getProjects.mockReturnValue({
+      data: [{ id: "project-1" }, { id: "project-2" }],
+      isError: false,
+      isSuccess: true,
+    });
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <MyWork
+          scope="all"
+          lens="assigned"
+          item={undefined}
+          onLensChange={() => undefined}
+          onItemChange={() => undefined}
+        />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(MockWebSocket.instances).toHaveLength(2));
+    const refreshedSocket = MockWebSocket.instances[1];
+    if (!refreshedSocket) throw new Error("Expected updated project socket");
+    act(() => refreshedSocket.open());
+    expect(refreshedSocket.sent).toContain(
+      JSON.stringify({ type: "subscribe", topic: "project:project-2" }),
+    );
+    await waitFor(() =>
+      expect(postWorkItemSearch.mock.calls.length).toBeGreaterThan(
+        readsBeforeDiscovery,
+      ),
+    );
+    expect(await screen.findByText("HELP-NEW")).toBeInTheDocument();
+  });
+
+  it("cancels a held uncached first search when a new project is discovered", async () => {
+    const queryClient = createTestQueryClient();
+    let resolveStaleSearch!: (result: SearchPageResult) => void;
+    let searchCount = 0;
+    postWorkItemSearch.mockImplementation(() => {
+      searchCount += 1;
+      if (searchCount === 1) {
+        return new Promise<SearchPageResult>((resolve) => {
+          resolveStaleSearch = resolve;
+        });
+      }
+      return Promise.resolve(searchPage([{ ...openItem, key: "HELP-NEW" }]));
+    });
+    const view = renderAllTasks(queryClient);
+    const firstSocket = MockWebSocket.instances[0];
+    if (!firstSocket) throw new Error("Expected first session socket");
+    act(() => {
+      firstSocket.open();
+      firstSocket.frame({ type: "subscribed", topic: "project:project-1" });
+    });
+    await waitFor(() => expect(postWorkItemSearch).toHaveBeenCalledTimes(1));
+
+    getProjects.mockReturnValue({
+      data: [{ id: "project-1" }, { id: "project-2" }],
+      isError: false,
+      isSuccess: true,
+    });
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <MyWork
+          scope="all"
+          lens="assigned"
+          item={undefined}
+          onLensChange={() => undefined}
+          onItemChange={() => undefined}
+        />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(MockWebSocket.instances).toHaveLength(2));
+    const refreshedSocket = MockWebSocket.instances[1];
+    if (!refreshedSocket) throw new Error("Expected updated project socket");
+    act(() => {
+      refreshedSocket.open();
+      refreshedSocket.frame({ type: "subscribed", topic: "project:project-1" });
+      refreshedSocket.frame({ type: "subscribed", topic: "project:project-2" });
+    });
+
+    await act(async () => {
+      resolveStaleSearch(searchPage([]));
+    });
+
+    await waitFor(() => expect(postWorkItemSearch).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("HELP-NEW")).toBeInTheDocument();
+  });
+
+  it.each(["unavailable realtime", "project query error"] as const)(
+    "enables foreground polling for %s",
+    async (reason) => {
+      if (reason === "project query error") {
+        getProjects.mockReturnValue({ data: undefined, isError: true });
+      }
+      const queryClient = createTestQueryClient();
+      renderAllTasks(queryClient);
+
+      if (reason === "unavailable realtime") {
+        const socket = MockWebSocket.instances[0];
+        if (!socket) throw new Error("Expected realtime socket");
+        act(() => {
+          socket.open();
+          socket.close();
+        });
+      }
+
+      await waitFor(() =>
+        expect(myWorkRefetchInterval(queryClient)).toBe(30_000),
+      );
+      const query = queryClient
+        .getQueryCache()
+        .getAll()
+        .find((candidate) => candidate.queryKey[0] === "my-work");
+      expect(
+        (
+          query?.options as
+            | { refetchIntervalInBackground?: boolean }
+            | undefined
+        )?.refetchIntervalInBackground,
+      ).toBe(false);
+    },
+  );
+
+  it("does not poll when all projects are covered by available realtime", async () => {
+    getProjects.mockReturnValue({
+      data: [{ id: "project-a" }, { id: "project-b" }],
+      isError: false,
+    });
+    const queryClient = createTestQueryClient();
+    renderAllTasks(queryClient);
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected realtime socket");
+    act(() => {
+      socket.open();
+      socket.frame({ type: "subscribed", topic: "project:project-a" });
+      socket.frame({ type: "subscribed", topic: "project:project-b" });
+    });
+
+    await waitFor(() => expect(myWorkRefetchInterval(queryClient)).toBe(false));
   });
 });

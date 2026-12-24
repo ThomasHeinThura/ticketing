@@ -2610,7 +2610,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Прочитани",
+			"clearRead": "Избриши ги прочитаните",
+			"emptyRead": "Нема прочитани известувања",
+			"preview": "Преглед на известувањето",
+			"openTarget": "Отвори ја целта",
+			"projectBudget": "Отвори го буџетот на проектот"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2634,6 +2640,11 @@
 		"openNotifications": "Отвори известувања",
 		"settingsSearch": {
 			"title": "Поставки"
+		},
+		"allTasks": {
+			"title": "Сите задачи",
+			"emptyTitle": "Не се пронајдени задачи",
+			"emptyDescription": "Нема достапни задачи во овој работен простор."
 		}
 	},
 	"notifications": {
@@ -2697,7 +2708,10 @@
 			"hours_other": "{{count}} часа",
 			"days_one": "{{count}} ден",
 			"days_other": "{{count}} дена"
-		}
+		},
+		"clearReadDialogTitle": "Да се избришат прочитаните известувања?",
+		"clearReadDialogDescription": "Прочитаните известувања ќе бидат трајно избришани. Непрочитаните ќе останат во сандачето.",
+		"clearError": "Известувањата не можеа да се избришат. Обидете се повторно."
 	},
 	"activity": {
 		"assignedToSelf": "ја додели задачата на себеси",
@@ -3477,7 +3491,17 @@
 			"saveTooLarge": "Овој распоред е премногу голем за да се зачува.",
 			"saveFailed": "Редоследот не можеше да се зачува. Обидете се повторно.",
 			"savePending": "Сè уште не е зачувано. Ќе се обиде повторно при следната синхронизација.",
-			"saveTooLargeDrag": "{{name}} не е преместен бидејќи овој распоред е премногу голем за да се зачува."
+			"saveTooLargeDrag": "{{name}} не е преместен бидејќи овој распоред е премногу голем за да се зачува.",
+			"listView": "Приказ на проекти како список",
+			"gridView": "Мрежа",
+			"tableView": "Табела",
+			"openProject": "Отвори {{name}}",
+			"totalWorkItems": "работни ставки",
+			"summary": {
+				"active": "Активни проекти",
+				"overdueProjects": "Проекти со задоцнети задачи",
+				"atRisk": "Проекти изложени на ризик"
+			}
 		},
 		"search": {
 			"pageTitle": "Пребарување",
@@ -6825,7 +6849,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "Луѓето не можеа да се вчитаат.",
+				"peopleEmpty": "Нема луѓе што одговараат на пребарувањето."
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

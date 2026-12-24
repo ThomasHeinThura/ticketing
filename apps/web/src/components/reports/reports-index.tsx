@@ -185,7 +185,9 @@ function ReportsIndexScreen({
   const { user } = useAuth();
   const workspaceId = workspace?.id ?? "";
   // A saved custom report is a saved view: only offered to a role that may create one.
-  const canCreateReport = useWorkspacePermission().canCreateSavedViews();
+  const permissions = useWorkspacePermission();
+  const canCreateReport =
+    !permissions.isPermissionError && permissions.canCreateSavedViews();
   const catalogue = useReportCatalogue(workspaceId);
   const views = useQuery({
     queryKey: savedViewKeys.list(workspaceId, user?.id),
@@ -196,36 +198,57 @@ function ReportsIndexScreen({
     (view) => view.layout === "table" || view.layout === "chart",
   );
   const category = search.category;
-  const cataloguePlaceholder = useDelayedPending(
-    catalogue.isLoading || !workspace,
-    {
-      releaseNow:
-        Boolean(workspace) &&
-        catalogue.isSuccess &&
-        (views.isError || catalogue.data.data.length === 0),
-    },
+  const permissionsPending = Boolean(
+    workspace &&
+      !permissions.isPermissionError &&
+      !permissions.isPermissionCheckPaused &&
+      (permissions.isActiveMemberLoading || permissions.isCheckingPermissions),
   );
+  const pending = !workspace || catalogue.isLoading || permissionsPending;
+  const cataloguePlaceholder = useDelayedPending(pending, {
+    releaseNow:
+      !pending &&
+      catalogue.isSuccess &&
+      (views.isError || catalogue.data.data.length === 0),
+  });
   const viewsPlaceholder = useDelayedPending(views.isLoading, {
     releaseNow: views.isSuccess && saved.length === 0,
   });
+  const actions = (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        variant="outline"
+        render={<Link to={routes.agentDashboard.path} />}
+      >
+        <LayoutDashboard aria-hidden="true" />
+        {t("reports:index.dashboards")}
+      </Button>
+      {canCreateReport ? (
+        <Button render={<Link to={routes.reportBuilder.path} />}>
+          <Plus aria-hidden="true" />
+          {t("reports:index.newCustom")}
+        </Button>
+      ) : null}
+    </div>
+  );
   if (catalogue.error instanceof HttpError && catalogue.error.status === 403)
     return <NoAccessPage />;
-  if (
-    !workspace ||
-    catalogue.isLoading ||
-    catalogue.isError ||
-    cataloguePlaceholder
-  )
-    return (
-      <>
-        <PageTitle title={t("reports:index.title")} />
-        <PageContainer>
-          <PageHeader
-            title={t("reports:index.title")}
-            description={t("reports:index.description")}
-          />
-          {catalogue.isError ? (
-            <>
+  const loading = Boolean(pending || catalogue.isError || cataloguePlaceholder);
+  const categories = REPORT_CATEGORIES.filter((candidate) =>
+    catalogue.data?.data.some((entry) => entry.category === candidate),
+  );
+  return (
+    <>
+      <PageTitle title={t("reports:index.title")} />
+      <PageContainer>
+        <PageHeader
+          title={t("reports:index.title")}
+          description={t("reports:index.description")}
+          actions={loading ? undefined : actions}
+        />
+        {loading ? (
+          catalogue.isError ? (
+            <div className="space-y-3">
               <ReportError error={catalogue.error} />
               <Button
                 className="w-fit"
@@ -233,178 +256,156 @@ function ReportsIndexScreen({
               >
                 {t("common:actions.retry")}
               </Button>
-            </>
+            </div>
           ) : (
             <LoadingStatus
               visible={cataloguePlaceholder}
               label={t("common:pageLoading")}
             >
-              <Skeleton className="h-48 w-full" />
-            </LoadingStatus>
-          )}
-        </PageContainer>
-      </>
-    );
-  const categories = REPORT_CATEGORIES.filter((candidate) =>
-    catalogue.data?.data.some((entry) => entry.category === candidate),
-  );
-  return (
-    <>
-      <PageTitle title={t("reports:index.title")} />
-      <div className="flex w-full min-w-0 flex-col gap-6 p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="font-semibold text-xl/7">
-              {t("reports:index.title")}
-            </h1>
-            <p className="max-w-2xl text-muted-foreground text-sm">
-              {t("reports:index.description")}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              render={<Link to={routes.agentDashboard.path} />}
-            >
-              <LayoutDashboard aria-hidden="true" />
-              {t("reports:index.dashboards")}
-            </Button>
-            {canCreateReport ? (
-              <Button render={<Link to={routes.reportBuilder.path} />}>
-                <Plus aria-hidden="true" />
-                {t("reports:index.newCustom")}
-              </Button>
-            ) : null}
-          </div>
-        </div>
-        {catalogue.isError || !catalogue.data ? (
-          <ReportError error={catalogue.error} />
-        ) : (
-          <>
-            <section aria-label={t("reports:index.kpis")}>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {KPIS.map((kpi) => (
-                  <Kpi
-                    key={kpi.report}
-                    workspaceId={workspaceId}
-                    report={kpi.report}
-                    metric={kpi.metric}
-                  />
-                ))}
-              </div>
-            </section>
-            <ToggleGroup
-              aria-label={t("reports:index.categories")}
-              value={[category ?? "all"]}
-              onValueChange={(values) => {
-                const next = values[values.length - 1];
-                if (!next) return;
-                onSearchChange(
-                  next === "all"
-                    ? {}
-                    : {
-                        category: REPORT_CATEGORIES.find(
-                          (candidate) => candidate === next,
-                        ),
-                      },
-                );
-              }}
-              className="flex-wrap"
-            >
-              <ToggleGroupItem value="all">
-                {t("reports:categories.all")}
-              </ToggleGroupItem>
-              {categories.map((candidate) => (
-                <ToggleGroupItem key={candidate} value={candidate}>
-                  {t(`reports:categories.${candidate}`)}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            {categories
-              .filter((candidate) => !category || candidate === category)
-              .map((candidate) => (
-                <section
-                  key={candidate}
-                  className="space-y-3"
-                  aria-label={t(`reports:categories.${candidate}`)}
-                >
-                  <h2 className="font-medium text-lg">
-                    {t(`reports:categories.${candidate}`)}
-                  </h2>
-                  <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    {catalogue.data?.data
-                      .filter((entry) => entry.category === candidate)
-                      .map((entry) => (
-                        <ReportCard key={entry.key} entry={entry} />
-                      ))}
-                  </div>
-                </section>
-              ))}
-            <section
-              className="space-y-3"
-              aria-label={t("reports:index.saved")}
-            >
-              <div className="space-y-1">
-                <h2 className="font-medium text-lg">
-                  {t("reports:index.saved")}
-                </h2>
-                <p className="text-muted-foreground text-sm">
-                  {t("reports:index.savedDescription")}
-                </p>
-              </div>
-              {!views.isError && (views.isLoading || viewsPlaceholder) ? (
-                <LoadingStatus
-                  visible={viewsPlaceholder}
-                  label={t("common:empty.loading")}
-                >
-                  <Skeleton
-                    className="h-16 w-full"
-                    style={{
-                      visibility: viewsPlaceholder ? "visible" : "hidden",
-                    }}
-                  />
-                </LoadingStatus>
-              ) : views.isError ? (
-                <ReportError error={views.error} />
-              ) : saved.length === 0 ? (
-                <Alert variant="info">
-                  <AlertDescription>
-                    {t("reports:index.savedEmpty")}
-                  </AlertDescription>
-                </Alert>
-              ) : (
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  {saved.map((view) => (
-                    <Link
-                      key={view.id}
-                      to={
-                        view.layout === "chart"
-                          ? routes.reportBuilder.path
-                          : routes.savedView.path
-                      }
-                      {...(view.layout === "chart"
-                        ? { search: { view: view.id } }
-                        : { params: { id: view.id } })}
-                      className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <Card>
-                        <CardHeader>
-                          <CardTitle className="flex items-center justify-between gap-2 text-base">
-                            {view.name}
-                            <Badge variant="outline">
-                              {t(`reports:tiers.${view.layout}`)}
-                            </Badge>
-                          </CardTitle>
-                        </CardHeader>
-                      </Card>
-                    </Link>
+              <div className="space-y-6">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {KPIS.map((kpi) => (
+                    <Skeleton key={kpi.report} className="h-24 w-full" />
                   ))}
                 </div>
-              )}
-            </section>
-          </>
-        )}
-      </div>
+                <Skeleton className="h-48 w-full" />
+              </div>
+            </LoadingStatus>
+          )
+        ) : null}
+        {!loading && (catalogue.isError || !catalogue.data) ? (
+          <ReportError error={catalogue.error} />
+        ) : null}
+        {!loading && catalogue.data ? (
+          catalogue.isError || !catalogue.data ? (
+            <ReportError error={catalogue.error} />
+          ) : (
+            <>
+              <section aria-label={t("reports:index.kpis")}>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {KPIS.map((kpi) => (
+                    <Kpi
+                      key={kpi.report}
+                      workspaceId={workspaceId}
+                      report={kpi.report}
+                      metric={kpi.metric}
+                    />
+                  ))}
+                </div>
+              </section>
+              <ToggleGroup
+                aria-label={t("reports:index.categories")}
+                value={[category ?? "all"]}
+                onValueChange={(values) => {
+                  const next = values[values.length - 1];
+                  if (!next) return;
+                  onSearchChange(
+                    next === "all"
+                      ? {}
+                      : {
+                          category: REPORT_CATEGORIES.find(
+                            (candidate) => candidate === next,
+                          ),
+                        },
+                  );
+                }}
+                className="flex-wrap"
+              >
+                <ToggleGroupItem value="all">
+                  {t("reports:categories.all")}
+                </ToggleGroupItem>
+                {categories.map((candidate) => (
+                  <ToggleGroupItem key={candidate} value={candidate}>
+                    {t(`reports:categories.${candidate}`)}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              {categories
+                .filter((candidate) => !category || candidate === category)
+                .map((candidate) => (
+                  <section
+                    key={candidate}
+                    className="space-y-3"
+                    aria-label={t(`reports:categories.${candidate}`)}
+                  >
+                    <h2 className="font-medium text-lg">
+                      {t(`reports:categories.${candidate}`)}
+                    </h2>
+                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                      {catalogue.data?.data
+                        .filter((entry) => entry.category === candidate)
+                        .map((entry) => (
+                          <ReportCard key={entry.key} entry={entry} />
+                        ))}
+                    </div>
+                  </section>
+                ))}
+              <section
+                className="space-y-3"
+                aria-label={t("reports:index.saved")}
+              >
+                <div className="space-y-1">
+                  <h2 className="font-medium text-lg">
+                    {t("reports:index.saved")}
+                  </h2>
+                  <p className="text-muted-foreground text-sm">
+                    {t("reports:index.savedDescription")}
+                  </p>
+                </div>
+                {!views.isError && (views.isLoading || viewsPlaceholder) ? (
+                  <LoadingStatus
+                    visible={viewsPlaceholder}
+                    label={t("common:empty.loading")}
+                  >
+                    <Skeleton
+                      className="h-16 w-full"
+                      style={{
+                        visibility: viewsPlaceholder ? "visible" : "hidden",
+                      }}
+                    />
+                  </LoadingStatus>
+                ) : views.isError ? (
+                  <ReportError error={views.error} />
+                ) : saved.length === 0 ? (
+                  <Alert variant="info">
+                    <AlertDescription>
+                      {t("reports:index.savedEmpty")}
+                    </AlertDescription>
+                  </Alert>
+                ) : (
+                  <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {saved.map((view) => (
+                      <Link
+                        key={view.id}
+                        to={
+                          view.layout === "chart"
+                            ? routes.reportBuilder.path
+                            : routes.savedView.path
+                        }
+                        {...(view.layout === "chart"
+                          ? { search: { view: view.id } }
+                          : { params: { id: view.id } })}
+                        className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <Card>
+                          <CardHeader>
+                            <CardTitle className="flex items-center justify-between gap-2 text-base">
+                              {view.name}
+                              <Badge variant="outline">
+                                {t(`reports:tiers.${view.layout}`)}
+                              </Badge>
+                            </CardTitle>
+                          </CardHeader>
+                        </Card>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </>
+          )
+        ) : null}
+      </PageContainer>
     </>
   );
 }

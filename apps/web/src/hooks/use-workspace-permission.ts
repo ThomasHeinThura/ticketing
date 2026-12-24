@@ -239,6 +239,7 @@ export function useWorkspacePermission(
     ...helpers,
     workspace: isTargetScoped ? undefined : activeWorkspace,
     member: isTargetScoped ? undefined : activeMember,
+    isActiveMemberLoading: !isTargetScoped && isActiveMemberLoading,
     role,
     isOwner: !isTargetScoped && role === "owner",
     isAdmin: !isTargetScoped && (role === "owner" || role === "admin"),

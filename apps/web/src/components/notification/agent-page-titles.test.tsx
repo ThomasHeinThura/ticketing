@@ -28,6 +28,10 @@ vi.mock("@tanstack/react-query", async () => ({
     "@tanstack/react-query",
   )),
   useInfiniteQuery: () => ({ data: undefined, isLoading: true }),
+  useQueryClient: () => ({
+    cancelQueries: vi.fn(async () => undefined),
+    invalidateQueries: vi.fn(),
+  }),
 }));
 
 vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
@@ -50,6 +54,20 @@ vi.mock(
   "@/hooks/mutations/notification/use-mark-notification-as-unread",
   () => ({ default: () => ({ mutate: vi.fn() }) }),
 );
+vi.mock("@/hooks/queries/project/use-get-projects", () => ({
+  default: () => ({ data: [], isError: false }),
+}));
+vi.mock("@/hooks/use-native-work-item-realtime", () => ({
+  useNativeWorkItemRealtime: () => ({ status: "idle" }),
+}));
+vi.mock("@/hooks/mutations/notification/use-clear-notifications", () => ({
+  default: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+    isError: false,
+    reset: vi.fn(),
+  }),
+}));
 vi.mock("@/components/notification/notification-content", () => ({
   isLegacyTaskNotification: () => false,
   getNotificationContent: () => "",

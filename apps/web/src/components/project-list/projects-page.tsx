@@ -1,7 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { isPastDue } from "@taskdesk/domain/due-date";
 import {
   Badge,
   Button,
+  ButtonGroup,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -133,6 +135,7 @@ const minWidth = {
 };
 
 type ProjectsPageView = "active" | "archived" | "deleted";
+type ProjectsListView = "grid" | "table";
 
 /** Preserve automatic sizing until the first adjustment, then freeze the other
  * measured columns so that resizing one divider does not move its neighbours. */
@@ -297,6 +300,8 @@ function ProjectArchiveActionButton({
 export default function ProjectsPage({
   workspaceId,
   view = "active",
+  listView = "table",
+  onListViewChange,
   onViewChange,
   kindFilter: controlledKindFilter,
   onKindFilterChange,
@@ -304,6 +309,8 @@ export default function ProjectsPage({
   workspaceId: string;
   /** The projects view: the default active list, or archived/deleted (`?view=` on `/agent`). */
   view?: ProjectsPageView;
+  listView?: ProjectsListView;
+  onListViewChange?: (view: ProjectsListView) => void;
   onViewChange?: (view: ProjectsPageView) => void;
   /** Kind deep link on `/agent` (`?kind=`); an explicit `all` still overrides the saved kind. */
   kindFilter?: AgentHomeKindFilter;
@@ -1459,7 +1466,74 @@ export default function ProjectsPage({
           </Popover>
           {unsentBadge}
           <div className="ms-auto flex flex-wrap items-center gap-2">
+            {view === "active" && onListViewChange ? (
+              <ButtonGroup aria-label={t("workspace:projects.listView")}>
+                <Button
+                  type="button"
+                  variant={listView === "grid" ? "default" : "outline"}
+                  size="sm"
+                  aria-pressed={listView === "grid"}
+                  onClick={() => onListViewChange?.("grid")}
+                >
+                  {t("workspace:projects.gridView")}
+                </Button>
+                <Button
+                  type="button"
+                  variant={listView === "table" ? "default" : "outline"}
+                  size="sm"
+                  aria-pressed={listView === "table"}
+                  onClick={() => onListViewChange?.("table")}
+                >
+                  {t("workspace:projects.tableView")}
+                </Button>
+              </ButtonGroup>
+            ) : null}
             {renderViewButtons("sm")}
+          </div>
+        </div>
+        <div className="mx-4 grid min-h-16 grid-cols-1 items-center gap-2 rounded-lg border border-border/80 bg-card px-4 py-2 sm:grid-cols-3">
+          <div className="flex items-baseline justify-between gap-2 text-sm sm:justify-start">
+            <span className="text-muted-foreground">
+              {t("workspace:projects.summary.active")}
+            </span>
+            <span className="font-semibold tabular-nums">
+              {
+                (projects ?? []).filter(
+                  (project) => !project.archivedAt && !project.deletedAt,
+                ).length
+              }
+            </span>
+          </div>
+          <div className="flex items-baseline justify-between gap-2 text-sm sm:justify-start">
+            <span className="text-muted-foreground">
+              {t("workspace:projects.summary.overdueProjects")}
+            </span>
+            <span className="font-semibold tabular-nums">
+              {(() => {
+                const now = new Date();
+                return (projects ?? []).filter((project) => {
+                  if (!project.statistics?.dueDate) return false;
+                  const due = new Date(project.statistics.dueDate);
+                  return (
+                    !Number.isNaN(due.getTime()) &&
+                    isPastDue(due, now, timeZone)
+                  );
+                }).length;
+              })()}
+            </span>
+          </div>
+          <div className="flex items-baseline justify-between gap-2 text-sm sm:justify-start">
+            <span className="text-muted-foreground">
+              {t("workspace:projects.summary.atRisk")}
+            </span>
+            <span className="font-semibold tabular-nums">
+              {
+                (projects ?? []).filter(
+                  (project) =>
+                    project.health === "red" || project.health === "amber",
+                ).length
+              }
+            </span>
           </div>
         </div>
         {isError ? (
@@ -1487,55 +1561,118 @@ export default function ProjectsPage({
           </Empty>
         ) : (
           <div ref={tableContainerRef}>
-            <ProjectsTable>
-              {enhance ? (
-                <Suspense
-                  fallback={
-                    <TableBody>
-                      {(visibleProjects ?? []).map((project) =>
-                        !project?.id || !project.statistics ? null : (
-                          <TableRow
-                            key={project.id}
-                            interactive
-                            data-project-item={project.id}
-                            className="group/row"
-                            onClick={() => handleProjectClick(project.slug)}
-                          >
-                            {renderRowCells(project)}
-                          </TableRow>
-                        ),
-                      )}
-                    </TableBody>
-                  }
-                >
-                  <ProjectsPageSortableTable
-                    projects={visibleProjects ?? []}
-                    pinnedIds={partition?.pinnedIdSet ?? new Set()}
-                    renderRowCells={renderRowCells}
-                    onMoveProject={moveProject}
-                    onRowClick={(project) => handleProjectClick(project.slug)}
-                    containerRef={tableContainerRef}
-                    onActiveDragChange={handleActiveDragChange}
-                  />
-                </Suspense>
-              ) : (
-                <TableBody>
-                  {(visibleProjects ?? []).map((project) =>
-                    !project?.id || !project.statistics ? null : (
-                      <TableRow
-                        key={project.id}
-                        interactive
-                        data-project-item={project.id}
-                        className="group/row"
-                        onClick={() => handleProjectClick(project.slug)}
-                      >
-                        {renderRowCells(project)}
-                      </TableRow>
-                    ),
-                  )}
-                </TableBody>
-              )}
-            </ProjectsTable>
+            {view === "active" && listView === "grid" ? (
+              <div
+                data-testid="g13-projects-content"
+                className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3"
+              >
+                {(visibleProjects ?? []).map((project) => {
+                  const lifecycleStatus = project.status?.trim() || "active";
+                  const lifecycleVariant =
+                    lifecycleStatus === "active"
+                      ? "success"
+                      : lifecycleStatus === "planning"
+                        ? "info"
+                        : lifecycleStatus === "on_hold"
+                          ? "warning"
+                          : "secondary";
+                  const lifecycleText = t(
+                    `projectOverview:status.${lifecycleStatus}`,
+                  );
+                  const IconComponent =
+                    icons[project.icon as keyof typeof icons] || icons.Layout;
+                  return (
+                    <Link
+                      key={project.id}
+                      to="/agent/projects/$projectKey"
+                      params={{ projectKey: project.slug }}
+                      className="group rounded-lg border border-border/80 bg-card p-4 transition-colors hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      aria-label={t("workspace:projects.openProject", {
+                        name: project.name,
+                      })}
+                    >
+                      <div className="flex min-w-0 items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <IconComponent className="size-5 shrink-0 text-muted-foreground" />
+                          <span className="truncate font-medium">
+                            {project.name}
+                          </span>
+                        </div>
+                        <Badge variant={lifecycleVariant}>
+                          {lifecycleText}
+                        </Badge>
+                      </div>
+                      <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+                        <Progress
+                          value={project.statistics?.completionPercentage ?? 0}
+                          aria-label={t("workspace:projects.completion", {
+                            name: project.name,
+                          })}
+                          className="h-2 flex-1"
+                        />
+                        <span className="tabular-nums">
+                          {project.statistics?.completionPercentage ?? 0}%
+                        </span>
+                      </div>
+                      <div className="mt-2 text-xs text-muted-foreground">
+                        {project.slug} · {project.statistics?.totalTasks ?? 0}{" "}
+                        {t("workspace:projects.totalWorkItems")}
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <ProjectsTable>
+                {enhance ? (
+                  <Suspense
+                    fallback={
+                      <TableBody>
+                        {(visibleProjects ?? []).map((project) =>
+                          !project?.id || !project.statistics ? null : (
+                            <TableRow
+                              key={project.id}
+                              interactive
+                              data-project-item={project.id}
+                              className="group/row"
+                              onClick={() => handleProjectClick(project.slug)}
+                            >
+                              {renderRowCells(project)}
+                            </TableRow>
+                          ),
+                        )}
+                      </TableBody>
+                    }
+                  >
+                    <ProjectsPageSortableTable
+                      projects={visibleProjects ?? []}
+                      pinnedIds={partition?.pinnedIdSet ?? new Set()}
+                      renderRowCells={renderRowCells}
+                      onMoveProject={moveProject}
+                      onRowClick={(project) => handleProjectClick(project.slug)}
+                      containerRef={tableContainerRef}
+                      onActiveDragChange={handleActiveDragChange}
+                    />
+                  </Suspense>
+                ) : (
+                  <TableBody>
+                    {(visibleProjects ?? []).map((project) =>
+                      !project?.id || !project.statistics ? null : (
+                        <TableRow
+                          key={project.id}
+                          interactive
+                          data-project-item={project.id}
+                          className="group/row"
+                          onClick={() => handleProjectClick(project.slug)}
+                        >
+                          {renderRowCells(project)}
+                        </TableRow>
+                      ),
+                    )}
+                  </TableBody>
+                )}
+              </ProjectsTable>
+            )}
             {hiddenByFilters > 0 ? (
               <div className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-muted-foreground">
                 <span>{t("navigation:projectList.filtersHideItems")}</span>

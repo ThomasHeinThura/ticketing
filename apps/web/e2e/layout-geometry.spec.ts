@@ -626,6 +626,200 @@ test("geometry predicates catch inner clipping and unlabelled main overflow", as
   expect(maskedOverflows.some((entry) => entry.startsWith("main."))).toBe(true);
 });
 
+test("reports, projects, members, and inbox keep CLS below 0.02 with delayed APIs", async ({
+  page,
+}) => {
+  await installAgentGeometryFixture(page);
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (
+      path === "/api/features/resolved" ||
+      path === `/api/workspaces/${WORKSPACE_ID}/features/resolved`
+    ) {
+      return fulfillJson(route, {
+        features: DEFAULT_RESOLVED_FEATURES.map((feature) =>
+          ["feature.intake", "feature.reports"].includes(feature.key)
+            ? { ...feature, enabled: true }
+            : feature,
+        ),
+      });
+    }
+    if (path === "/api/reports") {
+      return fulfillJson(route, {
+        data: [
+          {
+            key: "sla_attainment",
+            title: "SLA attainment",
+            category: "promises",
+            tier: 1,
+            live: false,
+            available: true,
+            options: [],
+          },
+          {
+            key: "throughput",
+            title: "Throughput",
+            category: "delivery",
+            tier: 1,
+            live: false,
+            available: true,
+            options: [],
+          },
+          {
+            key: "at_risk_now",
+            title: "At-risk now",
+            category: "promises",
+            tier: 1,
+            live: true,
+            available: true,
+            options: [],
+          },
+          {
+            key: "ageing",
+            title: "Ageing",
+            category: "delivery",
+            tier: 1,
+            live: true,
+            available: true,
+            options: [],
+          },
+        ],
+      });
+    }
+    const report =
+      /^\/api\/reports\/(sla_attainment|throughput|at_risk_now|ageing)$/u.exec(
+        path,
+      );
+    if (report) {
+      const metrics: Record<string, [string, number]> = {
+        sla_attainment: ["attainment", 95],
+        throughput: ["completed", 42],
+        at_risk_now: ["at_risk", 3],
+        ageing: ["over_30", 2],
+      };
+      const metric = metrics[report[1]];
+      if (!metric) return route.fallback();
+      return fulfillJson(route, {
+        key: report[1],
+        title: report[1],
+        category: "delivery",
+        metrics: [
+          {
+            key: metric[0],
+            label: metric[0],
+            unit: "count",
+            value: metric[1],
+            n: metric[1],
+          },
+        ],
+        scope: { kind: "all", projectCount: 1 },
+        empty: null,
+      });
+    }
+    if (
+      path === `/api/workspace/${WORKSPACE_ID}` &&
+      route.request().method() === "GET"
+    ) {
+      return fulfillJson(route, {
+        workspace: {
+          id: WORKSPACE_ID,
+          name: "Performance workspace",
+          slug: "performance",
+          logo: null,
+          description: null,
+          createdAt: "2026-09-30T00:00:00.000Z",
+        },
+        members: [
+          {
+            id: "user-g11",
+            name: "G11 Agent",
+            email: "g11@example.test",
+            image: null,
+            role: "owner",
+            personId: "person-g11",
+          },
+        ],
+        pendingInvitations: [],
+      });
+    }
+    if (path === "/api/views")
+      return fulfillJson(route, [
+        {
+          id: "geometry-saved-report",
+          name: "Saved report",
+          layout: "table",
+          query: {},
+        },
+      ]);
+    return route.fallback();
+  });
+  await page.addInitScript(() => {
+    let cls = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as Array<{
+        hadRecentInput: boolean;
+        value: number;
+      }>) {
+        if (!entry.hadRecentInput) cls += entry.value;
+      }
+      (window as Window & { __layoutShiftScore?: number }).__layoutShiftScore =
+        cls;
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  await page.route("**/api/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.fallback();
+  });
+  const expectSettledCls = async (path: string) => {
+    await page.waitForTimeout(350);
+    const cls = await page.evaluate(
+      () =>
+        (window as Window & { __layoutShiftScore?: number })
+          .__layoutShiftScore ?? 0,
+    );
+    expect(cls, `${path} CLS`).toBeLessThan(0.02);
+  };
+
+  await page.goto("/agent/reports");
+  await expect(
+    page.getByRole("heading", { name: "Reports", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("95", { exact: true })).toBeVisible();
+  await expect(page.getByText("SLA attainment", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Saved report/ })).toBeVisible();
+  await expect(page.getByText(/feature off/i)).toHaveCount(0);
+  await expectSettledCls("/agent/reports");
+
+  await page.goto("/agent");
+  const projects = page.getByTestId("g13-projects-content");
+  await expect(projects).toBeVisible();
+  await expect(
+    projects.getByText("Performance fixture", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Active", { exact: true })).toBeVisible();
+  await expect(page.getByText("1", { exact: true })).toBeVisible();
+  await expectSettledCls("/agent");
+
+  await page.goto("/dashboard/settings/workspace/members");
+  await expect(
+    page.getByRole("heading", { name: "Members", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("main").getByText("G11 Agent", { exact: true }),
+  ).toBeVisible();
+  await expectSettledCls("/dashboard/settings/workspace/members");
+
+  await page.goto("/agent/inbox");
+  await expect(
+    page.getByRole("tab", { name: "Read", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Unread\b/ })).toBeVisible();
+  await expect(
+    page.getByText("No notifications yet", { exact: true }),
+  ).toBeVisible();
+  await expectSettledCls("/agent/inbox");
+});
+
 test("Request Types start-side selector precedes its editor on phone and desktop", async ({
   page,
 }) => {

@@ -2615,7 +2615,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Lette",
+			"clearRead": "Cancella le lette",
+			"emptyRead": "Nessuna notifica letta",
+			"preview": "Anteprima della notifica",
+			"openTarget": "Apri destinazione",
+			"projectBudget": "Apri il budget del progetto"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2639,6 +2645,11 @@
 		"openNotifications": "Apri notifiche",
 		"settingsSearch": {
 			"title": "Impostazioni"
+		},
+		"allTasks": {
+			"title": "Tutte le attività",
+			"emptyTitle": "Nessuna attività trovata",
+			"emptyDescription": "Non ci sono attività accessibili in questo spazio di lavoro."
 		}
 	},
 	"notifications": {
@@ -2706,7 +2717,10 @@
 				"content": "Un token di aggiornamento per «{{clientName}}» è stato usato due volte, quindi il suo accesso è stato revocato."
 			}
 		},
-		"newCount_many": "{{count}} nuove"
+		"newCount_many": "{{count}} nuove",
+		"clearReadDialogTitle": "Cancellare le notifiche lette?",
+		"clearReadDialogDescription": "Le notifiche lette verranno eliminate definitivamente. Quelle non lette resteranno nella posta in arrivo.",
+		"clearError": "Impossibile cancellare le notifiche. Riprova."
 	},
 	"activity": {
 		"assignedToSelf": "ha assegnato l'{{term_work_item_one}} a sé stesso",
@@ -3487,7 +3501,17 @@
 			"saveTooLarge": "Questa disposizione è troppo grande per essere salvata.",
 			"saveFailed": "Impossibile salvare l'ordine. Riprova.",
 			"savePending": "Non ancora salvato. Verrà riprovato alla prossima sincronizzazione.",
-			"saveTooLargeDrag": "{{name}} non è stato spostato perché questa disposizione è troppo grande per essere salvata."
+			"saveTooLargeDrag": "{{name}} non è stato spostato perché questa disposizione è troppo grande per essere salvata.",
+			"listView": "Vista elenco progetti",
+			"gridView": "Griglia",
+			"tableView": "Tabella",
+			"openProject": "Apri {{name}}",
+			"totalWorkItems": "elementi di lavoro",
+			"summary": {
+				"active": "Progetti attivi",
+				"overdueProjects": "Progetti con attività in ritardo",
+				"atRisk": "Progetti a rischio"
+			}
 		},
 		"search": {
 			"pageTitle": "Cerca",
@@ -6853,7 +6877,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "Impossibile caricare le persone.",
+				"peopleEmpty": "Nessuna persona corrisponde alla ricerca."
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

@@ -20,6 +20,7 @@ import {
   FramePanel,
   LoadingStatus,
   PageContainer,
+  PageHeader,
   Skeleton,
   Table,
   TableBody,
@@ -290,37 +291,33 @@ function PortalRequestsPage() {
       <PortalPageTitle
         title={backlogMode ? t("requests.backlog") : t("cases.listTitle")}
       />
-      <header className="flex items-start justify-between gap-3 border-b border-border pb-4">
-        <div className="min-w-0">
-          <h1 className="font-semibold text-xl">
-            {backlogMode ? t("requests.backlog") : t("cases.listTitle")}
-          </h1>
-          <p className="text-sm/5.5 text-muted-foreground">
-            {backlogMode
-              ? t("requests.backlogDescription")
-              : t("cases.listDescription")}
-          </p>
-        </div>
-        {/* One primary action; Export is a quiet secondary. Below sm both keep only their icon
-            and their name for assistive technology (P5). */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          {backlogMode ? null : (
-            <Button
-              variant="ghost"
-              aria-label={t("cases.export")}
-              className="max-sm:size-9 max-sm:px-0"
-              render={<a href={portalCaseExportUrl(caseQuery)} download />}
-            >
-              <Download className="size-4" aria-hidden="true" />
-              <span className="max-sm:sr-only">{t("cases.export")}</span>
-            </Button>
-          )}
-          <PortalNewTicketButton
-            portalUserId={portalUserId}
-            projectKey={search.project}
-          />
-        </div>
-      </header>
+      <PageHeader
+        title={backlogMode ? t("requests.backlog") : t("cases.listTitle")}
+        description={
+          backlogMode
+            ? t("requests.backlogDescription")
+            : t("cases.listDescription")
+        }
+        actions={
+          <div className="flex items-center gap-1.5">
+            {backlogMode ? null : (
+              <Button
+                variant="ghost"
+                aria-label={t("cases.export")}
+                className="max-sm:size-9 max-sm:px-0"
+                render={<a href={portalCaseExportUrl(caseQuery)} download />}
+              >
+                <Download className="size-4" aria-hidden="true" />
+                <span className="max-sm:sr-only">{t("cases.export")}</span>
+              </Button>
+            )}
+            <PortalNewTicketButton
+              portalUserId={portalUserId}
+              projectKey={search.project}
+            />
+          </div>
+        }
+      />
       {backlogMode ? (
         <div data-slot="portal-case-toolbar">{viewTabs}</div>
       ) : (

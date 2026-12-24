@@ -94,6 +94,7 @@ export const Route = createFileRoute("/_layout/_authenticated/agent")({
 });
 
 const SECTION_TITLE_KEYS: Record<string, string> = {
+  "all-tasks": "navigation:allTasks.title",
   inbox: "navigation:sidebar.inbox",
   "my-work": "navigation:sidebar.myWork",
   triage: "navigation:sidebar.triage",
@@ -180,7 +181,17 @@ function AgentHome() {
     <Suspense fallback={fallback(true)}>
       <ProjectsPage
         workspaceId={workspace.id}
-        view={view ?? "active"}
+        view={view === "archived" || view === "deleted" ? view : "active"}
+        listView={view === "grid" ? "grid" : "table"}
+        onListViewChange={(nextView) =>
+          navigate({
+            to: "/agent",
+            search: {
+              view: nextView === "table" ? undefined : nextView,
+              ...(kind ? { kind } : {}),
+            },
+          })
+        }
         onViewChange={(nextView) =>
           navigate({
             to: "/agent",

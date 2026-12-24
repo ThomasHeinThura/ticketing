@@ -24,10 +24,14 @@ function useGetProjects<TSelected = Projects>(
     workspaceId,
     includeArchived,
     includeDeleted,
+    refetchInterval,
+    refetchIntervalInBackground,
   }: {
     workspaceId: string;
     includeArchived?: boolean;
     includeDeleted?: boolean;
+    refetchInterval?: number | false;
+    refetchIntervalInBackground?: boolean;
   },
   enabled = true,
   select?: (projects: Projects) => TSelected,
@@ -39,6 +43,8 @@ function useGetProjects<TSelected = Projects>(
   return useQuery({
     ...projectsOptions(workspaceId, archived, deleted),
     enabled: Boolean(workspaceId) && enabled,
+    refetchInterval,
+    refetchIntervalInBackground,
     select,
   });
 }

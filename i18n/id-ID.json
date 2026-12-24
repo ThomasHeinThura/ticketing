@@ -2605,7 +2605,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Dibaca",
+			"clearRead": "Hapus yang sudah dibaca",
+			"emptyRead": "Tidak ada notifikasi yang sudah dibaca",
+			"preview": "Pratinjau notifikasi",
+			"openTarget": "Buka tujuan",
+			"projectBudget": "Buka anggaran proyek"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2629,6 +2635,11 @@
 		"openNotifications": "Buka notifikasi",
 		"settingsSearch": {
 			"title": "Pengaturan"
+		},
+		"allTasks": {
+			"title": "Semua tugas",
+			"emptyTitle": "Tugas tidak ditemukan",
+			"emptyDescription": "Tidak ada tugas yang dapat diakses di ruang kerja ini."
 		}
 	},
 	"notifications": {
@@ -2688,7 +2699,10 @@
 			"minutes_other": "{{count}} menit",
 			"hours_other": "{{count}} jam",
 			"days_other": "{{count}} hari"
-		}
+		},
+		"clearReadDialogTitle": "Hapus notifikasi yang sudah dibaca?",
+		"clearReadDialogDescription": "Notifikasi yang sudah dibaca akan dihapus permanen. Notifikasi yang belum dibaca tetap ada di kotak masuk.",
+		"clearError": "Notifikasi gagal dihapus. Coba lagi."
 	},
 	"activity": {
 		"assignedToSelf": "menugaskan {{term_work_item_one}} kepada dirinya sendiri",
@@ -3467,7 +3481,17 @@
 			"saveTooLarge": "Susunan ini terlalu besar untuk disimpan.",
 			"saveFailed": "Urutan tidak dapat disimpan. Coba lagi.",
 			"savePending": "Belum tersimpan. Akan dicoba lagi pada sinkronisasi berikutnya.",
-			"saveTooLargeDrag": "{{name}} tidak dipindahkan karena susunan ini terlalu besar untuk disimpan."
+			"saveTooLargeDrag": "{{name}} tidak dipindahkan karena susunan ini terlalu besar untuk disimpan.",
+			"listView": "Tampilan daftar proyek",
+			"gridView": "Kisi",
+			"tableView": "Tabel",
+			"openProject": "Buka {{name}}",
+			"totalWorkItems": "item pekerjaan",
+			"summary": {
+				"active": "Proyek aktif",
+				"overdueProjects": "Proyek dengan pekerjaan yang terlambat",
+				"atRisk": "Proyek berisiko"
+			}
 		},
 		"search": {
 			"pageTitle": "Cari",
@@ -6800,7 +6824,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "Orang gagal dimuat.",
+				"peopleEmpty": "Tidak ada orang yang cocok dengan pencarian Anda."
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

@@ -163,15 +163,21 @@ export function projectNotifications(
   const present = new Set(
     data.pages.flatMap((page) => page.data.map((item) => item.id)),
   );
-  const addedUnread =
-    filter === "unread"
-      ? operations.flatMap((operation) => {
-          if (!operation.id || operation.read || present.has(operation.id))
-            return [];
-          const row = rows.get(operation.id);
-          if (!row || states.get(operation.id) !== false) return [];
-          present.add(operation.id);
-          return [{ ...row, isRead: false }];
+  const targetRead = filter === "read";
+  const added =
+    filter === "unread" || filter === "read"
+      ? [...rows].flatMap(([id, row]) => {
+          if (present.has(id) || states.get(id) !== targetRead) return [];
+          const changedByPendingOperation = operations.some((operation) =>
+            operation.id
+              ? operation.id === id && operation.read === targetRead
+              : operation.read === targetRead &&
+                (targetRead ? !row.isRead : row.isRead) &&
+                (operation.knownAtStart ?? new Set(states.keys())).has(id),
+          );
+          if (!changedByPendingOperation) return [];
+          present.add(id);
+          return [{ ...row, isRead: targetRead }];
         })
       : [];
   return {
@@ -180,13 +186,19 @@ export function projectNotifications(
       ...page,
       unreadCount: Math.max(0, count),
       data: [
-        ...(index === 0 ? addedUnread : []),
+        ...(index === 0 ? added : []),
         ...page.data
           .map((item) => ({
             ...item,
             isRead: states.get(item.id) ?? item.isRead,
           }))
-          .filter((item) => filter !== "unread" || !item.isRead),
+          .filter((item) =>
+            filter === "unread"
+              ? !item.isRead
+              : filter === "read"
+                ? item.isRead
+                : true,
+          ),
       ],
     })),
   };

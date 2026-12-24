@@ -130,6 +130,7 @@ const CANDIDATE_PAGE_SIZE = 100;
 export type NotificationInboxFilter =
   | "all"
   | "unread"
+  | "read"
   | "mentions"
   | "assignments";
 
@@ -170,6 +171,8 @@ function notificationFilterPredicate(filter: NotificationInboxFilter) {
         eq(notificationTable.isRead, false),
         isNull(notificationTable.isRead),
       );
+    case "read":
+      return eq(notificationTable.isRead, true);
     case "mentions":
       return or(
         eq(notificationTable.kind, "work_item.mentioned"),
@@ -1239,7 +1242,11 @@ async function fetchAllowedRows(
     .orderBy(desc(createdAtMs), desc(notificationTable.id));
 }
 
-async function bulkMutation(userId: string, mode: "read" | "delete") {
+async function bulkMutation(
+  userId: string,
+  mode: "read" | "delete",
+  filter: NotificationInboxFilter = "all",
+) {
   await inboxTransaction(async (tx) => {
     const identity = await resolveInboxIdentity(tx, userId);
     if (!identity) return;
@@ -1253,6 +1260,7 @@ async function bulkMutation(userId: string, mode: "read" | "delete") {
         cursor,
         undefined,
         excludeInstanceAlerts,
+        filter,
       );
       if (page.length === 0) break;
       const rows = page.map(({ notification }) => notification);
@@ -1278,8 +1286,11 @@ async function bulkMutation(userId: string, mode: "read" | "delete") {
   });
 }
 
-export async function deleteReadableNotifications(userId: string) {
-  await bulkMutation(userId, "delete");
+export async function deleteReadableNotifications(
+  userId: string,
+  filter: "all" | "read" = "all",
+) {
+  await bulkMutation(userId, "delete", filter);
 }
 
 export async function markReadableNotificationsRead(userId: string) {

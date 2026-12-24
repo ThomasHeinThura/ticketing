@@ -2610,7 +2610,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Okundu",
+			"clearRead": "Okunanları temizle",
+			"emptyRead": "Okunmuş bildirim yok",
+			"preview": "Bildirim önizlemesi",
+			"openTarget": "Hedefi aç",
+			"projectBudget": "Proje bütçesini aç"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2634,6 +2640,11 @@
 		"openNotifications": "Bildirimleri aç",
 		"settingsSearch": {
 			"title": "Ayarlar"
+		},
+		"allTasks": {
+			"title": "Tüm görevler",
+			"emptyTitle": "Görev bulunamadı",
+			"emptyDescription": "Bu çalışma alanında erişilebilir görev yok."
 		}
 	},
 	"notifications": {
@@ -2697,7 +2708,10 @@
 			"hours_other": "{{count}} saat",
 			"days_one": "{{count}} gün",
 			"days_other": "{{count}} gün"
-		}
+		},
+		"clearReadDialogTitle": "Okunmuş bildirimler temizlensin mi?",
+		"clearReadDialogDescription": "Okunmuş bildirimler kalıcı olarak silinecek. Okunmamış bildirimler gelen kutunuzda kalacak.",
+		"clearError": "Bildirimler temizlenemedi. Yeniden deneyin."
 	},
 	"activity": {
 		"assignedToSelf": "talebi kendisine atadı",
@@ -3477,7 +3491,17 @@
 			"saveTooLarge": "Bu düzen kaydedilemeyecek kadar büyük.",
 			"saveFailed": "Sıralama kaydedilemedi. Yeniden deneyin.",
 			"savePending": "Henüz kaydedilmedi. Bir sonraki eşitlemede yeniden denenecek.",
-			"saveTooLargeDrag": "Bu düzen kaydedilemeyecek kadar büyük olduğu için {{name}} taşınamadı."
+			"saveTooLargeDrag": "Bu düzen kaydedilemeyecek kadar büyük olduğu için {{name}} taşınamadı.",
+			"listView": "Proje liste görünümü",
+			"gridView": "Izgara",
+			"tableView": "Tablo",
+			"openProject": "{{name}} aç",
+			"totalWorkItems": "iş öğesi",
+			"summary": {
+				"active": "Etkin projeler",
+				"overdueProjects": "Süresi geçmiş işleri olan projeler",
+				"atRisk": "Risk altındaki projeler"
+			}
 		},
 		"search": {
 			"pageTitle": "Ara",
@@ -6825,7 +6849,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "Kişiler yüklenemedi.",
+				"peopleEmpty": "Aramanızla eşleşen kişi yok."
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

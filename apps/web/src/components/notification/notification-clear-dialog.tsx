@@ -1,4 +1,6 @@
 import {
+  Alert,
+  AlertDescription,
   AlertDialog,
   AlertDialogClose,
   AlertDialogContent,
@@ -18,34 +20,65 @@ export default function NotificationClearDialog({
   open,
   onOpenChange,
   onConfirm,
+  filter = "all",
+  isPending = false,
+  error = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
+  filter?: "all" | "read";
+  isPending?: boolean;
+  error?: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!isPending) onOpenChange(next);
+      }}
+    >
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {t("notifications:clearDialogTitle")}
+            {t(
+              filter === "read"
+                ? "notifications:clearReadDialogTitle"
+                : "notifications:clearDialogTitle",
+            )}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {t("notifications:clearDialogDescription")}
+            {t(
+              filter === "read"
+                ? "notifications:clearReadDialogDescription"
+                : "notifications:clearDialogDescription",
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {error ? (
+          <Alert variant="error">
+            <AlertDescription>{t("notifications:clearError")}</AlertDescription>
+          </Alert>
+        ) : null}
         <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" size="sm" />}>
+          <AlertDialogClose
+            render={<Button variant="outline" size="sm" disabled={isPending} />}
+          >
             {t("common:actions.cancel")}
           </AlertDialogClose>
-          <AlertDialogClose
-            render={
-              <Button variant="destructive" size="sm" onClick={onConfirm} />
-            }
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={isPending}
+            onClick={onConfirm}
           >
-            {t("common:actions.clearAll")}
-          </AlertDialogClose>
+            {t(
+              filter === "read"
+                ? "navigation:inbox.clearRead"
+                : "common:actions.clearAll",
+            )}
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

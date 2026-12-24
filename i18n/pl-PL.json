@@ -753,7 +753,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Przeczytane",
+			"clearRead": "Usuń przeczytane",
+			"emptyRead": "Brak przeczytanych powiadomień",
+			"preview": "Podgląd powiadomienia",
+			"openTarget": "Otwórz cel",
+			"projectBudget": "Otwórz budżet projektu"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -777,6 +783,11 @@
 		"openNotifications": "Otwórz powiadomienia",
 		"settingsSearch": {
 			"title": "Ustawienia"
+		},
+		"allTasks": {
+			"title": "Wszystkie zadania",
+			"emptyTitle": "Nie znaleziono zadań",
+			"emptyDescription": "W tym obszarze roboczym nie ma dostępnych zadań."
 		}
 	},
 	"notifications": {
@@ -848,7 +859,10 @@
 				"title": "Połączona aplikacja została wylogowana",
 				"content": "Token odświeżania dla „{{clientName}}” został użyty dwukrotnie, więc jego dostęp został cofnięty."
 			}
-		}
+		},
+		"clearReadDialogTitle": "Usunąć przeczytane powiadomienia?",
+		"clearReadDialogDescription": "Przeczytane powiadomienia zostaną trwale usunięte. Nieprzeczytane pozostaną w skrzynce odbiorczej.",
+		"clearError": "Nie udało się wyczyścić powiadomień. Spróbuj ponownie."
 	},
 	"workspace": {
 		"projects": {
@@ -926,7 +940,17 @@
 			"saveTooLarge": "To uporządkowanie jest zbyt duże, aby je zapisać.",
 			"saveFailed": "Nie można zapisać kolejności. Spróbuj ponownie.",
 			"savePending": "Jeszcze nie zapisano. Próba zostanie powtórzona przy następnej synchronizacji.",
-			"saveTooLargeDrag": "{{name}} nie został przeniesiony, ponieważ to uporządkowanie jest zbyt duże, aby je zapisać."
+			"saveTooLargeDrag": "{{name}} nie został przeniesiony, ponieważ to uporządkowanie jest zbyt duże, aby je zapisać.",
+			"listView": "Widok listy projektów",
+			"gridView": "Siatka",
+			"tableView": "Tabela",
+			"openProject": "Otwórz {{name}}",
+			"totalWorkItems": "elementy pracy",
+			"summary": {
+				"active": "Aktywne projekty",
+				"overdueProjects": "Projekty z zaległymi zadaniami",
+				"atRisk": "Projekty zagrożone"
+			}
 		},
 		"search": {
 			"pageTitle": "Szukaj",
@@ -6881,7 +6905,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "Nie udało się wczytać osób.",
+				"peopleEmpty": "Brak osób pasujących do wyszukiwania."
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {
