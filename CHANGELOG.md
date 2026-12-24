@@ -28,12 +28,12 @@ follows [Semantic Versioning](https://semver.org/).
 - One scroll area per screen and consistent scrolling tables across the agent, settings, God Mode and portal (`#1531`).
 
 ### Fixed
-- Moving a timed due date keeps its stored time of day, and timelines, Calendar and quick actions show the same due day as the due-date field.
+- Moving a timed due date keeps its stored time of day, and the workspace timeline and quick actions show the same due day as the due-date field.
 - A work item stored with its start after its due date can be edited again; only a change to its dates is refused.
 - Finishing an import saves its retry receipt with the result, so a retry after a crash returns that result.
 - Overdue reminders use the time zone in force when they send.
 - Clearing the inbox no longer strands email that is still waiting to be sent.
-- Inbox reads no longer take seconds: PostgreSQL JIT compilation is off for TaskDesk sessions and access checks are shared by notification type. Many portal inbox reads at once no longer use up the database connections and return errors.
+- Inbox reads no longer take seconds: PostgreSQL JIT compilation is off for them and access checks are shared by notification type. Many portal inbox reads at once no longer use up the database connections and return errors.
 - Failed requests are no longer shown as an empty timeline, an empty deleted-projects list or endless loading.
 
 ### Security

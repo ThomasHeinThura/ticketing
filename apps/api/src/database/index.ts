@@ -414,12 +414,6 @@ export function getDatabasePool(): Pool {
       connectionTimeoutMillis: 5_000,
       idleTimeoutMillis: 30_000,
       max: 10,
-      // The reach predicates make thousands of small expressions, and JIT-compiling them took
-      // seconds for queries that run in milliseconds. Set per connection, not as a startup
-      // option: PgBouncer refuses a connection that asks for one it does not track.
-      onConnect: async (client) => {
-        await client.query("SET jit = off");
-      },
     });
 
     // node-postgres emits "error" on the pool when an IDLE client dies

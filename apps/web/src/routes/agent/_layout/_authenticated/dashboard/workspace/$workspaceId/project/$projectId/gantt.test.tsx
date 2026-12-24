@@ -123,9 +123,6 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
 });
 
 const useGetTasks = vi.fn();
-vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
-  default: () => "UTC",
-}));
 vi.mock("@/hooks/queries/work-item/use-schedule-project", () => ({
   useScheduleProject: (projectId: string) => useGetTasks(projectId),
 }));

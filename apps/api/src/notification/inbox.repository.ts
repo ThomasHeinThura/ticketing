@@ -316,9 +316,15 @@ async function inboxTransaction<T>(
 ): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      return await db.transaction(operation, {
-        isolationLevel: "repeatable read",
-      });
+      return await db.transaction(
+        async (tx) => {
+          // The reach predicates make thousands of small expressions, and JIT-compiling them
+          // took seconds for queries that run in milliseconds.
+          await tx.execute(sql`SET LOCAL jit = off`);
+          return operation(tx);
+        },
+        { isolationLevel: "repeatable read" },
+      );
     } catch (error) {
       if (!isSerializationFailure(error) || attempt === 2) throw error;
     }

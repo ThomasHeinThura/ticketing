@@ -89,33 +89,26 @@ export function resolveCalendarMove({
  * UTC time of day stays, and no daylight-saving arithmetic can shift the stored date. A plain
  * date stays a plain date.
  */
-export function shiftStoredDate(
-  value: string,
-  days: number,
-  timeZone?: string,
-): string {
-  const day = isoToDay(value, timeZone);
+export function shiftStoredDate(value: string, days: number): string {
+  const day = isoToDay(value);
   if (!day || Number.isNaN(day.getTime())) return value;
   const shifted = addDays(day, days);
   return value.length <= 10
     ? format(shifted, "yyyy-MM-dd")
-    : (dayToIso(shifted, value, timeZone) ?? value);
+    : (dayToIso(shifted, value) ?? value);
 }
 
 /**
  * The fields a calendar move writes. Only a date the item has is moved, so an item with a
- * due date alone keeps no start date, and a spanning item keeps its length. The due date moves
- * by calendar days of the instance time zone, the day the calendar shows it on.
+ * due date alone keeps no start date, and a spanning item keeps its length.
  */
 export function rescheduledFields(
   task: { startDate?: string | null; dueDate?: string | null },
   dayShift: number,
-  timeZone?: string,
 ): { startDate?: string; dueDate?: string } {
   const fields: { startDate?: string; dueDate?: string } = {};
   if (task.startDate)
     fields.startDate = shiftStoredDate(task.startDate, dayShift);
-  if (task.dueDate)
-    fields.dueDate = shiftStoredDate(task.dueDate, dayShift, timeZone);
+  if (task.dueDate) fields.dueDate = shiftStoredDate(task.dueDate, dayShift);
   return fields;
 }

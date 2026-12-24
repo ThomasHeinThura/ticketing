@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { rescheduledFields } from "@/components/calendar/calendar-reschedule";
 import updateWorkItem from "@/fetchers/work-item/update-work-item";
-import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import {
   currentWorkItemVersion,
   writeWorkItemResponse,
@@ -46,7 +45,6 @@ function patchSchedule(
  */
 export function useRescheduleWorkItem(projectId: string) {
   const queryClient = useQueryClient();
-  const timeZone = useInstanceTimezone();
   const scheduleKey = ["work-items", projectId, "schedule"] as const;
 
   return useMutation({
@@ -57,7 +55,7 @@ export function useRescheduleWorkItem(projectId: string) {
       task: ReschedulableTask;
       dayShift: number;
     }) => {
-      const fields = rescheduledFields(task, dayShift, timeZone);
+      const fields = rescheduledFields(task, dayShift);
       const updated = await updateWorkItem({
         key: task.id,
         version: currentWorkItemVersion(queryClient, {
@@ -78,7 +76,7 @@ export function useRescheduleWorkItem(projectId: string) {
       const snapshots = queryClient.getQueriesData<ScheduleTasks>({
         queryKey: scheduleKey,
       });
-      const fields = rescheduledFields(task, dayShift, timeZone);
+      const fields = rescheduledFields(task, dayShift);
       queryClient.setQueriesData<ScheduleTasks>(
         { queryKey: scheduleKey },
         (data) => patchSchedule(data, task.id, fields),

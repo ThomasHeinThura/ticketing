@@ -26,7 +26,6 @@ import {
 } from "@/components/work-item/work-item-calendar-selection";
 import WorkItemSidePane from "@/components/work-item/work-item-side-pane";
 import { shortcuts } from "@/constants/shortcuts";
-import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useScheduleProject } from "@/hooks/queries/work-item/use-schedule-project";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
@@ -110,7 +109,6 @@ export default function ProjectCalendarView({
   );
   const isMobile = useIsMobile();
   const today = useServerToday();
-  const timeZone = useInstanceTimezone();
   const visibleMonth = useMemo(
     () => dateFromCalendarMonth(month ?? "", startOfMonth(today)),
     [month, today],
@@ -125,21 +123,18 @@ export default function ProjectCalendarView({
       projectSlug: project.slug,
       weekStartsOn,
     };
-    return toScheduledTasks(
-      {
-        ...project,
-        columns: project.columns.map((column) => ({
-          ...column,
-          tasks: filterProjectTasks(column.tasks, filterOptions),
-        })),
-        plannedTasks: filterProjectTasks(
-          project.plannedTasks ?? [],
-          filterOptions,
-        ),
-      },
-      timeZone,
-    );
-  }, [filters, project, search.q, timeZone, weekStartsOn]);
+    return toScheduledTasks({
+      ...project,
+      columns: project.columns.map((column) => ({
+        ...column,
+        tasks: filterProjectTasks(column.tasks, filterOptions),
+      })),
+      plannedTasks: filterProjectTasks(
+        project.plannedTasks ?? [],
+        filterOptions,
+      ),
+    });
+  }, [filters, project, search.q, weekStartsOn]);
 
   const isFiltered =
     buildScheduleFilterChips(search).length > 0 || Boolean(search.q?.trim());

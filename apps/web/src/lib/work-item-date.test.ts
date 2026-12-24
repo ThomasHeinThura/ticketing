@@ -1,6 +1,7 @@
 import { dueCalendarDate } from "@taskdesk/domain/due-date";
 import { expect, it } from "vitest";
 import {
+  dayMoved,
   dayToIso,
   isDueDateOptionDisabled,
   isoToDay,
@@ -168,4 +169,12 @@ it("keeps the picked day when a clock change leaves no instant with the stored t
   );
   expect(saved).toBe("2026-03-08T00:00:00.000Z");
   expect(isoToDay(saved, "America/New_York")).toEqual(new Date(2026, 2, 8));
+});
+
+it("reports a schedule endpoint as moved only when its calendar day differs", () => {
+  expect(dayMoved(new Date(2026, 9, 1), "2026-10-01T00:00:00.000Z")).toBe(
+    false,
+  );
+  expect(dayMoved(new Date(2026, 9, 6), "2026-10-01T00:00:00.000Z")).toBe(true);
+  expect(dayMoved(new Date(2026, 9, 6), null)).toBe(true);
 });
