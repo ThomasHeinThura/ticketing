@@ -5268,6 +5268,26 @@
 			"action": "Assign {{term_work_item_other}}",
 			"approve": "Approve assignment"
 		},
+		"workspaceAccess": {
+			"addAction": "Add workspace member",
+			"invitationAction": "Invite workspace member",
+			"approveAdd": "Approve and add member",
+			"approveInvitation": "Approve and send invitation",
+			"addSummary": "Add {{name}} ({{email}}) as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
+			"invitationSummary": "Invite {{email}} as {{role}} to {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
+			"resendSummary": "Resend the invitation to {{email}} as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
+			"hidden": "Workspace access details are unavailable. Reload the request; if they remain unavailable, cancel it and create a new request.",
+			"rankChanged": "Your role can no longer assign this role. Ask a workspace admin to review your permissions.",
+			"authorityChanged": "Your current permissions no longer allow this change. Ask a workspace admin to review the role assignment.",
+			"ownerRoleUnavailable": "Workspace ownership cannot be assigned through this approval.",
+			"roleUnavailable": "The requested workspace role is no longer available. Cancel this request and create a new one with an available role.",
+			"alreadyMember": "This user is already a workspace member. Cancel this request; no change was made.",
+			"invitationAlreadyPending": "A pending invitation already exists for this email. Cancel this request or manage the invitation from Workspace members.",
+			"invitationLimitReached": "The workspace reached its pending invitation limit. Resolve an existing invitation before trying again.",
+			"userUnavailable": "The selected user no longer exists. Cancel this request and choose another user.",
+			"guestInvitationForbidden": "Guest accounts cannot send workspace invitations. Use a staff account.",
+			"disposableEmail": "Invitations to disposable email addresses are not allowed. Cancel this request and invite a different address."
+		},
 		"comment": {
 			"action": "Delete comment",
 			"hidden": "This comment is no longer available to you.",

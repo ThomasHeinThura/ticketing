@@ -89,12 +89,15 @@ import {
   lockPendingActionLifecycle,
   pendingActionEventScope,
 } from "./lifecycle-invalidation";
+import { resolveMcpWorkspaceAccessRequestScope } from "./mcp-workspace-access";
 import {
   type ConfirmationKind,
   canonicalPendingActionPayload,
   hashPendingActionPayload,
   MCP_APPROVAL_DECISION_ROUTE,
   type McpApprovalDecision,
+  type McpWorkspaceAccess,
+  type McpWorkspaceAccessRequest,
   type PendingActionKind,
   requiredConfirmation,
 } from "./payload";
@@ -133,6 +136,8 @@ export type CreatePendingActionInput = {
   targetIds: readonly string[];
   /** PA-14's exact decision intent; accepted only by its registered MCP target. */
   mcpDecision?: McpApprovalDecision;
+  /** Internal server-side workspace-access intent; never accepted from another route. */
+  mcpWorkspaceAccess?: McpWorkspaceAccessRequest;
   /** Internal server-side import binding; never accepted from a request body. */
   importChunk?: {
     routeKey: "POST /api/imports/{id}/records" | "POST /api/imports/{id}/links";
@@ -247,6 +252,9 @@ export async function createPendingActionInTransaction(
     organisation_id: scope.organisationId,
     confirmation_required: confirmation,
     ...(input.mcpDecision ? { mcp_decision: input.mcpDecision } : {}),
+    ...(scope.mcpWorkspaceAccess
+      ? { mcp_workspace_access: scope.mcpWorkspaceAccess }
+      : {}),
   });
   const now = new Date();
   const id = createId();
@@ -430,7 +438,6 @@ export async function createPendingAction(
           const scope = await resolveRequestScope(tx, input);
           const executionTargetIds =
             scope.executionTargetIds ?? input.targetIds;
-          conflictTargetIds = [...executionTargetIds].sort();
           const confirmation = requiredConfirmation({
             action: input.action,
             targetType: input.targetType,
@@ -446,7 +453,11 @@ export async function createPendingAction(
             organisation_id: scope.organisationId,
             confirmation_required: confirmation,
             ...(input.mcpDecision ? { mcp_decision: input.mcpDecision } : {}),
+            ...(scope.mcpWorkspaceAccess
+              ? { mcp_workspace_access: scope.mcpWorkspaceAccess }
+              : {}),
           });
+          conflictTargetIds = [...payload.target_ids];
           const payloadHash = hashPendingActionPayload(payload);
           const [created] = await tx
             .insert(pendingActionTable)
@@ -2002,6 +2013,7 @@ type ResolvedRequestScope = {
   summary: Record<string, unknown>;
   targetVersions?: Record<string, unknown> | null;
   confirmationRequired?: ConfirmationKind;
+  mcpWorkspaceAccess?: McpWorkspaceAccess;
 };
 
 /**
@@ -2019,6 +2031,19 @@ async function resolveRequestScope(
     input.targetIds.length === 1
   )
     return resolveMcpApprovalDecisionRequestScope(tx, input);
+
+  if (
+    input.action === "mcp_destructive" &&
+    ((input.targetType === "workspace_member_add" &&
+      input.routeKey === "POST /api/workspace/{workspaceId}/members") ||
+      (input.targetType === "workspace_invitation" &&
+        input.routeKey === "POST /api/workspace/{workspaceId}/invitations"))
+  )
+    return resolveMcpWorkspaceAccessRequestScope(
+      tx,
+      input,
+      evaluateActionRequiredAccess,
+    );
 
   if (
     input.action === "mcp_destructive" &&

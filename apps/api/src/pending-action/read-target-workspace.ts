@@ -16,9 +16,15 @@ export async function readPendingActionTargetWorkspace(
   row: PendingActionRow,
   viewer: ResolvedIdentity,
 ): Promise<string | null> {
+  const mcpWorkspaceAccess =
+    row.action === "mcp_destructive" &&
+    ((row.targetType === "workspace_member_add" &&
+      row.routeKey === "POST /api/workspace/{workspaceId}/members") ||
+      (row.targetType === "workspace_invitation" &&
+        row.routeKey === "POST /api/workspace/{workspaceId}/invitations"));
   if (
-    row.action !== "delete" ||
     !row.workspaceId ||
+    (row.action !== "delete" && !mcpWorkspaceAccess) ||
     viewer.side !== "staff" ||
     viewer.personId !== row.requestedByPersonId
   )
@@ -45,7 +51,8 @@ export async function readPendingActionTargetWorkspace(
       row.routeKey === "DELETE /api/service-calendars/{id}") ||
     (row.targetType === "saved_view" &&
       row.routeKey === "DELETE /api/views/{id}");
-  if (!isRegisteredDeletion(input) && !workspaceDeletion) return null;
+  if (!isRegisteredDeletion(input) && !workspaceDeletion && !mcpWorkspaceAccess)
+    return null;
 
   return db.transaction(async (tx) => {
     await tx.execute(sql`set transaction read only`);

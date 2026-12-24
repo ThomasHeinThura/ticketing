@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   canonicalPendingActionPayload,
@@ -168,6 +169,110 @@ describe("pending-action canonical payload", () => {
     expect(hashPendingActionPayload(legacy)).toBe(
       "7c43593f37df2f50501c9e850ff4c3eb4600d8a0a64ff0acae243541453de30a",
     );
+  });
+
+  it("binds remote workspace access intent and keeps the workspace first in target ids", () => {
+    const email = "invitee@example.test";
+    const inviteeHash = createHash("sha256").update(email).digest("hex");
+    const invitation = canonicalPendingActionPayload({
+      action: "mcp_destructive",
+      route_key: "POST /api/workspace/{workspaceId}/invitations",
+      target_type: "workspace_invitation",
+      target_ids: ["workspace-1", inviteeHash],
+      workspace_id: "workspace-1",
+      project_id: null,
+      organisation_id: null,
+      confirmation_required: "click",
+      mcp_workspace_access: {
+        kind: "workspace_invitation",
+        email,
+        role: "member",
+        resend: true,
+      },
+    });
+    const member = canonicalPendingActionPayload({
+      action: "mcp_destructive",
+      route_key: "POST /api/workspace/{workspaceId}/members",
+      target_type: "workspace_member_add",
+      target_ids: ["workspace-1", "user-1"],
+      workspace_id: "workspace-1",
+      project_id: null,
+      organisation_id: null,
+      confirmation_required: "click",
+      mcp_workspace_access: {
+        kind: "workspace_member_add",
+        user_id: "user-1",
+        role: "member",
+      },
+    });
+
+    expect(invitation.target_ids).toEqual(["workspace-1", inviteeHash]);
+    expect(invitation.mcp_workspace_access).toEqual({
+      kind: "workspace_invitation",
+      email,
+      role: "member",
+      resend: true,
+    });
+    expect(member.target_ids).toEqual(["workspace-1", "user-1"]);
+    expect(member.mcp_workspace_access).toEqual({
+      kind: "workspace_member_add",
+      user_id: "user-1",
+      role: "member",
+    });
+    expect(hashPendingActionPayload(invitation)).not.toBe(
+      hashPendingActionPayload(
+        canonicalPendingActionPayload({
+          action: "mcp_destructive",
+          route_key: "POST /api/workspace/{workspaceId}/invitations",
+          target_type: "workspace_invitation",
+          target_ids: ["workspace-1", inviteeHash],
+          workspace_id: "workspace-1",
+          project_id: null,
+          organisation_id: null,
+          confirmation_required: "click",
+          mcp_workspace_access: {
+            kind: "workspace_invitation",
+            email,
+            role: "member",
+            resend: false,
+          },
+        }),
+      ),
+    );
+  });
+
+  it("rejects mismatched workspace-access target ids and unnormalized invitation emails", () => {
+    const valid = {
+      action: "mcp_destructive" as const,
+      route_key: "POST /api/workspace/{workspaceId}/invitations",
+      target_type: "workspace_invitation",
+      target_ids: ["workspace-1", "wrong-hash"],
+      workspace_id: "workspace-1",
+      project_id: null,
+      organisation_id: null,
+      confirmation_required: "click" as const,
+      mcp_workspace_access: {
+        kind: "workspace_invitation" as const,
+        email: "invitee@example.test",
+        role: "member",
+        resend: false,
+      },
+    };
+    expect(() => canonicalPendingActionPayload(valid)).toThrow(
+      /target ids do not match/,
+    );
+    expect(() =>
+      canonicalPendingActionPayload({
+        ...valid,
+        target_ids: ["workspace-1", "unused"],
+        mcp_workspace_access: {
+          kind: "workspace_invitation",
+          email: "Invitee@Example.Test",
+          role: "member",
+          resend: false,
+        },
+      }),
+    ).toThrow(/normalized/);
   });
 
   it("does not accept MCP decision intent on another action, target or route", () => {

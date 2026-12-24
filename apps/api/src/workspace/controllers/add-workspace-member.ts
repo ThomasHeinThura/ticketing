@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import db, { schema } from "../../database";
+import type { Transaction } from "../../database/executor";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
 import { findWorkspaceRoleByKey } from "../../permissions/workspace-role-authority.repository";
@@ -35,6 +36,57 @@ export type AddedWorkspaceMember = {
   joinedAt: Date;
 };
 
+export async function assertCanAddWorkspaceMemberInTransaction(
+  tx: Transaction,
+  input: Pick<
+    AddWorkspaceMemberInput,
+    "workspaceId" | "userId" | "role" | "actorUserId"
+  >,
+) {
+  await lockWorkspaceRoleAssignment(tx, input.workspaceId);
+
+  // `roleGrantsOwner`, not `=== "owner"`: a comma-joined incoming value like
+  // `"owner,admin"` also grants owner and must be refused here too.
+  if (roleGrantsOwner(input.role)) throw new OwnerRoleNotAssignableHereError();
+
+  const roleRow = await findWorkspaceRoleByKey(
+    tx,
+    input.workspaceId,
+    input.role,
+  );
+  if (!roleRow) throw new WorkspaceRoleNotFoundError(input.role);
+  await assertMayAssignRole(tx, {
+    workspaceId: input.workspaceId,
+    actorUserId: input.actorUserId,
+    targetRoleKey: input.role,
+  });
+
+  const [user] = await tx
+    .select({
+      id: schema.userTable.id,
+      name: schema.userTable.name,
+      email: schema.userTable.email,
+      image: schema.userTable.image,
+    })
+    .from(schema.userTable)
+    .where(eq(schema.userTable.id, input.userId))
+    .limit(1);
+  if (!user) throw new TargetUserNotFoundError();
+
+  const [existing] = await tx
+    .select({ userId: schema.workspaceUserTable.userId })
+    .from(schema.workspaceUserTable)
+    .where(
+      and(
+        eq(schema.workspaceUserTable.workspaceId, input.workspaceId),
+        eq(schema.workspaceUserTable.userId, input.userId),
+      ),
+    )
+    .limit(1);
+  if (existing) throw new UserAlreadyMemberError();
+  return user;
+}
+
 /**
  * Add an EXISTING platform user directly to a workspace, by id.
  *
@@ -55,102 +107,56 @@ export type AddedWorkspaceMember = {
  * `transferWorkspaceOwnership`, atomically, so this route can never produce
  * a second owner.
  */
+export async function addWorkspaceMemberInTransaction(
+  tx: Transaction,
+  input: AddWorkspaceMemberInput,
+): Promise<{ member: AddedWorkspaceMember; auditFailed: boolean }> {
+  const user = await assertCanAddWorkspaceMemberInTransaction(tx, input);
+  const joinedAt = new Date();
+  const [member] = await tx
+    .insert(schema.workspaceUserTable)
+    .values({
+      workspaceId: input.workspaceId,
+      userId: input.userId,
+      role: input.role,
+      joinedAt,
+    })
+    .returning({ id: schema.workspaceUserTable.id });
+  if (!member) throw new Error("Workspace member insert returned no row");
+  await syncWorkspaceAdminReach(tx, input.workspaceId, input.userId);
+
+  const auditFailed = await appendAuditSavepoint(tx, {
+    actorId: input.actorUserId,
+    actorType: input.actorType,
+    apiKeyId: input.apiKeyId,
+    traceId: input.traceId,
+    workspaceId: input.workspaceId,
+    action: "membership.changed",
+    entityType: "workspace_member",
+    entityId: input.userId,
+    before: null,
+    after: { kind: "member_added", userId: input.userId, role: input.role },
+  });
+  return {
+    member: {
+      ...user,
+      workspaceMemberId: member.id,
+      role: input.role,
+      joinedAt,
+    },
+    auditFailed,
+  };
+}
+
 async function addWorkspaceMember(
   input: AddWorkspaceMemberInput,
 ): Promise<AddedWorkspaceMember> {
-  // `roleGrantsOwner`, not `=== "owner"`: a comma-joined incoming value like
-  // `"owner,admin"` also grants owner and must be refused here too. An exact
-  // match let it through to the role-row lookup, which would accept it if a
-  // role with that literal name existed -- and `create-role` only lowercases
-  // names, so one is creatable. Issue #82 removes the value at its source.
-  if (roleGrantsOwner(input.role)) {
-    throw new OwnerRoleNotAssignableHereError();
-  }
-
-  const { member, auditFailed } = await db.transaction(async (tx) => {
-    await lockWorkspaceRoleAssignment(tx, input.workspaceId);
-
-    const roleRow = await findWorkspaceRoleByKey(
-      tx,
-      input.workspaceId,
-      input.role,
-    );
-    if (!roleRow) {
-      throw new WorkspaceRoleNotFoundError(input.role);
-    }
-    await assertMayAssignRole(tx, {
-      workspaceId: input.workspaceId,
-      actorUserId: input.actorUserId,
-      targetRoleKey: input.role,
-    });
-
-    const [user] = await tx
-      .select({
-        id: schema.userTable.id,
-        name: schema.userTable.name,
-        email: schema.userTable.email,
-        image: schema.userTable.image,
-      })
-      .from(schema.userTable)
-      .where(eq(schema.userTable.id, input.userId))
-      .limit(1);
-    if (!user) {
-      throw new TargetUserNotFoundError();
-    }
-
-    const [existing] = await tx
-      .select({ userId: schema.workspaceUserTable.userId })
-      .from(schema.workspaceUserTable)
-      .where(
-        and(
-          eq(schema.workspaceUserTable.workspaceId, input.workspaceId),
-          eq(schema.workspaceUserTable.userId, input.userId),
-        ),
-      )
-      .limit(1);
-    if (existing) {
-      throw new UserAlreadyMemberError();
-    }
-
-    const joinedAt = new Date();
-    const [member] = await tx
-      .insert(schema.workspaceUserTable)
-      .values({
-        workspaceId: input.workspaceId,
-        userId: input.userId,
-        role: input.role,
-        joinedAt,
-      })
-      .returning({ id: schema.workspaceUserTable.id });
-    if (!member) throw new Error("Workspace member insert returned no row");
-    await syncWorkspaceAdminReach(tx, input.workspaceId, input.userId);
-
-    const auditFailed = await appendAuditSavepoint(tx, {
-      actorId: input.actorUserId,
-      actorType: input.actorType,
-      apiKeyId: input.apiKeyId,
-      traceId: input.traceId,
-      workspaceId: input.workspaceId,
-      action: "membership.changed",
-      entityType: "workspace_member",
-      entityId: input.userId,
-      before: null,
-      after: { kind: "member_added", userId: input.userId, role: input.role },
-    });
-
-    return {
-      member: {
-        ...user,
-        workspaceMemberId: member.id,
-        role: input.role,
-        joinedAt,
-      },
-      auditFailed,
-    };
-  });
-
-  if (auditFailed) await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
-  return member;
+  const result = await db.transaction((tx) =>
+    addWorkspaceMemberInTransaction(tx, input),
+  );
+  if (result.auditFailed)
+    await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
+  return result.member;
 }
 
 export default addWorkspaceMember;

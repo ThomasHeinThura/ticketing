@@ -1,6 +1,10 @@
 import { disableApiKey, lockApiKey } from "../api-key/repository";
 import db from "../database";
-import type { Executor } from "../database/executor";
+import type { Transaction } from "../database/executor";
+import {
+  lockPendingActionLifecycle,
+  reportPendingActionAuditFailures,
+} from "../pending-action/lifecycle-invalidation";
 import {
   auditMcpOAuth,
   type McpOAuthAuditActor,
@@ -21,8 +25,8 @@ import { hashToken } from "./tokens";
 const SYSTEM_ACTOR: McpOAuthAuditActor = { actorId: null, actorType: "system" };
 
 /**
- * Ends a grant: marks it revoked, disables its hidden key (which also refuses pending-action
- * approvals made with it) and deletes its access tokens, in one transaction. Idempotent: a
+ * Ends a grant: marks it revoked, disables its hidden key, invalidates its pending actions and
+ * deletes its access tokens in one transaction. Idempotent: a
  * second call returns false and changes nothing. A `reuse` revocation also writes the
  * high-severity audit event and notifies the owner and every instance administrator.
  */
@@ -32,32 +36,56 @@ export async function revokeGrant(
   actor: McpOAuthAuditActor = SYSTEM_ACTOR,
   now: Date = new Date(),
 ): Promise<boolean> {
-  const { revoked, auditFailed } = await db.transaction((tx) =>
+  const result = await db.transaction((tx) =>
     revokeGrantIn(tx, grantId, reason, actor, now),
   );
-  await notifyAuditFailure(auditFailed);
-  return revoked;
+  await notifyAuditFailure(result.auditFailed);
+  await reportPendingActionAuditFailures(result.pendingActionAuditFailures);
+  return result.revoked;
 }
 
-/** `revokeGrant` inside the caller's transaction; the caller alerts on `auditFailed` after commit. */
+/** `revokeGrant` inside the caller's transaction; callers report audit failures after commit. */
 export async function revokeGrantIn(
-  tx: Executor,
+  tx: Transaction,
   grantId: string,
   reason: GrantRevokeReason,
   actor: McpOAuthAuditActor = SYSTEM_ACTOR,
   now: Date = new Date(),
   detail?: string,
-): Promise<{ revoked: boolean; auditFailed: boolean }> {
+): Promise<{
+  revoked: boolean;
+  auditFailed: boolean;
+  pendingActionAuditFailures: number;
+}> {
   let auditFailed = false;
+  await lockPendingActionLifecycle(tx);
   // Lock order across the codebase is apikey before oauth_grant (burst auto-disable already
   // holds the key row): read the grant unlocked, lock its key, then revoke it.
   const existing = await findGrant(tx, grantId);
-  if (!existing || existing.revokedAt) return { revoked: false, auditFailed };
+  if (!existing || existing.revokedAt)
+    return {
+      revoked: false,
+      auditFailed,
+      pendingActionAuditFailures: 0,
+    };
   await lockApiKey(tx, existing.apiKeyId);
   const grant = await markGrantRevoked(tx, grantId, reason, now);
-  if (!grant) return { revoked: false, auditFailed };
+  if (!grant)
+    return {
+      revoked: false,
+      auditFailed,
+      pendingActionAuditFailures: 0,
+    };
   await disableApiKey(tx, grant.apiKeyId, `oauth_grant_${reason}`);
   await deleteAccessTokensForGrant(tx, grant.id);
+  const { invalidatePendingActionsForCredential } = await import(
+    "../pending-action/credential-invalidation"
+  );
+  const pendingActionAuditFailures =
+    await invalidatePendingActionsForCredential(tx, {
+      type: "api_key",
+      id: grant.apiKeyId,
+    });
   const subject = {
     grantId: grant.id,
     clientId: grant.clientId,
@@ -86,7 +114,7 @@ export async function revokeGrantIn(
       now,
     });
   }
-  return { revoked: true, auditFailed };
+  return { revoked: true, auditFailed, pendingActionAuditFailures };
 }
 
 /**

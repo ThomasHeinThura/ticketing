@@ -29,6 +29,7 @@ import {
 import { withPendingActionFailureOutcome } from "./execution-failure";
 import { approveHardPurge } from "./hard-purge-executor";
 import { approveMcpApprovalDecision } from "./mcp-approval-decision";
+import { approveMcpWorkspaceAccess } from "./mcp-workspace-access";
 import { approveRelationDeletion } from "./relation-deletion-target";
 import {
   revalidateApprovePendingActionReplay,
@@ -300,28 +301,35 @@ const pendingAction = apiRouter()
                           ? approveBulkWorkItemAssign(executionInput)
                           : contract.executor === "mcp_approval_decision"
                             ? approveMcpApprovalDecision(executionInput)
-                            : contract.executor === "import_run"
-                              ? approveImportRun({
+                            : contract.executor === "mcp_workspace_access"
+                              ? approveMcpWorkspaceAccess({
                                   ...executionInput,
-                                  typedCount: c.req.valid("json").typedCount,
-                                  stepUpToken:
-                                    c.req.valid("header")[
-                                      "x-taskdesk-step-up-token"
-                                    ],
+                                  targetType: executionTarget.targetType,
+                                  routeKey: executionTarget.routeKey,
                                 })
-                              : contract.executor === "import_chunk"
-                                ? approveImportChunk({
+                              : contract.executor === "import_run"
+                                ? approveImportRun({
                                     ...executionInput,
-                                    routeKey: executionTarget.routeKey as
-                                      | "POST /api/imports/{id}/records"
-                                      | "POST /api/imports/{id}/links",
                                     typedCount: c.req.valid("json").typedCount,
                                     stepUpToken:
                                       c.req.valid("header")[
                                         "x-taskdesk-step-up-token"
                                       ],
                                   })
-                                : approveSavedViewDeletion(executionInput),
+                                : contract.executor === "import_chunk"
+                                  ? approveImportChunk({
+                                      ...executionInput,
+                                      routeKey: executionTarget.routeKey as
+                                        | "POST /api/imports/{id}/records"
+                                        | "POST /api/imports/{id}/links",
+                                      typedCount:
+                                        c.req.valid("json").typedCount,
+                                      stepUpToken:
+                                        c.req.valid("header")[
+                                          "x-taskdesk-step-up-token"
+                                        ],
+                                    })
+                                  : approveSavedViewDeletion(executionInput),
     );
     setShadowLegacyAuthorization(c, "allowed");
     const isRedacted =

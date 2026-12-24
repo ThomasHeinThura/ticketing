@@ -7,6 +7,19 @@ import { HttpError } from "@/lib/http-error";
 const pendingActions = client.me["pending-actions"];
 const MAX_RETRY_AFTER_SECONDS = 86_400;
 const MAX_ERROR_DETAIL_LENGTH = 512;
+const PENDING_ACTION_REFUSAL_CODES = [
+  ...ROLE_REFUSAL_CODES,
+  "rank_guard",
+  "beyond_own_authority",
+  "owner_role_not_assignable",
+  "workspace_role_not_found",
+  "workspace_user_already_member",
+  "workspace_invitation_already_pending",
+  "workspace_invitation_limit_reached",
+  "target_user_not_found",
+  "guest_invitation_forbidden",
+  "disposable_invitation_email",
+];
 
 export type OwnPendingActions = InferResponseType<
   typeof pendingActions.$get,
@@ -274,14 +287,19 @@ export async function approveOwnPendingAction(input: {
         : { typedCount: input.typedCount }),
     },
   });
-  if (response.status === 400 || response.status === 409) {
+  if (
+    response.status === 400 ||
+    response.status === 403 ||
+    response.status === 404 ||
+    response.status === 409
+  ) {
     const body: unknown = await response
       .clone()
       .json()
       .catch(() => null);
     const code =
       body && typeof body === "object" && "error" in body ? body.error : null;
-    if (typeof code === "string" && ROLE_REFUSAL_CODES.includes(code))
+    if (typeof code === "string" && PENDING_ACTION_REFUSAL_CODES.includes(code))
       throw new PendingActionRefusal(
         response.status,
         "Unable to approve this pending action",

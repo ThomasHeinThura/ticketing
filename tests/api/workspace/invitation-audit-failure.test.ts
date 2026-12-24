@@ -9,14 +9,8 @@ const mocks = vi.hoisted(() => ({
   existing: vi.fn(),
   insert: vi.fn(),
   refresh: vi.fn(),
-  completeReceipt: vi.fn(),
-  updateReceipt: vi.fn(),
   events: [] as string[],
   abort: false,
-}));
-vi.mock("../../../apps/api/src/middleware/idempotency.repository", () => ({
-  completeIdempotentWrite: mocks.completeReceipt,
-  updateCompletedIdempotentWriteBody: mocks.updateReceipt,
 }));
 vi.mock("../../../apps/api/src/audit/audit-writer", () => ({
   appendAuditLog: mocks.audit,
@@ -104,14 +98,6 @@ beforeEach(() => {
     mocks.events.push("delivery");
     return true;
   });
-  mocks.completeReceipt.mockImplementation(async (_tx, reservation) => {
-    mocks.events.push("receipt_committed");
-    if (reservation) reservation.completedInTransaction = true;
-  });
-  mocks.updateReceipt.mockImplementation(async () => {
-    mocks.events.push("receipt_updated");
-    return true;
-  });
 });
 
 describe("staff invitation AU-14", () => {
@@ -174,122 +160,6 @@ describe("staff invitation AU-14", () => {
     });
     expect(mocks.metric).not.toHaveBeenCalled();
     expect(mocks.notify).not.toHaveBeenCalled();
-    expect(mocks.send).toHaveBeenCalledOnce();
-  });
-  it.each(["create", "resend"] as const)(
-    "commits the secret-free 201 receipt inside the %s transaction before delivery",
-    async (kind) => {
-      mocks.audit.mockResolvedValue(undefined);
-      if (kind === "resend")
-        mocks.existing.mockResolvedValue([{ id: row.id, role: "member" }]);
-      const reservation = {
-        actorType: "api_key" as const,
-        actorId: "key-1",
-        key: `k-${kind}`,
-        token: "tok-1",
-        ttlMs: 86_400_000,
-        completedInTransaction: false,
-      };
-      const result = await inviteWorkspaceMember({
-        workspaceId: "ws",
-        email: row.email,
-        inviterId: "actor",
-        actorType: "api_key",
-        apiKeyId: "key-1",
-        traceId: "invitation-receipt-test",
-        ...(kind === "resend"
-          ? { resend: true, role: "admin" }
-          : { role: "member" }),
-        idempotentWriteReservation: reservation,
-      });
-      expect(result.delivered).toBe(true);
-      expect(mocks.events).toEqual([
-        "receipt_committed",
-        "commit",
-        "delivery",
-        "receipt_updated",
-      ]);
-      expect(mocks.completeReceipt).toHaveBeenCalledOnce();
-      const committedBody = mocks.completeReceipt.mock.calls[0]?.[2] as Record<
-        string,
-        unknown
-      >;
-      expect(mocks.completeReceipt.mock.calls[0]?.[3]).toBe(201);
-      expect(committedBody).toMatchObject({
-        email: row.email,
-        role: kind === "resend" ? "admin" : "member",
-        status: "pending",
-        inviterId: "actor",
-        delivered: false,
-      });
-      expect(committedBody).not.toHaveProperty("id");
-      expect(committedBody).not.toHaveProperty("link");
-      expect(mocks.updateReceipt).toHaveBeenCalledOnce();
-      const updatedBody = mocks.updateReceipt.mock.calls[0]?.[2] as Record<
-        string,
-        unknown
-      >;
-      expect(mocks.updateReceipt.mock.calls[0]?.[3]).toBe(201);
-      expect(updatedBody).toMatchObject({ delivered: true });
-      expect(updatedBody).not.toHaveProperty("id");
-      expect(updatedBody).not.toHaveProperty("link");
-    },
-  );
-  it("aborts the transaction and sends no mail when transactional receipt completion fails", async () => {
-    mocks.audit.mockResolvedValue(undefined);
-    mocks.completeReceipt.mockRejectedValueOnce(
-      new Error("idempotency_key_in_flight"),
-    );
-    const reservation = {
-      actorType: "api_key" as const,
-      actorId: "key-1",
-      key: "k-lost",
-      token: "tok-lost",
-      ttlMs: 86_400_000,
-      completedInTransaction: false,
-    };
-    await expect(
-      inviteWorkspaceMember({
-        workspaceId: "ws",
-        email: row.email,
-        inviterId: "actor",
-        actorType: "api_key",
-        apiKeyId: "key-1",
-        traceId: "invitation-receipt-lost",
-        role: "member",
-        idempotentWriteReservation: reservation,
-      }),
-    ).rejects.toThrow("idempotency_key_in_flight");
-    expect(reservation.completedInTransaction).toBe(false);
-    expect(mocks.send).not.toHaveBeenCalled();
-    expect(mocks.updateReceipt).not.toHaveBeenCalled();
-  });
-  it("keeps returning delivered: true if post-mail receipt update fails", async () => {
-    mocks.audit.mockResolvedValue(undefined);
-    mocks.updateReceipt.mockRejectedValueOnce(
-      new Error("receipt update failed"),
-    );
-    const reservation = {
-      actorType: "api_key" as const,
-      actorId: "key-1",
-      key: "k-update-fail",
-      token: "tok-update-fail",
-      ttlMs: 86_400_000,
-      completedInTransaction: false,
-    };
-    const result = await inviteWorkspaceMember({
-      workspaceId: "ws",
-      email: row.email,
-      inviterId: "actor",
-      actorType: "api_key",
-      apiKeyId: "key-1",
-      traceId: "invitation-receipt-update-fail",
-      role: "member",
-      idempotentWriteReservation: reservation,
-    });
-    expect(result.delivered).toBe(true);
-    expect(reservation.completedInTransaction).toBe(true);
-    expect(mocks.completeReceipt).toHaveBeenCalledOnce();
     expect(mocks.send).toHaveBeenCalledOnce();
   });
 });

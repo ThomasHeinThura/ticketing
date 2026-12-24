@@ -7,6 +7,8 @@ const TARGET_ACTION_KEYS: Readonly<Record<string, string>> = {
   approval_decision: "pendingActions:targets.approval_decision",
   import_chunk: "pendingActions:targets.import_chunk",
   import_run: "pendingActions:importRun.action",
+  workspace_member_add: "pendingActions:workspaceAccess.addAction",
+  workspace_invitation: "pendingActions:workspaceAccess.invitationAction",
   work_item_bulk_assign: "pendingActions:bulkAssign.action",
   work_item: "tasksExtra:delete.action",
   attachment: "pendingActions:attachment.action",
@@ -61,4 +63,10 @@ export const PENDING_ACTION_TARGET_QUERY_PREFIXES: Readonly<
     "service-calendar-usage",
     "service-calendar-preview",
   ],
+  workspace_member_add: [
+    "workspace-users",
+    "active-workspace-users",
+    "workspace-members",
+  ],
+  workspace_invitation: ["workspace-invites", "workspace-users"],
 };

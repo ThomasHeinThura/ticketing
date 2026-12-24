@@ -18,8 +18,8 @@ type AccessSnapshot = {
 };
 
 /**
- * Capture canonical access for current calendar/view deletion requests before a workspace
- * authority writer changes membership or role data. Call only after the global pending-action
+ * Capture access for calendar/view deletion requests and MCP workspace-access actions before
+ * a workspace authority writer changes membership or role data. Call after the pending-action
  * lifecycle gate and before the workspace membership/role locks.
  */
 export async function captureWorkspaceDeletionAccess(

@@ -28,6 +28,7 @@ follows [Semantic Versioning](https://semver.org/).
 - One scroll area per screen and consistent scrolling tables across the agent, settings, God Mode and portal (`#1531`).
 
 ### Fixed
+- The approval page opens again for deletions requested through MCP. It answered an error instead of the request.
 - Moving a timed due date keeps its stored time of day, and the workspace timeline and quick actions show the same due day as the due-date field.
 - A work item stored with its start after its due date can be edited again; only a change to its dates is refused.
 - Finishing an import saves its retry receipt with the result, so a retry after a crash returns that result.
@@ -37,6 +38,7 @@ follows [Semantic Versioning](https://semver.org/).
 - Failed requests are no longer shown as an empty timeline, an empty deleted-projects list or endless loading.
 
 ### Security
+- An AI assistant connected over Remote MCP can no longer add or invite a workspace member by itself. The request waits until the same person approves it in the browser.
 - WebSocket messages are limited to 16 KiB before they are buffered.
 
 ## [2.0.0] - 2026-12-21

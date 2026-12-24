@@ -22,6 +22,10 @@ import {
   PENDING_DELETION_NOTICE,
   requestPendingDeletion,
 } from "./pending-deletion.js";
+import {
+  PENDING_WORKSPACE_ACCESS_NOTICE,
+  requestPendingWorkspaceAccess,
+} from "./pending-workspace-access.js";
 
 /**
  * The canonical TaskDesk tool set (mcp-server.md "Tools", `MC-1`..`MC-22`).
@@ -2999,7 +3003,7 @@ export function registerTools(
     registerTool(
       "add_workspace_member",
       {
-        description: `Add an existing platform user to a workspace with one of its roles (POST /api/workspace/{workspaceId}/members). Remote OAuth MCP only; needs workspace:manage_members authority and the legacy member:create key scope. ${WRITE_NOTICE} Owner is never assignable here, and the target role may not exceed the caller's rank. Retry the same request with the same key.`,
+        description: `Request that an existing platform user be added to a workspace with one of its roles (POST /api/workspace/{workspaceId}/members). Remote OAuth MCP only; needs workspace:manage_members authority and the legacy member:create key scope. This returns a pending action, not an immediate membership change. The Owner role cannot be assigned, and the requested role may not exceed the caller's rank. ${PENDING_WORKSPACE_ACCESS_NOTICE} Retry the same request with the same idempotencyKey.`,
         inputSchema: z.strictObject({
           idempotencyKey: idempotencyKeySchema,
           workspaceId: pathSegmentId,
@@ -3009,8 +3013,10 @@ export function registerTools(
       },
       async ({ idempotencyKey, workspaceId, ...body }) =>
         run(() =>
-          client.json(
+          requestPendingWorkspaceAccess(
+            client,
             `/api/workspace/${enc(workspaceId)}/members`,
+            "workspace_member_add",
             writeInit("POST", idempotencyKey, body),
           ),
         ),
@@ -3019,7 +3025,7 @@ export function registerTools(
     registerTool(
       "invite_workspace_member",
       {
-        description: `Invite a person by email into a workspace (POST /api/workspace/{workspaceId}/invitations). Remote OAuth MCP only; needs member:invite authority and the legacy invitation:create key scope. The remote delivery receipt omits the acceptance-link identifier and safely replays with the same idempotencyKey. ${WRITE_NOTICE} role is required for a new invitation; with resend true it may be omitted to keep the pending invitation's role. Owner is never assignable, rate and abuse gates still apply, and the response reports whether email delivery was handed to the provider. Retry the same request with the same key.`,
+        description: `Request an invitation for a person by email into a workspace (POST /api/workspace/{workspaceId}/invitations). Remote OAuth MCP only; needs member:invite authority and the legacy invitation:create key scope. This returns a pending action; the invitation and email are deferred. role is required for a new invitation; with resend true it may be omitted to keep the pending invitation's role. The Owner role cannot be assigned, and rate and abuse gates apply at request and approval time. ${PENDING_WORKSPACE_ACCESS_NOTICE} The pending response omits any acceptance link. Retry the same request with the same idempotencyKey.`,
         inputSchema: z
           .strictObject({
             idempotencyKey: idempotencyKeySchema,
@@ -3035,8 +3041,10 @@ export function registerTools(
       },
       async ({ idempotencyKey, workspaceId, ...body }) =>
         run(() =>
-          client.json(
+          requestPendingWorkspaceAccess(
+            client,
             `/api/workspace/${enc(workspaceId)}/invitations`,
+            "workspace_invitation",
             writeInit("POST", idempotencyKey, body),
           ),
         ),

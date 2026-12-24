@@ -66,6 +66,11 @@ import {
   isRegisteredDeletion,
 } from "./deletion-targets";
 import {
+  evaluateMcpWorkspaceAccess,
+  MCP_WORKSPACE_INVITATION_TARGET,
+  MCP_WORKSPACE_MEMBER_ADD_TARGET,
+} from "./mcp-workspace-access";
+import {
   canonicalPendingActionPayload,
   hashPendingActionPayload,
   MCP_APPROVAL_DECISION_ROUTE,
@@ -131,9 +136,16 @@ export async function evaluateActionRequiredAccess(
   const route = policyRegistry.get(input.routeKey);
   const registeredSelfDeletion =
     route?.kind === "self" && isRegisteredDeletion(input);
+  const mcpWorkspaceAccess =
+    input.action === "mcp_destructive" &&
+    ((input.targetType === MCP_WORKSPACE_MEMBER_ADD_TARGET &&
+      input.routeKey === "POST /api/workspace/{workspaceId}/members") ||
+      (input.targetType === MCP_WORKSPACE_INVITATION_TARGET &&
+        input.routeKey === "POST /api/workspace/{workspaceId}/invitations"));
   if (
     !route ||
     (!registeredSelfDeletion &&
+      !mcpWorkspaceAccess &&
       (route.kind !== "capability" || !("scope" in route.policy)))
   ) {
     return { allowed: false, failure: "unsupported", status: 403 };
@@ -166,7 +178,11 @@ export async function evaluateActionRequiredAccess(
       payload.target_type !== input.targetType ||
       payload.target_ids.length !== input.targetIds.length ||
       payload.target_ids.some(
-        (id, index) => id !== [...input.targetIds].sort()[index],
+        (id, index) =>
+          id !==
+          (payload.mcp_workspace_access
+            ? input.targetIds
+            : [...input.targetIds].sort())[index],
       ) ||
       payload.workspace_id !== input.workspaceId ||
       payload.project_id !== input.projectId ||
@@ -184,6 +200,10 @@ export async function evaluateActionRequiredAccess(
   );
   if (!("authority" in resolved)) return resolved;
   const identity = resolved;
+  if (mcpWorkspaceAccess)
+    return evaluateMcpWorkspaceAccess(tx, input, identity, {
+      readOnly: options.readOnly,
+    });
   if (input.action === "purge")
     return evaluateHardPurgeAccess(tx, input, identity);
   if (input.targetType === "attachment")
@@ -1039,12 +1059,14 @@ export async function resolvePendingActionCredentialIdentity(
       return { allowed: false, failure: "credential", status: 403 };
     }
     if (isMcp) {
-      const [mcpFeature] = await tx
+      const featureQuery = tx
         .select({ enabled: instanceFeatureFlagTable.enabled })
         .from(instanceFeatureFlagTable)
-        .where(eq(instanceFeatureFlagTable.featureKey, "feature.mcp"))
-        .for("share")
-        .limit(1);
+        .where(eq(instanceFeatureFlagTable.featureKey, "feature.mcp"));
+      const [mcpFeature] = await (options.readOnly
+        ? featureQuery
+        : featureQuery.for("share")
+      ).limit(1);
       if (mcpFeature?.enabled !== true)
         return { allowed: false, failure: "credential", status: 403 };
     }

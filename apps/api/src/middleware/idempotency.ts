@@ -25,8 +25,8 @@ import { idempotencyBodyLimit } from "./body-limits";
  *   idempotency_key_in_flight`.
  * - Every `2xx` JSON response is stored, except secret-bearing routes (see `isSecretBearingRoute`),
  *   read-style POSTs (see `isReadOnlyPostRoute`) and non-replayable probe/action POSTs (see
- *   `isNonReplayablePostRoute`). Any other outcome releases the key, so a retry
- *   runs again (and meets, for example, `409 pending_approval`).
+ *   `isNonReplayablePostRoute`). Remote OAuth invitation requests store their redacted pending-action
+ *   receipt in the same transaction as the action. Any other outcome releases the key.
  * - Keys are scoped per actor (API key id for key requests, user id otherwise), so one
  *   caller can never replay another caller's response. Stored responses live 24 hours; an
  *   in-flight reservation is a short lease, taken over if its request died.
@@ -445,6 +445,7 @@ export function idempotencyKeyMiddleware(
       await release();
       throw error;
     }
+    if (writeReservation.completedInTransaction) return;
     const response = c.res;
     const contentType = response.headers.get("content-type") ?? "";
     // Every 2xx JSON response is stored and replayed (the contract's "a repeat returns the
@@ -463,31 +464,6 @@ export function idempotencyKeyMiddleware(
       await release();
       return;
     }
-    if (allowsSecretFreeRemoteInvitationReceipt(c, c.req.path)) {
-      if (response.status !== 201) {
-        await release();
-        return;
-      }
-      let parsed: unknown;
-      try {
-        parsed = await response.clone().json();
-      } catch {
-        await release();
-        return;
-      }
-      if (
-        !parsed ||
-        typeof parsed !== "object" ||
-        Array.isArray(parsed) ||
-        Object.getPrototypeOf(parsed) !== Object.prototype ||
-        "id" in parsed ||
-        "link" in parsed
-      ) {
-        await release();
-        return;
-      }
-    }
-    if (writeReservation.completedInTransaction) return;
     const text = await response.clone().text();
     if (Buffer.byteLength(text, "utf8") > MAX_STORED_BODY_BYTES) {
       await release();

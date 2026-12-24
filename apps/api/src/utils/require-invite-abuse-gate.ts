@@ -1,5 +1,6 @@
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
+import type { Executor } from "../database/executor";
 import { findUserIsAnonymous } from "./access-lookups.repository";
 import { isCloud } from "./is-cloud";
 import { isDisposableEmail } from "./is-disposable-email";
@@ -32,15 +33,7 @@ import { isDisposableEmail } from "./is-disposable-email";
  */
 export function requireInviteAbuseGate() {
   return async (c: Context, next: Next) => {
-    if (!isCloud()) {
-      return next();
-    }
-
-    if (await isAnonymousCaller(c)) {
-      throw new HTTPException(403, {
-        message: "Guest accounts may not send workspace invitations.",
-      });
-    }
+    if (!isCloud()) return next();
 
     // Read the body without consuming the stream for the route's own zod
     // validator: Hono's Request caches a parsed JSON body after the first
@@ -54,30 +47,40 @@ export function requireInviteAbuseGate() {
       body && typeof body === "object" && "email" in body
         ? (body as { email?: unknown }).email
         : undefined;
-
-    if (typeof email === "string" && isDisposableEmail(email)) {
-      throw new HTTPException(400, {
-        message: "Invitations to disposable-email addresses are not allowed.",
-      });
-    }
-
+    const user = c.get("user") as
+      | { isAnonymous?: boolean | null }
+      | null
+      | undefined;
+    await assertInviteAbuseAllowed({
+      userId: c.get("userId") as string | undefined,
+      email,
+      isAnonymous: user?.isAnonymous,
+    });
     return next();
   };
 }
 
-async function isAnonymousCaller(c: Context): Promise<boolean> {
-  const user = c.get("user") as
-    | { isAnonymous?: boolean | null }
-    | null
-    | undefined;
-  if (typeof user?.isAnonymous === "boolean") {
-    return user.isAnonymous;
+export async function assertInviteAbuseAllowed(input: {
+  userId?: string;
+  email: unknown;
+  isAnonymous?: boolean | null;
+  executor?: Executor;
+}) {
+  if (!isCloud()) return;
+  const userIsAnonymous =
+    typeof input.isAnonymous === "boolean"
+      ? input.isAnonymous
+      : input.userId
+        ? (await findUserIsAnonymous(input.userId, input.executor))?.isAnonymous
+        : false;
+  if (userIsAnonymous) {
+    throw new HTTPException(403, {
+      message: "Guest accounts may not send workspace invitations.",
+    });
   }
-
-  const userId = c.get("userId");
-  if (!userId) return false;
-
-  const row = await findUserIsAnonymous(userId);
-
-  return row?.isAnonymous ?? false;
+  if (typeof input.email === "string" && isDisposableEmail(input.email)) {
+    throw new HTTPException(400, {
+      message: "Invitations to disposable-email addresses are not allowed.",
+    });
+  }
 }

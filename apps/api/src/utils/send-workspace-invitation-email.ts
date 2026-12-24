@@ -43,10 +43,16 @@ export function buildStaffInvitationLink(invitationId: string): string {
 export async function sendNativeWorkspaceInvitationEmail(
   input: SendWorkspaceInvitationEmailInput,
 ): Promise<boolean> {
-  const inviteLink = buildStaffInvitationLink(input.invitationId);
-  const locale = await getUserLocale(input.email);
-  const copy = getWorkspaceInvitationEmailCopy(locale);
+  let locale: string | null;
+  try {
+    locale = await getUserLocale(input.email);
+  } catch {
+    console.warn("Invitation email locale lookup failed");
+    return false;
+  }
 
+  const inviteLink = buildStaffInvitationLink(input.invitationId);
+  const copy = getWorkspaceInvitationEmailCopy(locale);
   try {
     const result = await sendWorkspaceInvitationEmail(
       input.email,

@@ -5470,47 +5470,6 @@
           "delivered"
         ]
       },
-      "RemoteInvitedWorkspaceMember": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string"
-          },
-          "role": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "inviterId": {
-            "type": "string"
-          },
-          "delivered": {
-            "type": "boolean",
-            "description": "Whether the invitation email was handed to the configured mail provider."
-          }
-        },
-        "required": [
-          "email",
-          "role",
-          "status",
-          "expiresAt",
-          "createdAt",
-          "inviterId",
-          "delivered"
-        ]
-      },
       "WorkspaceInvitationCopiedLink": {
         "type": "object",
         "properties": {
@@ -40158,7 +40117,7 @@
           "Workspaces"
         ],
         "summary": "Add a member to a workspace",
-        "description": "Add an existing platform user directly to a workspace by id. New surface -- the inherited plugin never exposed this as a public route.",
+        "description": "Browser sessions add an existing platform user directly. Remote OAuth MCP requests create a pending action; only the requester can approve it in the browser, and no membership is added before approval.",
         "parameters": [
           {
             "schema": {
@@ -40204,6 +40163,52 @@
               }
             }
           },
+          "202": {
+            "description": "A pending action for the requester to approve in the browser",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pendingActionId": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "mcp_destructive"
+                      ]
+                    },
+                    "summary": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "confirmation": {
+                      "type": "string",
+                      "enum": [
+                        "click"
+                      ]
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "approveUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "pendingActionId",
+                    "action",
+                    "summary",
+                    "confirmation",
+                    "expiresAt",
+                    "approveUrl"
+                  ]
+                }
+              }
+            }
+          },
           "400": {
             "description": "Invalid body, an unknown role, or the role was 'owner'",
             "content": {
@@ -40225,7 +40230,7 @@
             }
           },
           "403": {
-            "description": "An API key or impersonation session (session_required), no workspace access, or missing member:create permission",
+            "description": "A non-exempt API key or impersonation session (session_required), no workspace access, or missing member:create permission",
             "content": {
               "text/plain": {
                 "schema": {
@@ -40320,7 +40325,7 @@
           "Workspaces"
         ],
         "summary": "Invite a user to a workspace",
-        "description": "Invite a user, by email, into a workspace. Native replacement for authClient.organization.inviteMember(). Reports `delivered: boolean` indicating whether the email was handed to the configured mail provider.",
+        "description": "Browser sessions invite a user by email. Remote OAuth MCP requests create a pending action; only the requester can approve it in the browser, and no invitation or email is sent before approval.",
         "parameters": [
           {
             "schema": {
@@ -40399,12 +40404,48 @@
               }
             }
           },
-          "201": {
-            "description": "Secret-free delivery receipt returned to approved remote OAuth MCP callers (omits the acceptance-link invitation identifier)",
+          "202": {
+            "description": "A pending action for the requester to approve in the browser",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RemoteInvitedWorkspaceMember"
+                  "type": "object",
+                  "properties": {
+                    "pendingActionId": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "mcp_destructive"
+                      ]
+                    },
+                    "summary": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "confirmation": {
+                      "type": "string",
+                      "enum": [
+                        "click"
+                      ]
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "approveUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "pendingActionId",
+                    "action",
+                    "summary",
+                    "confirmation",
+                    "expiresAt",
+                    "approveUrl"
+                  ]
                 }
               }
             }

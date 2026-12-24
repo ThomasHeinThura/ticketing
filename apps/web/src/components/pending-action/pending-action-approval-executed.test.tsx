@@ -115,12 +115,17 @@ vi.mock("@/fetchers/god-mode/instance-users", () => ({
   getCurrentFactorStatus: vi.fn(),
   getInstanceUser: vi.fn(),
 }));
-vi.mock("@/fetchers/pending-actions", () => ({
-  approveOwnPendingAction: (value: unknown) => mocks.approve(value),
-  cancelOwnPendingAction: vi.fn(),
-  createPendingActionProof: (value: unknown) => mocks.proof(value),
-  getOwnPendingAction: vi.fn(),
-}));
+vi.mock("@/fetchers/pending-actions", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/fetchers/pending-actions")>();
+  return {
+    ...actual,
+    approveOwnPendingAction: (value: unknown) => mocks.approve(value),
+    cancelOwnPendingAction: vi.fn(),
+    createPendingActionProof: (value: unknown) => mocks.proof(value),
+    getOwnPendingAction: vi.fn(),
+  };
+});
 vi.mock("@/hooks/queries/god-mode/use-instance-users", () => ({
   instanceUsersKey: ["instance-users"],
 }));

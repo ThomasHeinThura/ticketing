@@ -2,6 +2,7 @@ import { HTTPException } from "hono/http-exception";
 import { requestAuditActor } from "../audit/controllers/audit-read-common";
 import db from "../database";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
+import { reportPendingActionAuditFailures } from "../pending-action/lifecycle-invalidation";
 import { mcpFeatureEnabled } from "../utils/mcp-feature-enabled";
 import { requireAdmin } from "./admin";
 import { auditMcpOAuth, notifyAuditFailure } from "./audit";
@@ -203,7 +204,11 @@ export const mcpOAuthSettingsApi = apiRouter()
       const revoked =
         body.enabled === false
           ? await revokeAllGrantsForInstanceIn(tx, "kill_switch", actor)
-          : { count: 0, auditFailures: 0 };
+          : {
+              count: 0,
+              auditFailures: 0,
+              pendingActionAuditFailures: 0,
+            };
       const auditFailed = await auditMcpOAuth(tx, "settings_updated", {
         actor,
         entityType: "oauth_settings",
@@ -218,9 +223,14 @@ export const mcpOAuthSettingsApi = apiRouter()
           grantsRevoked: revoked.count,
         },
       });
-      return { auditFailures: revoked.auditFailures, auditFailed };
+      return {
+        auditFailures: revoked.auditFailures,
+        pendingActionAuditFailures: revoked.pendingActionAuditFailures,
+        auditFailed,
+      };
     });
     await notifyAuditFailure(result.auditFailures > 0 || result.auditFailed);
+    await reportPendingActionAuditFailures(result.pendingActionAuditFailures);
     return c.json(await settingsDto(), 200);
   })
   .openapi(listGrantsRoute, async (c) => {
@@ -252,5 +262,6 @@ export const mcpOAuthSettingsApi = apiRouter()
       return { ...revoked, auditFailed };
     });
     await notifyAuditFailure(result.auditFailures > 0 || result.auditFailed);
+    await reportPendingActionAuditFailures(result.pendingActionAuditFailures);
     return c.json({ revoked: result.count }, 200);
   });

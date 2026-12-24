@@ -10071,6 +10071,9 @@
 						"myWork": {
 							"type": "string"
 						},
+						"timeline": {
+							"type": "string"
+						},
 						"triage": {
 							"type": "string"
 						},
@@ -10118,6 +10121,7 @@
 						"savedViews",
 						"inbox",
 						"myWork",
+						"timeline",
 						"triage",
 						"settings",
 						"workItem",
@@ -10600,6 +10604,24 @@
 						},
 						"emptyAssignments": {
 							"type": "string"
+						},
+						"read": {
+							"type": "string"
+						},
+						"clearRead": {
+							"type": "string"
+						},
+						"emptyRead": {
+							"type": "string"
+						},
+						"preview": {
+							"type": "string"
+						},
+						"openTarget": {
+							"type": "string"
+						},
+						"projectBudget": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -10609,7 +10631,13 @@
 						"mentions",
 						"assignments",
 						"emptyMentions",
-						"emptyAssignments"
+						"emptyAssignments",
+						"read",
+						"clearRead",
+						"emptyRead",
+						"preview",
+						"openTarget",
+						"projectBudget"
 					]
 				},
 				"myWork": {
@@ -10701,6 +10729,22 @@
 						}
 					},
 					"required": ["title"]
+				},
+				"allTasks": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"title": {
+							"type": "string"
+						},
+						"emptyTitle": {
+							"type": "string"
+						},
+						"emptyDescription": {
+							"type": "string"
+						}
+					},
+					"required": ["title", "emptyTitle", "emptyDescription"]
 				}
 			},
 			"required": [
@@ -10720,7 +10764,8 @@
 				"inbox",
 				"myWork",
 				"openNotifications",
-				"settingsSearch"
+				"settingsSearch",
+				"allTasks"
 			]
 		},
 		"notifications": {
@@ -10980,6 +11025,15 @@
 						"time_entry_created",
 						"mcp_oauth_refresh_reuse"
 					]
+				},
+				"clearReadDialogTitle": {
+					"type": "string"
+				},
+				"clearReadDialogDescription": {
+					"type": "string"
+				},
+				"clearError": {
+					"type": "string"
 				}
 			},
 			"required": [
@@ -10992,7 +11046,10 @@
 				"clearDialogTitle",
 				"clearDialogDescription",
 				"reminderLeadTime",
-				"events"
+				"events",
+				"clearReadDialogTitle",
+				"clearReadDialogDescription",
+				"clearError"
 			]
 		},
 		"activity": {
@@ -13698,6 +13755,73 @@
 						},
 						"noEpic": {
 							"type": "string"
+						},
+						"scale": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"weeks": {
+									"type": "string"
+								},
+								"months": {
+									"type": "string"
+								}
+							},
+							"required": ["weeks", "months"]
+						},
+						"outsideRange": {
+							"type": "string"
+						},
+						"outsideRange_zero": {
+							"type": "string"
+						},
+						"outsideRange_one": {
+							"type": "string"
+						},
+						"outsideRange_two": {
+							"type": "string"
+						},
+						"outsideRange_few": {
+							"type": "string"
+						},
+						"outsideRange_many": {
+							"type": "string"
+						},
+						"outsideRange_other": {
+							"type": "string"
+						},
+						"workspaceTimeline": {
+							"type": "string"
+						},
+						"workspaceTimelineEmpty": {
+							"type": "string"
+						},
+						"workspaceTimelineLoadFailed": {
+							"type": "string"
+						},
+						"milestonesTruncated": {
+							"type": "string"
+						},
+						"milestonesTruncated_zero": {
+							"type": "string"
+						},
+						"milestonesTruncated_one": {
+							"type": "string"
+						},
+						"milestonesTruncated_two": {
+							"type": "string"
+						},
+						"milestonesTruncated_few": {
+							"type": "string"
+						},
+						"milestonesTruncated_many": {
+							"type": "string"
+						},
+						"milestonesTruncated_other": {
+							"type": "string"
+						},
+						"outsideRangeList": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -13720,7 +13844,12 @@
 						"noModule",
 						"dependencies",
 						"epicUnavailable",
-						"noEpic"
+						"noEpic",
+						"scale",
+						"workspaceTimeline",
+						"workspaceTimelineEmpty",
+						"workspaceTimelineLoadFailed",
+						"outsideRangeList"
 					]
 				},
 				"delete": {
@@ -14253,6 +14382,37 @@
 						},
 						"saveTooLargeDrag": {
 							"type": "string"
+						},
+						"listView": {
+							"type": "string"
+						},
+						"gridView": {
+							"type": "string"
+						},
+						"tableView": {
+							"type": "string"
+						},
+						"openProject": {
+							"type": "string"
+						},
+						"totalWorkItems": {
+							"type": "string"
+						},
+						"summary": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"active": {
+									"type": "string"
+								},
+								"overdueProjects": {
+									"type": "string"
+								},
+								"atRisk": {
+									"type": "string"
+								}
+							},
+							"required": ["active", "overdueProjects", "atRisk"]
 						}
 					},
 					"required": [
@@ -14326,7 +14486,13 @@
 						"saveTooLarge",
 						"saveFailed",
 						"savePending",
-						"saveTooLargeDrag"
+						"saveTooLargeDrag",
+						"listView",
+						"gridView",
+						"tableView",
+						"openProject",
+						"totalWorkItems",
+						"summary"
 					]
 				},
 				"search": {
@@ -21395,6 +21561,86 @@
 						"approve"
 					]
 				},
+				"workspaceAccess": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"addAction": {
+							"type": "string"
+						},
+						"invitationAction": {
+							"type": "string"
+						},
+						"approveAdd": {
+							"type": "string"
+						},
+						"approveInvitation": {
+							"type": "string"
+						},
+						"addSummary": {
+							"type": "string"
+						},
+						"invitationSummary": {
+							"type": "string"
+						},
+						"resendSummary": {
+							"type": "string"
+						},
+						"hidden": {
+							"type": "string"
+						},
+						"rankChanged": {
+							"type": "string"
+						},
+						"authorityChanged": {
+							"type": "string"
+						},
+						"ownerRoleUnavailable": {
+							"type": "string"
+						},
+						"roleUnavailable": {
+							"type": "string"
+						},
+						"alreadyMember": {
+							"type": "string"
+						},
+						"invitationAlreadyPending": {
+							"type": "string"
+						},
+						"invitationLimitReached": {
+							"type": "string"
+						},
+						"userUnavailable": {
+							"type": "string"
+						},
+						"guestInvitationForbidden": {
+							"type": "string"
+						},
+						"disposableEmail": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"addAction",
+						"invitationAction",
+						"approveAdd",
+						"approveInvitation",
+						"addSummary",
+						"invitationSummary",
+						"resendSummary",
+						"hidden",
+						"rankChanged",
+						"authorityChanged",
+						"ownerRoleUnavailable",
+						"roleUnavailable",
+						"alreadyMember",
+						"invitationAlreadyPending",
+						"invitationLimitReached",
+						"userUnavailable",
+						"guestInvitationForbidden",
+						"disposableEmail"
+					]
+				},
 				"comment": {
 					"type": "object",
 					"additionalProperties": false,
@@ -22232,6 +22478,7 @@
 				"dynamic",
 				"bulk",
 				"bulkAssign",
+				"workspaceAccess",
 				"comment",
 				"attachment",
 				"registered",
@@ -31327,6 +31574,12 @@
 								},
 								"errorGeneric": {
 									"type": "string"
+								},
+								"peopleLoadError": {
+									"type": "string"
+								},
+								"peopleEmpty": {
+									"type": "string"
 								}
 							},
 							"required": [
@@ -31348,7 +31601,9 @@
 								"errorTitle",
 								"errorNotFound",
 								"errorConflict",
-								"errorGeneric"
+								"errorGeneric",
+								"peopleLoadError",
+								"peopleEmpty"
 							]
 						},
 						"lift": {
@@ -33349,6 +33604,19 @@
 							},
 							"required": ["title", "description", "manageDescription"]
 						},
+						"workspaceTimeline": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								}
+							},
+							"required": ["title", "description"]
+						},
 						"timeline": {
 							"type": "object",
 							"additionalProperties": false,
@@ -33422,6 +33690,7 @@
 						"modules",
 						"estimates",
 						"calendar",
+						"workspaceTimeline",
 						"timeline",
 						"sla",
 						"pages",

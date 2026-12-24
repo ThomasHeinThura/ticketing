@@ -27,6 +27,8 @@ export type PendingActionPayloadInput = PendingActionScope & {
   confirmation_required: ConfirmationKind;
   /** Intent bound only for PA-14's approval-decision pending action. */
   mcp_decision?: McpApprovalDecision;
+  /** Intent for an approved remote MCP workspace membership write. */
+  mcp_workspace_access?: McpWorkspaceAccess;
 };
 
 export type PendingActionPayload = PendingActionScope & {
@@ -37,6 +39,8 @@ export type PendingActionPayload = PendingActionScope & {
   confirmation_required: ConfirmationKind;
   /** Absent from all legacy payloads, preserving their existing hashes. */
   mcp_decision?: McpApprovalDecision;
+  /** Absent from all legacy payloads; only remote workspace-access actions use it. */
+  mcp_workspace_access?: McpWorkspaceAccess;
 };
 
 export type McpApprovalDecision = {
@@ -44,8 +48,40 @@ export type McpApprovalDecision = {
   note: string | null;
 };
 
+export type McpWorkspaceAccess =
+  | {
+      kind: "workspace_member_add";
+      user_id: string;
+      role: string;
+    }
+  | {
+      kind: "workspace_invitation";
+      email: string;
+      role: string;
+      resend: boolean;
+    };
+
+export type McpWorkspaceAccessRequest =
+  | {
+      kind: "workspace_member_add";
+      user_id: string;
+      role: string;
+    }
+  | {
+      kind: "workspace_invitation";
+      email: string;
+      role?: string;
+      resend: boolean;
+    };
+
 export const MCP_APPROVAL_DECISION_ROUTE =
   "POST /api/approvals/{id}/decide" as const;
+
+export const MCP_WORKSPACE_MEMBER_ADD_ROUTE =
+  "POST /api/workspace/{workspaceId}/members" as const;
+
+export const MCP_WORKSPACE_INVITATION_ROUTE =
+  "POST /api/workspace/{workspaceId}/invitations" as const;
 
 function canonicalMcpApprovalDecision(
   input: PendingActionPayloadInput,
@@ -73,6 +109,87 @@ function canonicalMcpApprovalDecision(
     throw new TypeError("MCP approval intent is malformed");
   }
   return { action: decision.action, note: decision.note };
+}
+
+function canonicalMcpWorkspaceAccess(
+  input: PendingActionPayloadInput,
+): McpWorkspaceAccess | undefined {
+  const isMemberTarget =
+    input.action === "mcp_destructive" &&
+    input.target_type === "workspace_member_add" &&
+    input.route_key === MCP_WORKSPACE_MEMBER_ADD_ROUTE;
+  const isInvitationTarget =
+    input.action === "mcp_destructive" &&
+    input.target_type === "workspace_invitation" &&
+    input.route_key === MCP_WORKSPACE_INVITATION_ROUTE;
+  const isWorkspaceAccessTarget = isMemberTarget || isInvitationTarget;
+  if (!isWorkspaceAccessTarget && input.mcp_workspace_access === undefined) {
+    return undefined;
+  }
+  if (
+    !isWorkspaceAccessTarget ||
+    input.mcp_workspace_access === undefined ||
+    input.confirmation_required !== "click" ||
+    !input.workspace_id ||
+    input.project_id !== null ||
+    input.organisation_id !== null
+  ) {
+    throw new TypeError(
+      "MCP workspace access intent is supported only by its registered pending-action targets",
+    );
+  }
+
+  const access = input.mcp_workspace_access as McpWorkspaceAccess;
+  const expectedKeys = isMemberTarget
+    ? "kind,role,user_id"
+    : "email,kind,resend,role";
+  if (
+    !access ||
+    typeof access !== "object" ||
+    Array.isArray(access) ||
+    Object.keys(access).sort().join(",") !== expectedKeys ||
+    typeof access.role !== "string" ||
+    access.role.length === 0
+  ) {
+    throw new TypeError("MCP workspace access intent is malformed");
+  }
+
+  let secondTargetId: string;
+  if (isMemberTarget) {
+    if (
+      access.kind !== "workspace_member_add" ||
+      typeof access.user_id !== "string" ||
+      access.user_id.length === 0
+    ) {
+      throw new TypeError("MCP workspace access intent is malformed");
+    }
+    secondTargetId = access.user_id;
+  } else {
+    if (
+      access.kind !== "workspace_invitation" ||
+      typeof access.email !== "string" ||
+      !access.email ||
+      typeof access.resend !== "boolean"
+    ) {
+      throw new TypeError("MCP workspace access intent is malformed");
+    }
+    const normalizedEmail = access.email.trim().toLowerCase();
+    if (normalizedEmail !== access.email) {
+      throw new TypeError("MCP invitation email must be normalized");
+    }
+    secondTargetId = createHash("sha256")
+      .update(normalizedEmail, "utf8")
+      .digest("hex");
+  }
+
+  if (
+    input.target_ids.length !== 2 ||
+    input.target_ids[0] !== input.workspace_id ||
+    input.target_ids[1] !== secondTargetId
+  ) {
+    throw new TypeError("MCP workspace access target ids do not match intent");
+  }
+  return access;
 }
 
 function canonicalJson(value: unknown): string {
@@ -112,14 +229,17 @@ function canonicalJson(value: unknown): string {
 }
 
 /**
- * PA-4/PA-6 canonical payload. Sorting ids here makes request ordering irrelevant;
- * the caller must persist the returned object and hash together.
+ * PA-4/PA-6 canonical payload. MCP workspace-access targets keep their bound
+ * workspace-first order; other targets remain order-independent.
  */
 export function canonicalPendingActionPayload(
   input: PendingActionPayloadInput,
 ): PendingActionPayload {
   const mcpDecision = canonicalMcpApprovalDecision(input);
-  const targetIds = [...input.target_ids].sort();
+  const mcpWorkspaceAccess = canonicalMcpWorkspaceAccess(input);
+  const targetIds = mcpWorkspaceAccess
+    ? [...input.target_ids]
+    : [...input.target_ids].sort();
   if (targetIds.length === 0 || targetIds.some((id) => id.length === 0)) {
     throw new TypeError("A pending action must name at least one target id");
   }
@@ -136,6 +256,7 @@ export function canonicalPendingActionPayload(
     organisation_id: input.organisation_id,
     confirmation_required: input.confirmation_required,
     ...(mcpDecision ? { mcp_decision: mcpDecision } : {}),
+    ...(mcpWorkspaceAccess ? { mcp_workspace_access: mcpWorkspaceAccess } : {}),
   };
 }
 

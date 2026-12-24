@@ -102,7 +102,7 @@ distinguishable from a person, in the event, in the activity stream and in the a
 | --- | --- | :-: | :-: | :-: | --- |
 | `webhook.auto_disabled` | A webhook fails continuously for 24 h (`WH-7`) | — | — | ✅ | `webhookId`, `lastError` |
 | `api_key.auto_disabled` | A key exceeds its burst threshold (MCP edge case) | — | — | ✅ | `apiKeyId`, `reason` |
-| `pending_action.requested` | A deletion, God Mode user-deactivation, or destructive MCP call was requested and is awaiting human approval (`PA-2`) | — | — | ✅ (the requester, when `origin` is `api` or `mcp`) | `key` (= `pendingActionId`), `url` (`/dashboard/settings/account/pending-actions/{id}`), `pendingActionId`, `action`, `origin`, `targetType`, `targetCount`, `expiresAt` |
+| `pending_action.requested` | A deletion, God Mode user-deactivation, or destructive MCP call (including a remote OAuth workspace-member or invitation request) is awaiting approval (`PA-2`) | — | — | ✅ (the requester, when `origin` is `api` or `mcp`) | `key` (= `pendingActionId`), `url` (`/dashboard/settings/account/pending-actions/{id}`), `pendingActionId`, `action`, `origin`, `targetType`, `targetCount`, `expiresAt` |
 | `pending_action.decided` | Approved, denied, cancelled, expired or invalidated (`PA-6`–`PA-9`) | — | ✅ | — | `key` (= `pendingActionId`), `url` (`/dashboard/settings/account/pending-actions/{id}`), `pendingActionId`, `outcome: approved\|denied\|cancelled\|expired\|invalidated`, `invalidationReason?` (present when outcome is `invalidated`; the stored PA-9 reason) |
 | `pending_action.executed` | The approved action ran, or failed (`PA-6` step 5) | ✅ | ✅ | ✅ (on failure, the requester) | `pendingActionId`, `action`, `targetIds`, `outcome: executed\|failed`, `error?` |
 | `identity.provisioned` | SCIM or JIT created or reactivated a person (`IP-10`, `IP-16`, `IP-19`) | — | ✅ | — | `identityConnectionId`, `personId`, `via: scim\|jit`, `organisationId?` |
@@ -112,6 +112,11 @@ distinguishable from a person, in the event, in the activity stream and in the a
 | `import.chunk_completed` | An `import-run` job finished one chunk ([background-jobs.md](background-jobs.md)); a progress frame on the `instance` WebSocket topic, never delivered outward | — | — | — | `importRunId`, `chunk`, `chunks`, `rowsDone`, `rowsTotal` |
 | `automation.notification_sent` | A team-targeted automation notification commits | — | — | ✅ | `key`, `workItemId`, `teamId`, `title`, `body`; workspace/project scoped, automation actor with causation/depth. Staff-only current team members with current work-item reach; preferences and send-time eligibility apply. Never an automation trigger or webhook event. |
 | `automation.run_failed` | An automation action throws | — | — | ✅ | `automationId`, `runId`, `error` |
+
+Remote OAuth MCP workspace-access requests use these pending-action events. For a member addition,
+`targetIds` is `[workspaceId, userId]`; for an invitation it is
+`[workspaceId, sha256(trim(lowercase email))]`. The raw invitation email is not included in an
+outbox event or audit row.
 
 ## Inherited compatibility vocabulary
 

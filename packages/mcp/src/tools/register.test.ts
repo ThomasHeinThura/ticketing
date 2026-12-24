@@ -2122,3 +2122,75 @@ describe("Wave 3 path IDs", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("workspace member and invitation approval tools", () => {
+  it.each([
+    {
+      name: "add_workspace_member",
+      args: {
+        idempotencyKey: FIXTURE_ID,
+        workspaceId: "ws-1",
+        userId: "user-1",
+        role: "member",
+      },
+      targetType: "workspace_member_add",
+      path: "/api/workspace/ws-1/members",
+    },
+    {
+      name: "invite_workspace_member",
+      args: {
+        idempotencyKey: FIXTURE_ID,
+        workspaceId: "ws-1",
+        email: "invitee@example.test",
+        role: "member",
+      },
+      targetType: "workspace_invitation",
+      path: "/api/workspace/ws-1/invitations",
+    },
+  ])(
+    "$name returns a pending action rather than a completed write",
+    async ({ name, args, targetType, path }) => {
+      const { tools, calls, call } = harness(
+        () => ({
+          pendingActionId: "pa-1",
+          action: "mcp_destructive",
+          approveUrl: "/dashboard/settings/account/pending-actions/pa-1",
+          expiresAt: "2026-11-16T00:00:00.000Z",
+          summary: {
+            kind: targetType,
+            workspaceId: "ws-1",
+            ...(targetType === "workspace_invitation"
+              ? { email: "invitee@example.test" }
+              : { userId: "user-1" }),
+            role: "member",
+          },
+        }),
+        true,
+      );
+
+      const result = await call(name, args);
+      expect(result.isError).not.toBe(true);
+      expect(JSON_RESULT(result)).toMatchObject({
+        status: "pending_human_approval",
+        completed: false,
+        pendingActionId: "pa-1",
+        targetType: {
+          untrusted_content: {
+            source: "customer",
+            data: targetType,
+          },
+        },
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.path).toBe(path);
+      expect(headerOf(calls[0]?.init, "Idempotency-Key")).toBe(FIXTURE_ID);
+      expect(tools.get(name)?.config.description).toMatch(
+        /pending approval action/i,
+      );
+      expect(tools.get(name)?.config.description).toMatch(/requester.*approv/i);
+      expect(tools.get(name)?.config.description).not.toMatch(
+        /not approval-gated/i,
+      );
+    },
+  );
+});

@@ -38,7 +38,7 @@ The API describes itself at `GET /api/openapi` on the agent host. The endpoint n
 
 The repository keeps a committed copy at `tests/api-contract/openapi.json`, and CI fails when the running API drifts from it. Regenerate it with `pnpm openapi:write` after an API change.
 
-Some write routes need a browser session and a CSRF token, and a few need fresh step-up verification, so an API key cannot call them. The OpenAPI document marks the routes that accept keys.
+Some write routes need a browser session and a CSRF token, and a few need fresh step-up verification. Ordinary API keys cannot call them; the OpenAPI document marks the narrow Remote OAuth MCP exceptions.
 
 ## Approvals, users and pending actions
 
@@ -47,6 +47,8 @@ Two areas follow the same pattern as deletion. Approvals are requested with `POS
 ## MCP server
 
 `@taskdesk/mcp` is a stdio MCP server that you run on your own machine and sign in to with an API key. TaskDesk can also serve MCP remotely over HTTPS with OAuth sign-in, see [Remote MCP](#remote-mcp). Turn on `feature.mcp` in God Mode, Features first for either way, because it is off by default.
+
+Remote OAuth MCP's `add_workspace_member` and `invite_workspace_member` tools only create pending actions. They do not add a member, create an invitation or send email until the requester approves in the browser. TaskDesk rechecks the grant, key scope and current workspace authority at approval; browser-session requests keep their immediate behavior. Retry a request with the same `idempotencyKey`.
 
 Use `get_my_permissions` with `workspaceId` and, for project work, `projectId`. It returns the capability names your current staff role and MCP grant share for that target. A tool may be listed because you hold a permission elsewhere. Feature settings, record ownership, field restrictions and required confirmations can still prevent a particular operation.
 

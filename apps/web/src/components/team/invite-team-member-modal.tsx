@@ -124,6 +124,10 @@ function InviteTeamMemberModal({ open, onClose }: Props) {
           workspaceId,
           role,
         });
+        if (!("id" in invitation)) {
+          nextResults.push({ email: address, error: "failed" });
+          continue;
+        }
         nextResults.push({
           email: address,
           invitation: {
