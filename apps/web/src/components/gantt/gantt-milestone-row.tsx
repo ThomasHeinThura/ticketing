@@ -14,6 +14,7 @@ export function GanttMilestoneRow({
   columns,
   width,
   taskWidth,
+  labelDays,
   showTaskRail = true,
 }: {
   milestones: Milestones;
@@ -22,6 +23,8 @@ export function GanttMilestoneRow({
   columns: string;
   width: string;
   taskWidth: string;
+  /** Day columns a label may cover; labels that would overlap move to the next line. */
+  labelDays: number;
   showTaskRail?: boolean;
 }) {
   const { t } = useTranslation();
@@ -58,8 +61,7 @@ export function GanttMilestoneRow({
               "truncate px-1 text-[10px] font-medium text-foreground",
             )}
             style={{
-              gridColumn:
-                differenceInCalendarDays(milestone.parsedDate, rangeStart) + 1,
+              gridColumn: `${differenceInCalendarDays(milestone.parsedDate, rangeStart) + 1} / span ${Math.min(labelDays, differenceInCalendarDays(rangeEnd, milestone.parsedDate) + 1)}`,
             }}
             title={`${milestone.name} · ${formatDateShort(milestone.parsedDate)}`}
           >

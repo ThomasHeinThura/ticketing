@@ -71,7 +71,7 @@ export function getWorkspaceTimelineBarPosition(
     ![rangeStart, rangeEnd, start, end, duration].every(Number.isFinite) ||
     duration <= 0
   )
-    return { left: "0%", width: "0.35%" };
+    return { left: "0%", width: "0%" };
   const left = Math.max(
     0,
     Math.min(100, ((start - rangeStart) / duration) * 100),
@@ -80,7 +80,7 @@ export function getWorkspaceTimelineBarPosition(
     0,
     Math.min(100, ((end - rangeStart) / duration) * 100),
   );
-  return { left: `${left}%`, width: `${Math.max(right - left, 0.35)}%` };
+  return { left: `${left}%`, width: `${right - left}%` };
 }
 
 function describeSchedule({
@@ -447,7 +447,10 @@ export default function WorkspaceTimeline({
                           {lane.name}
                         </span>
                         <span className="text-muted-foreground">
-                          {lane.key} · {lane.items.length}
+                          <span className="hidden sm:inline">
+                            {lane.key} ·{" "}
+                          </span>
+                          {lane.items.length}
                         </span>
                       </Button>
                     </CollapsibleTrigger>
@@ -475,7 +478,7 @@ export default function WorkspaceTimeline({
                         </div>
                         <div className="relative" style={{ width: trackWidth }}>
                           <div
-                            className={`absolute inset-y-1.5 rounded-sm border ${getGanttTaskBarStateClass(item.stateGroup === "completed" ? "completed" : item.stateGroup === "cancelled" ? "cancelled" : "open")}`}
+                            className={`absolute inset-y-1.5 min-w-1.5 rounded-sm border ${getGanttTaskBarStateClass(item.stateGroup === "completed" ? "completed" : item.stateGroup === "cancelled" ? "cancelled" : "open")}`}
                             style={getWorkspaceTimelineBarPosition(
                               item.startDate,
                               item.dueDate,

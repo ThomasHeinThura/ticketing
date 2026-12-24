@@ -710,6 +710,7 @@ export default function ProjectTimeline({
                     columns={timeline.gridTemplateColumns}
                     width={`${timeline.timelineMinWidthRem}rem`}
                     taskWidth={isMobile ? String(taskColumnWidthRem) : "20"}
+                    labelDays={scale === "months" ? 20 : 4}
                     showTaskRail={showTaskRail}
                   />
                   {timeline.outsideCount > 0 ? (

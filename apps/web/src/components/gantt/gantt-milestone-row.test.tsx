@@ -13,6 +13,7 @@ const base = {
   columns: "repeat(31, 1rem)",
   width: "31rem",
   taskWidth: "20",
+  labelDays: 4,
 };
 
 describe("Gantt milestone row", () => {
@@ -37,7 +38,7 @@ describe("Gantt milestone row", () => {
     expect(screen.getByTestId("gantt-milestone-row")).toBeInTheDocument();
     expect(screen.getByText("◆ Beta")).toHaveAttribute(
       "style",
-      expect.stringContaining("grid-column: 8"),
+      expect.stringContaining("grid-column: 8 / span 4"),
     );
   });
 
