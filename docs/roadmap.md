@@ -1,6 +1,6 @@
 # Roadmap — linear backlog
 
-**Current (24 Dec 2026).** `v2.1.0` is an autonomous seven-PR train. Six PRs are merged on `main` at `5fc2aaabb`; PR 7 is open and in preparation. The baseline remains `v2.0.0` GA (`b1f602680`, signed `sha256:6f06a7d6c5d05ffbe5bce41193ae651f417533321f70a934321885b3ecd859d1`); `#626` is closed and `#1526` (dedicated-hardware `k6` capacity load test) remains open.
+**Current (24 Dec 2026).** All seven `v2.1.0` PRs are merged on `main` at `839efbb3d` (`#1530`–`#1536`). That signed image (`sha256:4d2410ed833eed7f0eb7492635565e4d1d66c95ba0f8c454fb21a6f7d50f2f8c`) passes `cosign verify` and `gh attestation verify` and runs on Local SIT. Two pre-release audits of `v2.0.0..main` found no High defects; `fix/v2.1.0-release-audit` closes the release findings and sets the `v2.1.0` defaults. Production still runs `v2.0.0` GA (`b1f602680`, signed `sha256:6f06a7d6c5d05ffbe5bce41193ae651f417533321f70a934321885b3ecd859d1`).
 
 The merged PRs are:
 - PR 1 `#1530` (`266a09196`): P0 email notification parity and audited backlog fence; import `finish` lifecycle and date validation; HTTP attribution split; WebSocket reconnect and limit fixes; CSP diagnostics; and God Mode Health 6 anomaly detectors with loop-free structured alerting.
@@ -10,9 +10,22 @@ The merged PRs are:
 - PR 4 `#1534` (`f2c810b0c`): grouped Settings/God Mode navigation, global Settings Search (`/` and `Cmd+K` across 52/52 pages plus `check-settings-index`), Account Notifications canonical cleanup, Team/Members/Invitations overhaul, and `L5` silent-empty checker.
 - PR 6 `#1535` (`5fc2aaabb`): Inbox Read tab, mark-unread, Clear read, `SplitView` preview, Legal Hold searchable picker, Projects grid/table toggle, All Tasks with bounded realtime invalidation, zero-CLS Reports index, Overview KPI borders, and Portal `PageHeader` consistency.
 
-PR 7 (`feat/v2.1-timeline-and-release-prep`) adds the Project Timeline redesign with workflow-state bars, milestone row, and URL `scale`; a bounded, reach-filtered Workspace Timeline API and lazy UI with cursor pagination, swim-lanes, milestones, and `feature.timeline` gating; this documentation sync; and the read-only data report at `apps/api/scripts/report-v2-1-data.ts`.
+- PR 7 `#1536` (`839efbb3d`): the Project Timeline redesign with workflow-state bars, milestone row, and URL `scale`; a bounded, reach-filtered Workspace Timeline API and lazy UI with cursor pagination, swim-lanes, milestones, and `feature.timeline` gating; this documentation sync; and the read-only data report at `apps/api/scripts/report-v2-1-data.ts`.
 
-The data report lists import runs left `running` and work items whose start is after their due date; it never writes, and corrections go through the audited APIs. Any Production database write requires a separate dry-run report and Thomas's explicit approval after the `v2.1.0` deployment. Final signed `v2.1.0` GHCR image verification and the full Local SIT browser matrix using `deploy/compose.testing.yml` run after PR 7 merges. Technexus UAT and Production deployments wait for Thomas's explicit sign-off.
+The data report lists import runs left `running` and work items whose start is after their due date; it never writes, and corrections go through the audited APIs. Any Production database write requires a separate dry-run report and Thomas's explicit approval after the `v2.1.0` deployment. Final signed `v2.1.0` GHCR image verification and the full Local SIT browser matrix using `deploy/compose.testing.yml` run before UAT. Technexus UAT and Production deployments wait for Thomas's explicit sign-off.
+
+**Found by the `v2.1.0` audits and reviews and left for after the release:**
+
+| Item | Done when |
+| --- | --- |
+| Imported relations skip the write check on the target item | An import by someone with view-only access to the target project records a loss instead of a link |
+| SLA scan opens a locked transaction for every open item | Unchanged items are skipped before locking; cadence measured at the expected load |
+| A workspace service key can list webhooks but not read their delivery history | Both routes resolve the caller the same way |
+| Calendar and Project Timeline place a timed due date on its UTC day, while the due-date field uses the instance time zone. No effect while the zone is UTC | Both screens show, drag and resize by the instance day; a move that cannot keep both stored times is refused before the drop |
+| The workspace timeline API picks its date window in UTC | A timed item on the first or last visible day is included in every zone |
+| Portal inbox reads need a second database connection inside a transaction. A queue of four protects one process, not several behind PgBouncer | Admission reads use the transaction's own connection and the queue is removed |
+| A cleared inbox row with unsent mail keeps an internal marker in `event_data`, which a legacy webhook can include, and the API description still says clearing deletes at once | The marker is stripped from outgoing data and the description is corrected |
+| One realtime event makes every open board reread all loaded pages at once | Rereads are spread by a small per-tab delay |
 
 ## History (superseded; the section above wins)
 

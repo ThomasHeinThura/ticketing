@@ -10,6 +10,35 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-25
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.1.0)
+
+### Added
+- Workspace Timeline (`#1536`): one schedule across every project a person can read, with project lanes, milestones and a Weeks/Months scale. Off by default behind `feature.timeline`.
+- All Tasks page, Projects card view, Inbox Read tab with mark-unread and Clear read, and a searchable legal-hold picker (`#1535`).
+- Settings search with `/` and `Cmd+K` across every settings page (`#1534`).
+- 25 more MCP tools for service calendars, SLA policies, teams, labels and organisations (`#1533`, migration `0267`).
+- Import `finish` step, plus Health checks for stuck mail, stale imports and other silent failures (`#1530`).
+
+### Changed
+- Immediate email now covers assignment, due, overdue, SLA, automation, webhook and budget events (`#1530`, migration `0266`). Mail of these kinds still unsent at the upgrade is held and never sent automatically.
+- Overdue is decided by the instance time zone: an item becomes overdue at 00:00 the day after its due date (`#1532`).
+- Project Timeline: workflow-state colours, a milestone row, a Months scale and touch resizing (`#1536`).
+- One scroll area per screen and consistent scrolling tables across the agent, settings, God Mode and portal (`#1531`).
+
+### Fixed
+- Moving a timed due date keeps its stored time of day, and the workspace timeline and quick actions show the same due day as the due-date field.
+- A work item stored with its start after its due date can be edited again; only a change to its dates is refused.
+- Finishing an import saves its retry receipt with the result, so a retry after a crash returns that result.
+- Overdue reminders use the time zone in force when they send.
+- Clearing the inbox no longer strands email that is still waiting to be sent.
+- Inbox reads no longer take seconds: PostgreSQL JIT compilation is off for them and access checks are shared by notification type. Many portal inbox reads at once no longer use up the database connections and return errors.
+- Failed requests are no longer shown as an empty timeline, an empty deleted-projects list or endless loading.
+
+### Security
+- WebSocket messages are limited to 16 KiB before they are buffered.
+
 ## [2.0.0] - 2026-12-21
 
 [Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0)

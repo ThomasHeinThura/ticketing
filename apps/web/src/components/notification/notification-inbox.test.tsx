@@ -165,6 +165,12 @@ function sampleNotification(): Notification {
 }
 
 beforeEach(() => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    matches: false,
+    media,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
   mocks.listeners.clear();
   mocks.pending = false;
   mocks.clearError = false;
@@ -182,6 +188,9 @@ describe("NotificationInbox split preview", () => {
     render(<NotificationInbox filter="all" onFilterChange={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /A new task/ }));
     expect(screen.getByRole("heading", { name: "A new task" })).toBeVisible();
+    expect(
+      screen.queryByText(mocks.notifications[0]?.type ?? "", { exact: false }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open target" }));
     expect(mocks.open).toHaveBeenCalledWith(mocks.notifications[0]);
     fireEvent.click(
@@ -190,6 +199,19 @@ describe("NotificationInbox split preview", () => {
       ).getByRole("button", { name: "Mark read" }),
     );
     expect(mocks.markRead).toHaveBeenCalledWith("notification-1");
+  });
+
+  it("moves focus to the filter when an action removes the last row", async () => {
+    render(<NotificationInbox filter="unread" onFilterChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /A new task/ }));
+    const action = within(
+      screen.getByRole("region", { name: "Notification preview" }),
+    ).getByRole("button", { name: "Mark read" });
+    action.focus();
+    fireEvent.click(action);
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /Unread/ })).toHaveFocus(),
+    );
   });
 
   it("updates the preview action after marking an unread item read", () => {

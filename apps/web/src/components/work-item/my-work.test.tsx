@@ -52,8 +52,11 @@ vi.mock("@/fetchers/work-item/search-work-items", () => ({
 vi.mock("@/fetchers/work-item/transition-work-item", () => ({
   default: transitionWorkItem,
 }));
+const activeWorkspace = vi.hoisted(() => ({
+  current: { data: { id: "workspace-1" } } as Record<string, unknown>,
+}));
 vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
-  default: () => ({ data: { id: "workspace-1" } }),
+  default: () => activeWorkspace.current,
 }));
 vi.mock("@/hooks/queries/project/use-get-projects", () => ({
   default: (...args: unknown[]) => getProjects(...args),
@@ -73,6 +76,8 @@ vi.mock("@/components/work-item/work-item-list", async () => {
     default: ({
       workItems,
       isLoading,
+      isError,
+      onRetry,
       hasMore,
       isLoadingMore,
       isLoadMoreDisabled,
@@ -80,6 +85,8 @@ vi.mock("@/components/work-item/work-item-list", async () => {
     }: {
       workItems?: Array<{ key: string }>;
       isLoading?: boolean;
+      isError?: boolean;
+      onRetry?: () => void;
       hasMore?: boolean;
       isLoadingMore?: boolean;
       isLoadMoreDisabled?: boolean;
@@ -88,7 +95,9 @@ vi.mock("@/components/work-item/work-item-list", async () => {
       latestOnLoadMore.current = onLoadMore;
       return (
         <>
-          {isLoading ? (
+          {isError ? (
+            <Button data-testid="my-work-retry" onClick={onRetry} />
+          ) : isLoading ? (
             <div data-testid="my-work-loading" />
           ) : !workItems || workItems.length === 0 ? (
             <div data-testid="my-work-empty" />
@@ -664,6 +673,21 @@ describe("My work item lenses", () => {
       expect(queryClient.getQueryState(watchingKey)?.isInvalidated).toBe(false);
     } finally {
       cancelSpy.mockRestore();
+    }
+  });
+});
+
+describe("workspace discovery failure", () => {
+  it("offers a retry instead of loading for ever", () => {
+    const refetch = vi.fn();
+    activeWorkspace.current = { data: undefined, isError: true, refetch };
+    try {
+      renderAllTasks(createTestQueryClient());
+      fireEvent.click(screen.getByTestId("my-work-retry"));
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(postWorkItemSearch).not.toHaveBeenCalled();
+    } finally {
+      activeWorkspace.current = { data: { id: "workspace-1" } };
     }
   });
 });

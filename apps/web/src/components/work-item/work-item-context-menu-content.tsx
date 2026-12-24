@@ -24,6 +24,7 @@ import getWorkItemTransitions from "@/fetchers/work-item/get-work-item-transitio
 import transitionWorkItem from "@/fetchers/work-item/transition-work-item";
 import unassignWorkItem from "@/fetchers/work-item/unassign-work-item";
 import updateWorkItem from "@/fetchers/work-item/update-work-item";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useIntentLifecycle } from "@/hooks/use-intent-lifecycle";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { HttpError } from "@/lib/http-error";
@@ -214,6 +215,7 @@ function CanonicalMenuActions({
     if (deletion.failed)
       toast.error(t("workItemsExtra:deletion.requestFailed"));
   }, [deletion.failed, t]);
+  const timeZone = useInstanceTimezone();
   const mutation = useMutation({
     scope: workItemMutationScope(item.key),
     mutationFn: async (command: Command) => {
@@ -229,7 +231,7 @@ function CanonicalMenuActions({
         const fields =
           command.kind === "priority"
             ? { priority: command.value }
-            : { dueDate: dayToIso(command.day, current.dueDate) };
+            : { dueDate: dayToIso(command.day, current.dueDate, timeZone) };
         const response = await updateWorkItem({
           key: item.key,
           version: currentWorkItemVersion(client, item),
@@ -296,7 +298,7 @@ function CanonicalMenuActions({
     if (
       (command.kind === "priority" && current.priority === command.value) ||
       (command.kind === "dueDate" &&
-        current.dueDate === dayToIso(command.day, current.dueDate)) ||
+        current.dueDate === dayToIso(command.day, current.dueDate, timeZone)) ||
       (command.kind === "assign" && current.assigneeId === command.personId)
     )
       return;
@@ -440,7 +442,7 @@ function CanonicalMenuActions({
         dueDate={
           canEdit && !item.unavailableFields.includes("dueDate")
             ? {
-                value: isoToDay(item.dueDate),
+                value: isoToDay(item.dueDate, timeZone),
                 weekStartsOn,
                 onChange: (day) => void execute({ kind: "dueDate", day }),
               }

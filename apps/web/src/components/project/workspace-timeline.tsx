@@ -36,10 +36,12 @@ import {
   getWorkspaceTimeline,
   type WorkspaceTimelineResponse,
 } from "@/fetchers/work-item/get-workspace-timeline";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import useWorkspaceFeatures from "@/hooks/queries/feature-flag/use-workspace-features";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { formatCalendarDateShort, formatDate } from "@/lib/format";
 import { routes } from "@/lib/routes";
+import { isoToDay } from "@/lib/work-item-date";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
 const DAY_WIDTH_REM = { weeks: 0.5, months: 0.15 } as const;
@@ -51,20 +53,44 @@ type WorkspaceTimelineProps = {
   onScaleChange: (scale: "weeks" | "months") => void;
 };
 
+/** The due calendar day as `yyyy-MM-dd`, the same day the due-date field shows. */
+function dueDay(value: string, timeZone?: string) {
+  const day = isoToDay(value, timeZone);
+  return day && !Number.isNaN(day.getTime()) ? format(day, "yyyy-MM-dd") : "";
+}
+
+/** Puts each milestone label on the first line where it does not cover the one before it. */
+function stackMilestones(
+  milestones: WorkspaceTimelineResponse["milestones"],
+  dayWidthRem: number,
+) {
+  const lineEnds: number[] = [];
+  return milestones.map((milestone) => {
+    const start = (Date.parse(milestone.date) / 86_400_000) * dayWidthRem;
+    const free = lineEnds.findIndex((end) => end <= start);
+    const line = free === -1 ? lineEnds.length : free;
+    // Marker, date and gap take about 6rem beside the name.
+    lineEnds[line] = start + 6 + milestone.name.length * 0.45;
+    return { milestone, line };
+  });
+}
+
 export function getWorkspaceTimelineBarPosition(
   startDate: string | null,
   dueDate: string | null,
   from: string,
   to: string,
+  timeZone?: string,
 ) {
   const day = (value: string) => value.slice(0, 10);
+  const due = dueDate ? dueDay(dueDate, timeZone) : null;
   const rangeStart = new Date(`${day(from)}T00:00:00.000Z`).getTime();
   const rangeEnd = new Date(`${day(to)}T23:59:59.999Z`).getTime();
   const start = new Date(
-    `${day(startDate ?? dueDate ?? "")}T00:00:00.000Z`,
+    `${day(startDate ?? due ?? "")}T00:00:00.000Z`,
   ).getTime();
   const end = new Date(
-    `${day(dueDate ?? startDate ?? "")}T23:59:59.999Z`,
+    `${day(due ?? startDate ?? "")}T23:59:59.999Z`,
   ).getTime();
   const duration = rangeEnd - rangeStart;
   if (
@@ -83,14 +109,17 @@ export function getWorkspaceTimelineBarPosition(
   return { left: `${left}%`, width: `${right - left}%` };
 }
 
-function describeSchedule({
-  startDate,
-  dueDate,
-}: {
-  startDate: string | null;
-  dueDate: string | null;
-}) {
-  return [startDate, dueDate]
+function describeSchedule(
+  {
+    startDate,
+    dueDate,
+  }: {
+    startDate: string | null;
+    dueDate: string | null;
+  },
+  timeZone: string,
+) {
+  return [startDate, dueDate && dueDay(dueDate, timeZone)]
     .flatMap((date) => (date ? [formatCalendarDateShort(date)] : []))
     .join(" – ");
 }
@@ -100,7 +129,13 @@ export default function WorkspaceTimeline({
   onScaleChange,
 }: WorkspaceTimelineProps) {
   const { t } = useTranslation();
-  const { data: workspace, isLoading: workspaceLoading } = useActiveWorkspace();
+  const {
+    data: workspace,
+    isLoading: workspaceLoading,
+    isError: workspaceFailed,
+    refetch: refetchWorkspace,
+  } = useActiveWorkspace();
+  const timeZone = useInstanceTimezone();
   const features = useWorkspaceFeatures(workspace?.id);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [range] = useState(() => {
@@ -156,6 +191,10 @@ export default function WorkspaceTimeline({
       workspace?.id && features.hasData && features.isOn("feature.timeline"),
     ),
     retry: false,
+    // Other people reschedule work too, and this screen has no realtime topic of its own.
+    refetchOnMount: "always",
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
   const { items, milestones, milestonesTruncated, outsideRangeCount } =
     useMemo(() => {
@@ -212,8 +251,11 @@ export default function WorkspaceTimeline({
       lane.milestones.push(milestone);
       groups.set(milestone.projectId, lane);
     }
-    return [...groups.values()];
-  }, [items, milestones]);
+    return [...groups.values()].map((lane) => ({
+      ...lane,
+      milestones: stackMilestones(lane.milestones, DAY_WIDTH_REM[scale]),
+    }));
+  }, [items, milestones, scale]);
   const hasLanes = lanes.length > 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a scale change resizes the track, so today must be centred again.
   useLayoutEffect(() => {
@@ -236,7 +278,7 @@ export default function WorkspaceTimeline({
         </PageContainer>
       </LoadingStatus>
     );
-  if (!workspace?.id)
+  if (!workspace?.id && !workspaceFailed)
     return (
       <>
         <PageTitle title={title} />
@@ -251,7 +293,7 @@ export default function WorkspaceTimeline({
         </PageContainer>
       </>
     );
-  if (features.isError || !features.hasData)
+  if (!workspace?.id || features.isError || !features.hasData)
     return (
       <>
         <PageTitle title={title} />
@@ -266,7 +308,11 @@ export default function WorkspaceTimeline({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void features.refetch()}
+                onClick={() =>
+                  void (workspaceFailed
+                    ? refetchWorkspace()
+                    : features.refetch())
+                }
               >
                 <RefreshCw className="mr-2 size-4" />
                 {t("common:actions.retry")}
@@ -466,7 +512,7 @@ export default function WorkspaceTimeline({
                           >
                             {item.key} · {item.title}
                             <span className="sr-only">
-                              {`, ${describeSchedule(item)}, ${t(
+                              {`, ${describeSchedule(item, timeZone)}, ${t(
                                 item.stateGroup === "completed"
                                   ? "tasksExtra:calendar.stateDone"
                                   : item.stateGroup === "cancelled"
@@ -484,8 +530,9 @@ export default function WorkspaceTimeline({
                               item.dueDate,
                               from,
                               to,
+                              timeZone,
                             )}
-                            title={describeSchedule(item)}
+                            title={describeSchedule(item, timeZone)}
                           />
                         </div>
                       </div>
@@ -497,12 +544,19 @@ export default function WorkspaceTimeline({
                         >
                           {t("projectOverview:milestones.title")}
                         </div>
-                        <div className="relative" style={{ width: trackWidth }}>
-                          {lane.milestones.map((milestone) => (
+                        <div
+                          className="relative"
+                          style={{
+                            width: trackWidth,
+                            minHeight: `${1 + 1.25 * Math.max(...lane.milestones.map(({ line }) => line + 1))}rem`,
+                          }}
+                        >
+                          {lane.milestones.map(({ milestone, line }) => (
                             <span
                               key={milestone.id}
-                              className="absolute top-2 whitespace-nowrap text-xs text-muted-foreground"
+                              className="absolute whitespace-nowrap text-xs text-muted-foreground"
                               style={{
+                                top: `${0.5 + 1.25 * line}rem`,
                                 left: getWorkspaceTimelineBarPosition(
                                   milestone.date,
                                   milestone.date,

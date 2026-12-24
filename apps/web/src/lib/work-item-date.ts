@@ -1,27 +1,39 @@
 import { dueCalendarDate } from "@taskdesk/domain/due-date";
 
-/** Calendar-day edits retain an existing UTC time; new dates use UTC midnight. */
+/**
+ * The stored instant for a picked calendar day. An existing value keeps its UTC time of day; a
+ * new date uses UTC midnight. With a time zone, a timed value lands on the UTC date whose instant
+ * reads back as the picked day in that zone.
+ */
 export function dayToIso(
   day: Date | undefined,
   original: string | null,
   timeZone?: string,
 ) {
   if (!day) return null;
-  const y = day.getFullYear();
-  const m = String(day.getMonth() + 1).padStart(2, "0");
-  const d = String(day.getDate()).padStart(2, "0");
-  if (original !== null) {
-    const existing = isoToDay(original, timeZone);
-    if (
-      existing?.getFullYear() === y &&
-      existing.getMonth() + 1 === Number(m) &&
-      existing.getDate() === Number(d)
-    )
-      return original;
-  }
-  if (timeZone !== undefined) return `${y}-${m}-${d}T00:00:00.000Z`;
+  if (
+    original !== null &&
+    isoToDay(original, timeZone)?.getTime() === startOfDay(day, 0).getTime()
+  )
+    return original;
   const timeOfDay = original?.slice(10) || "T00:00:00.000Z";
-  return `${y}-${m}-${d}${timeOfDay}`;
+  const isoOn = (shift: number, time = timeOfDay) => {
+    const date = startOfDay(day, shift);
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${date.getFullYear()}-${m}-${d}${time}`;
+  };
+  const picked = startOfDay(day, 0).getTime();
+  const shift = [0, -1, 1].find(
+    (candidate) => isoToDay(isoOn(candidate), timeZone)?.getTime() === picked,
+  );
+  // A clock change can leave no instant with that time on the picked day; UTC midnight always
+  // reads back as its own date.
+  return shift === undefined ? isoOn(0, "T00:00:00.000Z") : isoOn(shift);
+}
+
+function startOfDay(day: Date, shift: number) {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + shift);
 }
 
 export function isStartDateOptionDisabled(

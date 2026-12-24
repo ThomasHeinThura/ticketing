@@ -95,7 +95,7 @@ export function writeWorkItemResponse(
   );
 }
 
-/** Cancels pre-write My work reads before invalidating so an uncached first fetch cannot settle stale rows. */
+/** Refreshes the workspace-wide lists. Cancels pre-write My work reads before invalidating so an uncached first fetch cannot settle stale rows. */
 export async function refreshMyWorkQueries(
   client: QueryClient,
   workspaceId: string,
@@ -103,6 +103,9 @@ export async function refreshMyWorkQueries(
   const queryKey = ["my-work", workspaceId] as const;
   await client.cancelQueries({ queryKey });
   await client.invalidateQueries({ queryKey });
+  await client.invalidateQueries({
+    queryKey: ["workspace-timeline", workspaceId],
+  });
 }
 
 /** The item's queries a change must refresh (detail, activity, transitions, lists). */

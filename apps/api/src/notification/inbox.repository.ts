@@ -127,6 +127,8 @@ type InboxExecutor = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type NotificationInboxCursor = { createdAt: Date; id: string };
 type Cursor = NotificationInboxCursor;
 const CANDIDATE_PAGE_SIZE = 100;
+/** Marker in `event_data` of a row its owner cleared while it still had unsent mail. */
+const INBOX_CLEARED_KEY = "inboxClearedAt";
 export type NotificationInboxFilter =
   | "all"
   | "unread"
@@ -288,14 +290,41 @@ function isSerializationFailure(error: unknown) {
   return false;
 }
 
+/**
+ * `admit` needs a second connection while the read's transaction holds one, so as many reads as
+ * the pool has connections (10) would wait on each other until they time out. The rest queue.
+ */
+const MAX_ADMITTED_READS = 4;
+const waitingReads: Array<() => void> = [];
+let admittedReads = 0;
+
+async function withAdmissionSlot<T>(run: () => Promise<T>): Promise<T> {
+  if (admittedReads < MAX_ADMITTED_READS) admittedReads += 1;
+  else await new Promise<void>((resolve) => waitingReads.push(resolve));
+  try {
+    return await run();
+  } finally {
+    // A finished read hands its slot to the next one in line.
+    const next = waitingReads.shift();
+    if (next) next();
+    else admittedReads -= 1;
+  }
+}
+
 async function inboxTransaction<T>(
   operation: (tx: InboxExecutor) => Promise<T>,
 ): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      return await db.transaction(operation, {
-        isolationLevel: "repeatable read",
-      });
+      return await db.transaction(
+        async (tx) => {
+          // The reach predicates make thousands of small expressions, and JIT-compiling them
+          // took seconds for queries that run in milliseconds.
+          await tx.execute(sql`SET LOCAL jit = off`);
+          return operation(tx);
+        },
+        { isolationLevel: "repeatable read" },
+      );
     } catch (error) {
       if (!isSerializationFailure(error) || attempt === 2) throw error;
     }
@@ -355,6 +384,10 @@ function cursorPredicate(cursor?: Cursor) {
         ),
       )
     : undefined;
+}
+
+function notCleared() {
+  return sql`${notificationTable.eventData}->>${INBOX_CLEARED_KEY} IS NULL`;
 }
 
 function bindSameRow(row: NotificationCandidate) {
@@ -767,6 +800,7 @@ async function selectCandidatePage(
 ) {
   const selfScoped = and(
     eq(notificationTable.userId, userId),
+    notCleared(),
     registeredNotificationResource(),
     approvalNotificationReadable(userId, tx),
     taskNotificationReadable(userId, tx, credentialCanReadTask),
@@ -1135,30 +1169,25 @@ function currentOwnerRowsGuard(
   executor: InboxExecutor,
   credentialCanReadTask = true,
 ) {
-  const taskRows = rows.filter((row) => row.resourceType === "task");
-  const otherRows = rows.filter((row) => row.resourceType !== "task");
-  const clauses = otherRows.map((row) =>
+  // Each owner predicate reads `notification.*` and depends only on the resource type, so the
+  // rows of one type share it. One predicate per row made planning take most of a second and
+  // could pass PostgreSQL's 65,535 bind-parameter limit on a large page.
+  const rowByType = new Map(rows.map((row) => [row.resourceType, row]));
+  const clauses = [...rowByType].map(([resourceType, representative]) =>
     and(
-      bindSameRow(row),
-      currentOwnerPredicate(row, identity, executor, credentialCanReadTask),
+      or(
+        ...rows
+          .filter((row) => row.resourceType === resourceType)
+          .map(bindSameRow),
+      ),
+      currentOwnerPredicate(
+        representative,
+        identity,
+        executor,
+        credentialCanReadTask,
+      ),
     ),
   );
-  const firstTaskRow = taskRows[0];
-  if (firstTaskRow) {
-    // Task reach is row-invariant on `notification.*`, so share one predicate across all task rows
-    // to stay well below PostgreSQL's 65,535 bind-parameter wire limit on large candidate pages.
-    clauses.push(
-      and(
-        or(...taskRows.map(bindSameRow)),
-        currentOwnerPredicate(
-          firstTaskRow,
-          identity,
-          executor,
-          credentialCanReadTask,
-        ),
-      ),
-    );
-  }
   return or(...clauses);
 }
 
@@ -1273,9 +1302,26 @@ async function bulkMutation(
             .set({ isRead: true, readAt: readAtOnRead() })
             .where(and(eq(notificationTable.userId, userId), rowGuard));
         } else {
+          // Unsent mail is rendered from this row, so a row that still has some is hidden from
+          // the inbox instead of deleted; retention removes it once the mail is finished.
+          const mailUnsent = sql`EXISTS (
+            SELECT 1 FROM notification_delivery d
+             WHERE d.event_id = ${notificationTable.eventId}
+               AND d.recipient_person_id = ${notificationTable.personId}
+               AND d.state = 'pending'
+          )`;
+          const owned = and(eq(notificationTable.userId, userId), rowGuard);
+          await tx
+            .update(notificationTable)
+            .set({
+              isRead: true,
+              readAt: readAtOnRead(),
+              eventData: sql`COALESCE(${notificationTable.eventData}, '{}'::jsonb) || jsonb_build_object(${INBOX_CLEARED_KEY}::text, clock_timestamp())`,
+            })
+            .where(and(owned, mailUnsent));
           await tx
             .delete(notificationTable)
-            .where(and(eq(notificationTable.userId, userId), rowGuard));
+            .where(and(owned, sql`NOT ${mailUnsent}`));
         }
       }
       const last = rows.at(-1);
@@ -1361,6 +1407,7 @@ export async function markOwnReadableNotificationRead(
       .where(
         and(
           eq(notificationTable.id, id),
+          notCleared(),
           eq(notificationTable.userId, userId),
           registeredNotificationResource(),
           approvalNotificationReadable(userId, tx),
@@ -1523,7 +1570,7 @@ export async function listVisibleNotificationInbox(params: {
     cursor: requestedCursor,
     admit,
   } = params;
-  return inboxTransaction(async (tx) => {
+  const read = async (tx: InboxExecutor) => {
     const identity = await resolveInboxIdentity(tx, userId, credential);
     if (!identity) return { rows: [], unreadCount: 0, nextCursor: null };
     const locale = await recipientLocale(tx, userId);
@@ -1617,7 +1664,10 @@ export async function listVisibleNotificationInbox(params: {
             })
           : null,
     };
-  });
+  };
+  return admit
+    ? withAdmissionSlot(() => inboxTransaction(read))
+    : inboxTransaction(read);
 }
 
 export async function findNotificationPreferenceRow(

@@ -214,7 +214,11 @@ export async function updateWorkItem(
         input.startDate !== undefined ? input.startDate : locked.startDate;
       const mergedDueDate =
         input.dueDate !== undefined ? input.dueDate : locked.dueDate;
-      if (workItemDatePairIsInvalid(mergedStartDate, mergedDueDate))
+      // An edit that touches neither date must not be refused for a pair stored before this rule.
+      if (
+        (input.startDate !== undefined || input.dueDate !== undefined) &&
+        workItemDatePairIsInvalid(mergedStartDate, mergedDueDate)
+      )
         throw new HTTPException(422, {
           message: workItemDatePairValidationMessage(
             input.startDate !== undefined ? "startDate" : "dueDate",

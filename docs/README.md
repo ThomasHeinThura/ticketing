@@ -1,6 +1,6 @@
 # TaskDesk: current direction
 
-**21 December 2026:** P0–P6 are complete. `main` is at `febfd34a0` after merging `#1514` (`1f4a48be5`) and `#1525` (`febfd34a0`, closing Dependabot `#1519`–`#1523` with 11 held pins). `#626` is **closed** (owner sign-off; deferred dedicated-hardware `k6` tests moved to `#1526`), and this `v2.0.0` GA-prep PR updates the default image tags to `v2.0.0` and clears `scripts/ci/openapi-approved-breaks.json` to `[]`. Signed `febfd34a0` (digest `sha256:e1c6c552f6618fbf50ca7d492d910cbee7b524c49a62d1df676b0493c9a1fdb4`) is verified on Local SIT 1 (`101/101` smoke, `11/11` journeys, `133/133` permissions, screen sweep `2,876s`, `0` `NOT RUN`) and Technexus UAT (`146/146` 11-account smoke, `8/8` desktop/mobile light Chromium checks, migrations `251 -> 266`, post-smoke DB parity match). Start with [AGENTS.md](../AGENTS.md), [handover](handover.md), [roadmap](roadmap.md) and [status](status.md).
+**24 December 2026:** `v2.0.0` runs in Production. `v2.1.0` is merged on `main` and in pre-release verification; see [status](status.md).
 
 | Read | Purpose |
 | --- | --- |

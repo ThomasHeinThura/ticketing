@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { isPastDue, overdueThresholdInstant } from "@taskdesk/domain";
 import db from "../database";
-import { findInstanceTimezone } from "../instance/settings/repository";
+import {
+  findInstanceTimezone,
+  shareInstanceTimezone,
+} from "../instance/settings/repository";
 import { enqueueNotificationEvent } from "../notification/fanout";
 import { resolveWorkItemReminderRecipients } from "../notification/work-item-reminder-recipients";
 import { buildWindows } from "./due-date-reminders";
@@ -39,7 +42,6 @@ export async function processWorkItemReminder(
   item: ReminderItem,
   reminderType: ReminderType,
   now: Date,
-  timeZone = "UTC",
 ) {
   if (!item.userId || !item.dueDate) return;
   const kind =
@@ -49,6 +51,8 @@ export async function processWorkItemReminder(
   // Marker, outbox event and inbox/delivery fan-out commit together; a second replica's
   // insert conflicts and sends nothing. Eligibility is re-checked under the row lock.
   await db.transaction(async (tx) => {
+    const timeZone =
+      reminderType === "overdue" ? await shareInstanceTimezone(tx) : "UTC";
     const locked = await lockReminderWorkItem(item.id, tx);
     if (!locked || !workItemReminderStillApplies(locked, item)) return;
     if (reminderType === "overdue" && !isPastDue(dueDate, now, timeZone))
@@ -125,7 +129,7 @@ export async function scanWorkItemReminders(
       for (const item of items) {
         await assertJobExecutionOwned();
         try {
-          await processWorkItemReminder(item, window.type, now, timeZone);
+          await processWorkItemReminder(item, window.type, now);
         } catch (error) {
           if (error instanceof JobExecutionReservationLostError) throw error;
           degraded = true;

@@ -8,6 +8,7 @@ import {
   notificationReservationKey,
   notificationRetryDelayMs,
 } from "../../notification/delivery-primitives";
+import { heldImmediateEmailBacklog } from "../../notification/immediate-runtime.repository";
 import db from "../index";
 
 type Executor = typeof db | DbTransaction;
@@ -111,6 +112,7 @@ export async function claimNextNotificationDelivery(
      WHERE d.state = 'pending'
        AND d.digest_id IS NULL
        AND d.next_attempt_at <= clock_timestamp() AT TIME ZONE 'UTC'
+       AND NOT ${heldImmediateEmailBacklog()}
      ORDER BY d.next_attempt_at, d.created_at, d.id
      LIMIT 1
      FOR UPDATE OF d SKIP LOCKED

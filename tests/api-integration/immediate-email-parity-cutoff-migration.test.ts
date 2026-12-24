@@ -21,7 +21,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client, Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { schema } from "../../apps/api/src/database";
-import { isHistoricalImmediateEmailDelivery } from "../../apps/api/src/notification/immediate-runtime.repository";
+import { heldImmediateEmailBacklog } from "../../apps/api/src/notification/immediate-runtime.repository";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const realMigrationsFolder = resolve(currentDir, "../../apps/api/drizzle");
@@ -141,6 +141,18 @@ async function seedDeliveryFixture(
   );
 }
 
+async function isHeld(
+  tx: { execute(query: ReturnType<typeof sql>): Promise<{ rows: unknown[] }> },
+  deliveryId: string,
+) {
+  const result = await tx.execute(sql`
+    SELECT ${heldImmediateEmailBacklog()} AS held
+      FROM notification_delivery d JOIN outbox o ON o.event_id = d.event_id
+     WHERE d.id = ${deliveryId}
+  `);
+  return (result.rows[0] as { held: boolean } | undefined)?.held;
+}
+
 describe("migration 0266_immediate_email_parity_cutoff.sql", () => {
   const baseUrl = requireDatabaseUrl();
   const createdDatabases: string[] = [];
@@ -213,14 +225,10 @@ describe("migration 0266_immediate_email_parity_cutoff.sql", () => {
       });
 
       await expect(
-        testDb.transaction((tx) =>
-          isHistoricalImmediateEmailDelivery(tx, "del-legacy"),
-        ),
+        testDb.transaction((tx) => isHeld(tx, "del-legacy")),
       ).resolves.toBe(true);
       await expect(
-        testDb.transaction((tx) =>
-          isHistoricalImmediateEmailDelivery(tx, "del-fresh"),
-        ),
+        testDb.transaction((tx) => isHeld(tx, "del-fresh")),
       ).resolves.toBe(false);
 
       // Re-running the real migrator must be a no-op and preserve the saved watermark.
@@ -254,12 +262,8 @@ describe("migration 0266_immediate_email_parity_cutoff.sql", () => {
       );
       await testDb.transaction(async (tx) => {
         await tx.execute(sql`SET LOCAL TIME ZONE 'Asia/Yangon'`);
-        await expect(
-          isHistoricalImmediateEmailDelivery(tx, "del-eq"),
-        ).resolves.toBe(false);
-        await expect(
-          isHistoricalImmediateEmailDelivery(tx, "del-minus-1ms"),
-        ).resolves.toBe(true);
+        await expect(isHeld(tx, "del-eq")).resolves.toBe(false);
+        await expect(isHeld(tx, "del-minus-1ms")).resolves.toBe(true);
       });
 
       // Re-running the watermark statement directly also preserves the original timestamp.
@@ -308,9 +312,7 @@ describe("migration 0266_immediate_email_parity_cutoff.sql", () => {
         createdAtOffset: "-1 hour",
       });
       await expect(
-        testDb.transaction((tx) =>
-          isHistoricalImmediateEmailDelivery(tx, "del-clean-new"),
-        ),
+        testDb.transaction((tx) => isHeld(tx, "del-clean-new")),
       ).resolves.toBe(false);
     } finally {
       await pool.end();

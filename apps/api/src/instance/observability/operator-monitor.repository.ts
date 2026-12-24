@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import db from "../../database";
+import { heldImmediateEmailBacklog } from "../../notification/immediate-runtime.repository";
 import type { PersistedOutboxDrainRunSignal } from "./signal-windows";
 
 const IMMEDIATE_DELIVERY_AGE_MS = 15 * 60_000;
@@ -71,20 +72,17 @@ export function createOperatorAnomalyStore(): OperatorAnomalyStore {
   return {
     async readImmediateDeliverySignals(now) {
       return readWithTimeout(async (tx) => {
+        const aged = sql`d.created_at <= ${new Date(now.getTime() - IMMEDIATE_DELIVERY_AGE_MS).toISOString()}::timestamp AND ( d.last_error IS NULL OR d.last_error <> 'quiet_hours' OR d.next_attempt_at <= ${now.toISOString()}::timestamp )`;
         const result = await tx.execute(sql`
-          SELECT count(*)::int AS "pendingCount",
-                 (min(created_at) AT TIME ZONE 'UTC') AS "oldestCreatedAt",
-                 count(*) FILTER (WHERE last_error = 'destination_unresolved')::int
+          SELECT count(*) FILTER (WHERE ${aged})::int AS "pendingCount",
+                 (min(d.created_at) FILTER (WHERE ${aged}) AT TIME ZONE 'UTC') AS "oldestCreatedAt",
+                 count(*) FILTER (WHERE d.last_error = 'destination_unresolved')::int
                    AS "destinationUnresolvedCount"
-            FROM notification_delivery
-           WHERE state = 'pending'
-             AND digest_id IS NULL
-             AND created_at <= ${new Date(now.getTime() - IMMEDIATE_DELIVERY_AGE_MS).toISOString()}::timestamp
-             AND (
-               last_error IS NULL
-               OR last_error <> 'quiet_hours'
-               OR next_attempt_at <= ${now.toISOString()}::timestamp
-             )
+            FROM notification_delivery d
+            JOIN outbox o ON o.event_id = d.event_id
+           WHERE d.state = 'pending'
+             AND d.digest_id IS NULL
+             AND NOT ${heldImmediateEmailBacklog()}
         `);
         const row = result.rows[0] as Record<string, unknown> | undefined;
         return {

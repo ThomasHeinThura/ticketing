@@ -545,7 +545,7 @@ describe("WorkItemInlineFields", () => {
     );
   });
 
-  it("uses the instance calendar day and saves a canonical UTC date", async () => {
+  it("uses the instance calendar day and keeps the stored time of day", async () => {
     mocks.timeZone = "Asia/Yangon";
     renderInline(item({ dueDate: "2026-12-01T22:00:00.000Z" }), false, "table");
     expect(screen.getByTestId("work-item-inline-due-date")).toHaveTextContent(
@@ -559,7 +559,7 @@ describe("WorkItemInlineFields", () => {
       expect(mocks.update).toHaveBeenCalledWith({
         key: "HELP-7",
         version: 4,
-        dueDate: "2026-10-15T00:00:00.000Z",
+        dueDate: "2026-10-14T22:00:00.000Z",
       }),
     );
   });

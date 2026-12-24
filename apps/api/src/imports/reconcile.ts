@@ -74,7 +74,10 @@ export async function updateImportedWorkItemInTransaction(
       : locked.startDate;
   const mergedDueDate =
     input.item.dueDate !== undefined ? input.item.dueDate : locked.dueDate;
-  if (workItemDatePairIsInvalid(mergedStartDate, mergedDueDate))
+  if (
+    (input.item.startDate !== undefined || input.item.dueDate !== undefined) &&
+    workItemDatePairIsInvalid(mergedStartDate, mergedDueDate)
+  )
     throw new HTTPException(422, {
       message: workItemDatePairValidationMessage(
         input.item.startDate !== undefined ? "startDate" : "dueDate",

@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   configuredMentionChannels: vi.fn(),
   findMostSpecificPreferenceRow: vi.fn(),
   evaluateCurrent: vi.fn(),
-  historical: false,
   destination: true,
 }));
 
@@ -35,12 +34,6 @@ vi.mock("../../../apps/api/src/notification/fanout.repository", () => ({
   configuredMentionChannels: mocks.configuredMentionChannels,
   findMostSpecificPreferenceRow: mocks.findMostSpecificPreferenceRow,
 }));
-vi.mock(
-  "../../../apps/api/src/notification/immediate-runtime.repository",
-  () => ({
-    isHistoricalImmediateEmailDelivery: async () => mocks.historical,
-  }),
-);
 vi.mock("../../../apps/api/src/notification/legacy-task-runtime", () => ({
   legacyTaskNotificationRuntime: () => ({
     evaluateCurrentEligibility: vi.fn(),
@@ -149,12 +142,9 @@ function selectorFromEmailUrl(url: string) {
 describe("immediate email event/channel parity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.historical = false;
     mocks.destination = true;
     mocks.execute.mockImplementation(async (query: unknown) => {
       const text = flattenSql(query).replace(/\s+/gu, " ");
-      if (text.includes("AS historical"))
-        return { rows: [{ historical: mocks.historical }] };
       if (text.includes('FROM person p JOIN "user"'))
         return {
           rows: mocks.destination
@@ -339,37 +329,7 @@ describe("immediate email event/channel parity", () => {
     });
   });
 
-  it("holds only pre-cutoff rows for newly enabled kinds non-terminally, not fresh rows", async () => {
-    mocks.historical = true;
-    const runtime = immediateNotificationRuntime(vi.fn());
-    await expect(
-      runtime.evaluateCurrentEligibility(
-        tx,
-        delivery("work_item.assigned", "work_item"),
-      ),
-    ).resolves.toMatchObject({
-      kind: "defer",
-      reason: "historical_backlog_held",
-    });
-    // Mentions were already supported before the parity fix: their transient retries are
-    // not part of the historical stuck-new-event backlog and must not be fenced by restart.
-    await expect(
-      runtime.evaluateCurrentEligibility(
-        tx,
-        delivery("work_item.mentioned", "comment", "comment-1"),
-      ),
-    ).resolves.toMatchObject({ kind: "eligible" });
-    mocks.historical = false;
-    await expect(
-      runtime.evaluateCurrentEligibility(
-        tx,
-        delivery("work_item.assigned", "work_item"),
-      ),
-    ).resolves.toMatchObject({ kind: "eligible" });
-  });
-
   it("does not hold rows when the persisted watermark reports post-cutoff or unset", async () => {
-    mocks.historical = false;
     const runtime = immediateNotificationRuntime(vi.fn());
     await expect(
       runtime.evaluateCurrentEligibility(

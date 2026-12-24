@@ -28,6 +28,7 @@ vi.mock("../../../apps/api/src/events", () => ({
 }));
 vi.mock("../../../apps/api/src/instance/settings/repository", () => ({
   findInstanceTimezone: vi.fn(async () => "UTC"),
+  shareInstanceTimezone: vi.fn(async () => "UTC"),
 }));
 vi.mock("../../../apps/api/src/scheduler/repository", () => ({
   insertReminderSent: (...args: unknown[]) => mocks.insertSent(...args),

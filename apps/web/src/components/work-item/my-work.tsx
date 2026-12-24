@@ -139,7 +139,11 @@ function MyWorkItems({
   scope: "mine" | "all";
 }) {
   const { t } = useTranslation();
-  const { data: workspace } = useActiveWorkspace();
+  const {
+    data: workspace,
+    isError: workspaceFailed,
+    refetch: refetchWorkspace,
+  } = useActiveWorkspace();
   const queryClient = useQueryClient();
   const {
     data: projects = EMPTY_PROJECTS,
@@ -229,8 +233,8 @@ function MyWorkItems({
       hasPartialFailure={
         results.data?.pages.some((page) => page.hasPartialFailure) ?? false
       }
-      isLoading={results.isPending || !workspace}
-      isError={results.isError}
+      isLoading={!workspaceFailed && (results.isPending || !workspace)}
+      isError={results.isError || workspaceFailed}
       isFiltered
       emptyTitle={t(
         scope === "all"
@@ -248,7 +252,9 @@ function MyWorkItems({
         setSort(nextSort);
         setDir(nextDir);
       }}
-      onRetry={() => void results.refetch()}
+      onRetry={() =>
+        void (workspaceFailed ? refetchWorkspace() : results.refetch())
+      }
       hasMore={results.hasNextPage}
       onLoadMore={() => {
         if (results.isFetching) return;

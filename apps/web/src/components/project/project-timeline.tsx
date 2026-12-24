@@ -565,6 +565,22 @@ export default function ProjectTimeline({
           onChange={(patch) => updateViewState(patch)}
         />
 
+        {milestonesQuery.isError && parsedTasks.length > 0 ? (
+          <div
+            role="alert"
+            className="flex items-center gap-2 border-b border-border px-4 py-1.5 text-xs text-muted-foreground"
+          >
+            {t("projectOverview:milestones.loadFailed")}
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => void milestonesQuery.refetch()}
+            >
+              {t("common:actions.retry")}
+            </Button>
+          </div>
+        ) : null}
+
         {loadStatus === "loading" || loadStatus === "error" ? (
           <ScheduleViewState
             layout="gantt"
@@ -572,6 +588,15 @@ export default function ProjectTimeline({
             status={loadStatus}
             isFiltered={false}
             onRetry={() => void refetch()}
+          />
+        ) : parsedTasks.length === 0 &&
+          !showGrid &&
+          (milestonesQuery.isPending || milestonesQuery.isError) ? (
+          <ScheduleViewState
+            layout="gantt"
+            status={milestonesQuery.isError ? "error" : "loading"}
+            isFiltered={false}
+            onRetry={() => void milestonesQuery.refetch()}
           />
         ) : !timeline || (parsedTasks.length === 0 && !showGrid) ? (
           <ScheduleViewState
