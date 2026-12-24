@@ -81,14 +81,25 @@ test("mouse wheel over the projects table chains to the page scroll and phone-wi
   await expect(lastProject).not.toBeInViewport();
 
   const firstRow = table.locator("tbody tr").first();
+  await expect(
+    page.getByRole("link", { name: "Project 1", exact: true }),
+  ).toBeVisible();
   await expect(firstRow).toBeVisible();
-  const firstRowBox = await firstRow.boundingBox();
-  if (!firstRowBox) throw new Error("Missing first project row");
+  const measured: {
+    box: Awaited<ReturnType<typeof firstRow.boundingBox>>;
+  } = { box: null };
+  await expect
+    .poll(async () => {
+      measured.box = await firstRow.boundingBox();
+      return measured.box !== null;
+    })
+    .toBe(true);
+  if (!measured.box) throw new Error("Missing first project row");
   await wheelOver(
     page,
-    firstRowBox.x + firstRowBox.width / 2,
-    firstRowBox.y + firstRowBox.height / 2,
-    1200,
+    measured.box.x + measured.box.width / 2,
+    measured.box.y + measured.box.height / 2,
+    1600,
   );
 
   // The chain must pass the table's own viewport by: the nearest scrollable

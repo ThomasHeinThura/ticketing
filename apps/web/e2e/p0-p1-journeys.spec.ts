@@ -136,7 +136,7 @@ test.describe("Stage P0 & P1 Integrated E2E Journeys", () => {
     await expect.poll(() => inViewport("Assignments")).toBe(true);
     await page.getByRole("tab", { name: "All" }).focus();
     await expect.poll(() => inViewport("All")).toBe(true);
-    for (const name of [/^Unread/, "Mentions", "Assignments"]) {
+    for (const name of [/^Unread/, /^Read$/, "Mentions", "Assignments"]) {
       await page.keyboard.press("ArrowRight");
       await expect(page.getByRole("tab", { name })).toBeFocused();
       await expect.poll(() => inViewport(name)).toBe(true);
