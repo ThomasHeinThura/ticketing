@@ -32,7 +32,7 @@ follows [Semantic Versioning](https://semver.org/).
 - A work item stored with its start after its due date can be edited again; only a change to its dates is refused.
 - Finishing an import saves its retry receipt with the result, so a retry after a crash returns that result.
 - Overdue reminders use the time zone in force when they send.
-- Clearing the inbox ends that mail's unsent email instead of leaving it queued for good.
+- Clearing the inbox no longer strands email that is still waiting to be sent.
 - Inbox reads no longer take seconds: PostgreSQL JIT compilation is off for TaskDesk sessions and access checks are shared by notification type. Many portal inbox reads at once no longer use up the database connections and return errors.
 - Failed requests are no longer shown as an empty timeline, an empty deleted-projects list or endless loading.
 

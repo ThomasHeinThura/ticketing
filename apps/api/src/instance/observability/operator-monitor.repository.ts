@@ -72,9 +72,10 @@ export function createOperatorAnomalyStore(): OperatorAnomalyStore {
   return {
     async readImmediateDeliverySignals(now) {
       return readWithTimeout(async (tx) => {
+        const aged = sql`d.created_at <= ${new Date(now.getTime() - IMMEDIATE_DELIVERY_AGE_MS).toISOString()}::timestamp AND ( d.last_error IS NULL OR d.last_error <> 'quiet_hours' OR d.next_attempt_at <= ${now.toISOString()}::timestamp )`;
         const result = await tx.execute(sql`
-          SELECT count(*)::int AS "pendingCount",
-                 (min(d.created_at) AT TIME ZONE 'UTC') AS "oldestCreatedAt",
+          SELECT count(*) FILTER (WHERE ${aged})::int AS "pendingCount",
+                 (min(d.created_at) FILTER (WHERE ${aged}) AT TIME ZONE 'UTC') AS "oldestCreatedAt",
                  count(*) FILTER (WHERE d.last_error = 'destination_unresolved')::int
                    AS "destinationUnresolvedCount"
             FROM notification_delivery d
@@ -82,12 +83,6 @@ export function createOperatorAnomalyStore(): OperatorAnomalyStore {
            WHERE d.state = 'pending'
              AND d.digest_id IS NULL
              AND NOT ${heldImmediateEmailBacklog()}
-             AND d.created_at <= ${new Date(now.getTime() - IMMEDIATE_DELIVERY_AGE_MS).toISOString()}::timestamp
-             AND (
-               d.last_error IS NULL
-               OR d.last_error <> 'quiet_hours'
-               OR d.next_attempt_at <= ${now.toISOString()}::timestamp
-             )
         `);
         const row = result.rows[0] as Record<string, unknown> | undefined;
         return {

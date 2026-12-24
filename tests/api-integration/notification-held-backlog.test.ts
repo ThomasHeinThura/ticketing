@@ -86,14 +86,55 @@ it("neither claims nor reports mail held by the upgrade cutoff", async () => {
   expect(await stateOf("held")).toBe("pending");
 });
 
-it("ends unsent mail when its inbox row is cleared", async () => {
+it("clears the inbox without losing mail that is held or still waiting", async () => {
   const { world, app, queue } = await arrange();
-  await queue("cleared", new Date(Date.now() - HOUR));
+  const now = Date.now();
+  await queue("held", new Date(now - 3 * HOUR));
+  await queue("waiting", new Date(now - HOUR));
+  await queue("sent", new Date(now - HOUR));
+  await db
+    .update(notificationDeliveryTable)
+    .set({ state: "delivered" })
+    .where(eq(notificationDeliveryTable.id, "sent"));
+  const cutoff = { immediateEmailParityCutoffAt: new Date(now - 2 * HOUR) };
+  await db
+    .insert(schema.instanceSettingTable)
+    .values({ id: "singleton", ...cutoff })
+    .onConflictDoUpdate({
+      target: schema.instanceSettingTable.id,
+      set: cutoff,
+    });
   mockAuthenticatedSession(world.projectMember.user);
+  const inbox = async () => {
+    const response = await app.request("/api/notification/inbox?filter=all");
+    expect(response.status).toBe(200);
+    return (await response.json()) as { data: unknown[]; unreadCount: number };
+  };
+  expect((await inbox()).data).toHaveLength(3);
   const response = await app.request("/api/notification/clear-read", {
     method: "POST",
   });
   expect(response.status).toBe(200);
-  expect(await db.select().from(schema.notificationTable)).toHaveLength(0);
-  expect(await stateOf("cleared")).toBe("suppressed");
+
+  expect(await inbox()).toMatchObject({ data: [], unreadCount: 0 });
+  const kept = await db
+    .select({ eventId: schema.notificationTable.eventId })
+    .from(schema.notificationTable);
+  expect(kept.map((row) => row.eventId).sort()).toEqual(["held", "waiting"]);
+  expect(await stateOf("held")).toBe("pending");
+  const claimed = await db.transaction((tx) =>
+    claimNextNotificationDelivery(tx),
+  );
+  expect(claimed?.id).toBe("waiting");
+});
+
+it("reports a fresh unresolved destination without calling it aged", async () => {
+  const { queue } = await arrange();
+  await queue("fresh", new Date(Date.now() - 5 * 60_000));
+  await db
+    .update(notificationDeliveryTable)
+    .set({ lastError: "destination_unresolved" });
+  expect(
+    await createOperatorAnomalyStore().readImmediateDeliverySignals(new Date()),
+  ).toMatchObject({ pendingCount: 0, destinationUnresolvedCount: 1 });
 });

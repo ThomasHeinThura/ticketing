@@ -17,17 +17,19 @@ export function dayToIso(
   )
     return original;
   const timeOfDay = original?.slice(10) || "T00:00:00.000Z";
-  const isoOn = (shift: number) => {
+  const isoOn = (shift: number, time = timeOfDay) => {
     const date = startOfDay(day, shift);
     const m = String(date.getMonth() + 1).padStart(2, "0");
     const d = String(date.getDate()).padStart(2, "0");
-    return `${date.getFullYear()}-${m}-${d}${timeOfDay}`;
+    return `${date.getFullYear()}-${m}-${d}${time}`;
   };
   const picked = startOfDay(day, 0).getTime();
   const shift = [0, -1, 1].find(
     (candidate) => isoToDay(isoOn(candidate), timeZone)?.getTime() === picked,
   );
-  return isoOn(shift ?? 0);
+  // A clock change can leave no instant with that time on the picked day; UTC midnight always
+  // reads back as its own date.
+  return shift === undefined ? isoOn(0, "T00:00:00.000Z") : isoOn(shift);
 }
 
 function startOfDay(day: Date, shift: number) {
@@ -73,10 +75,4 @@ export function isoToDay(value: string | null, timeZone?: string) {
   }
   const [y, m, d] = value.slice(0, 10).split("-").map(Number);
   return new Date(y, m - 1, d);
-}
-
-/** Whether a day picked on a schedule differs from the stored calendar day. */
-export function dayMoved(day: Date, stored: string | null, timeZone?: string) {
-  const before = isoToDay(stored, timeZone);
-  return !before || before.getTime() !== day.getTime();
 }

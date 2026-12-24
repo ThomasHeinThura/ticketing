@@ -92,7 +92,7 @@ describe("portal customer notification inbox", () => {
   it("answers more simultaneous reads than the database pool has connections", async () => {
     const seed = await seedIntake("portal-inbox-pool");
     const ref = await submitAs(seed, seed.customer);
-    await addSubmissionNotification(seed.customer, ref);
+    const notification = await addSubmissionNotification(seed.customer, ref);
     const app = appFor(seed.customer.user.id);
     const responses = await Promise.all(
       Array.from({ length: 15 }, () =>
@@ -104,6 +104,11 @@ describe("portal customer notification inbox", () => {
     expect(responses.map((response) => response.status)).toEqual(
       Array.from({ length: 15 }, () => 200),
     );
+    for (const response of responses)
+      expect(await response.json()).toMatchObject({
+        unreadCount: 1,
+        data: [{ id: notification.id }],
+      });
   });
 
   it("returns a customer-safe request link and supports read, unread and read-all", async () => {

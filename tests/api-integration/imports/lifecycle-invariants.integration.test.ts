@@ -660,7 +660,7 @@ describe("records import lifecycle", () => {
     expect(replay.status, await replay.clone().text()).toBe(200);
     expect(replay.headers.get("idempotent-replayed")).toBeTruthy();
     const replayed = (await replay.json()) as { version: number };
-    expect(replayed.version).toBe(finished.version);
+    expect(replayed).toEqual(finished);
 
     // A second chunk can never commit on a finished run.
     const late = await apiKeyRequest(
@@ -684,6 +684,30 @@ describe("records import lifecycle", () => {
       post({ expectedVersion: finished.version }),
     );
     expect(refinish.status).toBe(409);
+  });
+
+  it("re-imports a title onto an item whose dates were stored reversed", async () => {
+    const w = await runFixture();
+    const first = await commitRecords(w, "reversed-1", [
+      importRecord(w.type.id, "reversed-row"),
+    ]);
+    const targetId = first.rows?.[0]?.targetId;
+    if (!targetId) throw new Error("expected an imported item");
+    await db
+      .update(schema.workItemTable)
+      .set({ startDate: new Date(DUE), dueDate: new Date(START) })
+      .where(eq(schema.workItemTable.id, targetId));
+    const second = await commitRecords(w, "reversed-2", [
+      importRecord(w.type.id, "reversed-row", {
+        item: { typeId: w.type.id, title: "Renamed by import" },
+      }),
+    ]);
+    expect(second.rows?.[0]?.outcome).toBe("update");
+    const [item] = await db
+      .select({ title: schema.workItemTable.title })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.id, targetId));
+    expect(item?.title).toBe("Renamed by import");
   });
 
   it("rolls the finish back when its retry receipt cannot be stored", async () => {

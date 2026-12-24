@@ -122,11 +122,13 @@ type NativeInboxCredential = {
   apiKey?: AuthenticatedApiKey;
   impersonatedBy?: string | null;
 };
-type InboxExecutor = Executor;
+type InboxExecutor = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export type NotificationInboxCursor = { createdAt: Date; id: string };
 type Cursor = NotificationInboxCursor;
 const CANDIDATE_PAGE_SIZE = 100;
+/** Marker in `event_data` of a row its owner cleared while it still had unsent mail. */
+const INBOX_CLEARED_KEY = "inboxClearedAt";
 export type NotificationInboxFilter =
   | "all"
   | "unread"
@@ -288,6 +290,27 @@ function isSerializationFailure(error: unknown) {
   return false;
 }
 
+/**
+ * `admit` needs a second connection while the read's transaction holds one, so as many reads as
+ * the pool has connections (10) would wait on each other until they time out. The rest queue.
+ */
+const MAX_ADMITTED_READS = 4;
+const waitingReads: Array<() => void> = [];
+let admittedReads = 0;
+
+async function withAdmissionSlot<T>(run: () => Promise<T>): Promise<T> {
+  if (admittedReads < MAX_ADMITTED_READS) admittedReads += 1;
+  else await new Promise<void>((resolve) => waitingReads.push(resolve));
+  try {
+    return await run();
+  } finally {
+    // A finished read hands its slot to the next one in line.
+    const next = waitingReads.shift();
+    if (next) next();
+    else admittedReads -= 1;
+  }
+}
+
 async function inboxTransaction<T>(
   operation: (tx: InboxExecutor) => Promise<T>,
 ): Promise<T> {
@@ -355,6 +378,10 @@ function cursorPredicate(cursor?: Cursor) {
         ),
       )
     : undefined;
+}
+
+function notCleared() {
+  return sql`${notificationTable.eventData}->>${INBOX_CLEARED_KEY} IS NULL`;
 }
 
 function bindSameRow(row: NotificationCandidate) {
@@ -767,6 +794,7 @@ async function selectCandidatePage(
 ) {
   const selfScoped = and(
     eq(notificationTable.userId, userId),
+    notCleared(),
     registeredNotificationResource(),
     approvalNotificationReadable(userId, tx),
     taskNotificationReadable(userId, tx, credentialCanReadTask),
@@ -1268,29 +1296,26 @@ async function bulkMutation(
             .set({ isRead: true, readAt: readAtOnRead() })
             .where(and(eq(notificationTable.userId, userId), rowGuard));
         } else {
-          // The mail text lives on the inbox row, so mail not sent yet can never go out once
-          // the row is gone. End it here instead of leaving it pending for good.
-          await tx.execute(sql`
-            UPDATE notification_delivery d
-               SET state = 'suppressed',
-                   last_error = 'inbox_cleared',
-                   updated_at = clock_timestamp() AT TIME ZONE 'UTC'
-              FROM notification n
-             WHERE n.id = ANY(${sql.param(allowed.map(({ id }) => id))}::text[])
-               AND n.user_id = ${userId}
-               AND d.event_id = n.event_id
-               AND d.recipient_person_id = n.person_id
+          // Unsent mail is rendered from this row, so a row that still has some is hidden from
+          // the inbox instead of deleted; retention removes it once the mail is finished.
+          const mailUnsent = sql`EXISTS (
+            SELECT 1 FROM notification_delivery d
+             WHERE d.event_id = ${notificationTable.eventId}
+               AND d.recipient_person_id = ${notificationTable.personId}
                AND d.state = 'pending'
-               AND d.digest_id IS NULL
-               AND NOT EXISTS (
-                 SELECT 1 FROM outbox_dedupe_reservation r
-                  WHERE r.owner_delivery_id = d.id
-                    AND r.lease_expires_at > clock_timestamp() AT TIME ZONE 'UTC'
-               )
-          `);
+          )`;
+          const owned = and(eq(notificationTable.userId, userId), rowGuard);
+          await tx
+            .update(notificationTable)
+            .set({
+              isRead: true,
+              readAt: readAtOnRead(),
+              eventData: sql`COALESCE(${notificationTable.eventData}, '{}'::jsonb) || jsonb_build_object(${INBOX_CLEARED_KEY}::text, clock_timestamp())`,
+            })
+            .where(and(owned, mailUnsent));
           await tx
             .delete(notificationTable)
-            .where(and(eq(notificationTable.userId, userId), rowGuard));
+            .where(and(owned, sql`NOT ${mailUnsent}`));
         }
       }
       const last = rows.at(-1);
@@ -1376,6 +1401,7 @@ export async function markOwnReadableNotificationRead(
       .where(
         and(
           eq(notificationTable.id, id),
+          notCleared(),
           eq(notificationTable.userId, userId),
           registeredNotificationResource(),
           approvalNotificationReadable(userId, tx),
@@ -1633,10 +1659,9 @@ export async function listVisibleNotificationInbox(params: {
           : null,
     };
   };
-  // `admit` reads on its own connection. Holding a transaction open around it let ten
-  // simultaneous inbox reads take the whole pool and then wait on each other. Every query
-  // here re-checks ownership and reach, so the snapshot is only a consistency nicety.
-  return admit ? read(db) : inboxTransaction(read);
+  return admit
+    ? withAdmissionSlot(() => inboxTransaction(read))
+    : inboxTransaction(read);
 }
 
 export async function findNotificationPreferenceRow(

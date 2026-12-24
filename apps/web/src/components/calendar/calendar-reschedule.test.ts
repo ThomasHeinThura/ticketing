@@ -72,6 +72,16 @@ describe("resolveCalendarMove (VW-26)", () => {
 });
 
 describe("shiftStoredDate and rescheduledFields", () => {
+  it("moves a due date by the days the calendar shows across a clock change", () => {
+    expect(
+      rescheduledFields(
+        { startDate: null, dueDate: "2026-03-28T22:30:00.000Z" },
+        2,
+        "Europe/Paris",
+      ),
+    ).toEqual({ dueDate: "2026-03-29T22:30:00.000Z" });
+  });
+
   it("shifts the day, keeps the stored UTC time and matches the detail pane's write", () => {
     expect(shiftStoredDate("2026-10-14T09:30:00.000Z", 3)).toBe(
       "2026-10-17T09:30:00.000Z",

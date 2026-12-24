@@ -1,7 +1,6 @@
 import { dueCalendarDate } from "@taskdesk/domain/due-date";
 import { expect, it } from "vitest";
 import {
-  dayMoved,
   dayToIso,
   isDueDateOptionDisabled,
   isoToDay,
@@ -25,14 +24,6 @@ it("maps an existing UTC date to the same calendar day rather than converting th
     2026, 9, 22,
   ]);
 });
-it("reports a schedule endpoint as moved only when its calendar day differs", () => {
-  expect(dayMoved(new Date(2026, 9, 1), "2026-10-01T00:00:00.000Z")).toBe(
-    false,
-  );
-  expect(dayMoved(new Date(2026, 9, 6), "2026-10-01T00:00:00.000Z")).toBe(true);
-  expect(dayMoved(new Date(2026, 9, 6), null)).toBe(true);
-});
-
 it("keeps date-only encodings on their date in a negative-offset zone", () => {
   const day = isoToDay("2026-12-01T00:00:00.000Z", "America/Los_Angeles");
   expect(day).toBeDefined();
@@ -167,4 +158,14 @@ it("round-trips every picked day through the instance zone, across clock changes
       expect(saved?.slice(10)).toBe(value.slice(10));
       expect(isoToDay(saved, zone)).toEqual(picked);
     }
+});
+
+it("keeps the picked day when a clock change leaves no instant with the stored time", () => {
+  const saved = dayToIso(
+    new Date(2026, 2, 8),
+    "2026-03-06T04:30:00.000Z",
+    "America/New_York",
+  );
+  expect(saved).toBe("2026-03-08T00:00:00.000Z");
+  expect(isoToDay(saved, "America/New_York")).toEqual(new Date(2026, 2, 8));
 });
