@@ -2,6 +2,7 @@ import { HTTPException } from "hono/http-exception";
 import { createServiceKeyBody } from "../api-key/schema";
 import { auditExportBody } from "../audit/schema";
 import type db from "../database";
+import { patchInstanceFeaturesBody } from "../feature-flag/schema";
 import { localAuthMethodsBody } from "../instance/auth-local-methods-schema";
 import {
   canonicalConsentCapabilities,
@@ -102,6 +103,11 @@ export const CHANGE_FREEZE_OVERRIDE_ROUTE =
 /** AU-13: exporting the instance audit log, bound to the exact format, filters and row cap. */
 export const AUDIT_EXPORT_OPERATION = "audit_export" as const;
 export const AUDIT_EXPORT_ROUTE = "POST /api/instance/audit/export" as const;
+/** Turning identity confirmation off, or removing its lock, bound to the exact change. */
+export const INSTANCE_FEATURES_UPDATE_OPERATION =
+  "instance_features_update" as const;
+export const INSTANCE_FEATURES_UPDATE_ROUTE =
+  "PATCH /api/instance/features" as const;
 /** Changing the local sign-in methods of either portal, bound to all six method flags. */
 export const AUTH_LOCAL_METHODS_UPDATE_OPERATION =
   "auth_local_methods_update" as const;
@@ -195,6 +201,7 @@ const shapes = {
   [AUDIT_EXPORT_OPERATION]: auditExportBody.shape,
   // The whole desired state: a proof minted for one combination cannot be spent on another.
   [AUTH_LOCAL_METHODS_UPDATE_OPERATION]: localAuthMethodsBody.shape,
+  [INSTANCE_FEATURES_UPDATE_OPERATION]: patchInstanceFeaturesBody.shape,
   [STORAGE_CONFIG_SAVE_OPERATION]: s3DraftWriteSchema.shape,
   [STORAGE_CONFIG_TEST_OPERATION]: s3DraftWriteSchema.shape,
   // The whole write: settings, enabled flag, CAS version and the password's keep/clear/replace
@@ -288,6 +295,9 @@ export type ExtInput =
   | ({
       operation: typeof AUDIT_EXPORT_OPERATION;
     } & z.input<typeof auditExportBody>)
+  | ({ operation: typeof INSTANCE_FEATURES_UPDATE_OPERATION } & z.infer<
+      typeof patchInstanceFeaturesBody
+    >)
   | ({
       operation: typeof AUTH_LOCAL_METHODS_UPDATE_OPERATION;
     } & z.infer<typeof localAuthMethodsBody>)
@@ -667,6 +677,17 @@ function binding(input: ExtInput): {
           },
         ),
       };
+    case INSTANCE_FEATURES_UPDATE_OPERATION:
+      return {
+        operation: input.operation,
+        route: INSTANCE_FEATURES_UPDATE_ROUTE,
+        body: canonicalOperationBody(
+          input.operation,
+          INSTANCE_FEATURES_UPDATE_ROUTE,
+          1,
+          { changes: input.changes },
+        ),
+      };
     case AUTH_LOCAL_METHODS_UPDATE_OPERATION:
       return {
         operation: input.operation,
@@ -806,6 +827,7 @@ export async function extAuthority(
     input.operation === ORGANISATION_RESTORE_OPERATION ||
     input.operation === AUDIT_EXPORT_OPERATION ||
     input.operation === AUTH_LOCAL_METHODS_UPDATE_OPERATION ||
+    input.operation === INSTANCE_FEATURES_UPDATE_OPERATION ||
     input.operation === STORAGE_CONFIG_SAVE_OPERATION ||
     input.operation === STORAGE_CONFIG_TEST_OPERATION ||
     input.operation === NOTIFICATION_PROVIDER_SAVE_OPERATION

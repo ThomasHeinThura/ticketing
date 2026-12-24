@@ -7,6 +7,8 @@ import { eq } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { portalForHost } from "../auth";
+import { INSTANCE_FEATURES_UPDATE_OPERATION } from "../auth/step-up-ext";
+import { runWithStepUp, stepUpTokenHeader } from "../auth/step-up-spend";
 import db, { schema } from "../database";
 import { requireCurrentInstanceAdmin } from "../instance/require-instance-admin";
 import {
@@ -132,6 +134,7 @@ const patchInstanceRoute = createRoute({
   description:
     "Sets the instance value and/or lock of one or more flags (ST-2). Every change is audited as feature_flag.changed.",
   request: {
+    headers: stepUpTokenHeader,
     body: {
       required: true,
       content: { "application/json": { schema: patchInstanceFeaturesBody } },
@@ -351,9 +354,11 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
     const actor = await writeActor(c);
     let features: Awaited<ReturnType<typeof patchInstanceFeatures>>;
     try {
-      features = await patchInstanceFeatures(
-        c.req.valid("json").changes,
-        actor,
+      const body = c.req.valid("json");
+      features = await runWithStepUp(
+        c,
+        { operation: INSTANCE_FEATURES_UPDATE_OPERATION, ...body },
+        (spend) => patchInstanceFeatures(body.changes, actor, spend),
       );
     } catch (error) {
       if (error instanceof FeatureFlagConflictError)

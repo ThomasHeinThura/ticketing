@@ -6,10 +6,10 @@ import {
   listInstanceFeatures,
   listProjectFeatures,
   listWorkspaceFeatures,
-  patchInstanceFeatures,
   patchProjectFeatures,
   patchWorkspaceFeatures,
   resolveProjectFeatures,
+  patchInstanceFeatures as writeInstanceFeatures,
 } from "../../apps/api/src/feature-flag/repository";
 import { resolveRequestIdentity } from "../../apps/api/src/permissions/resolve-request-identity";
 import { resetTestDatabase } from "./helpers/database";
@@ -17,6 +17,14 @@ import {
   createProjectFixture,
   createWorkspaceMember,
 } from "./helpers/fixtures";
+
+const patchInstanceFeatures = (
+  changes: Parameters<typeof writeInstanceFeatures>[0],
+  actor: Parameters<typeof writeInstanceFeatures>[1],
+) =>
+  writeInstanceFeatures(changes, actor, async () => {
+    throw new Error("unexpected step-up");
+  });
 
 async function world() {
   const { user, workspace } = await createWorkspaceMember({ role: "owner" });

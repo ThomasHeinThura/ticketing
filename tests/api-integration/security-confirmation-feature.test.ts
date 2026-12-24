@@ -16,7 +16,7 @@ import {
   registerClient,
 } from "./helpers/mcp-oauth";
 import { signUpUser } from "./helpers/organization-http";
-import { enableSecurityConfirmation } from "./helpers/step-up";
+import { enableSecurityConfirmation, mintStepUpToken } from "./helpers/step-up";
 import { createWorkspaceNative } from "./helpers/workspace-write-http";
 
 const capturedOtps = vi.hoisted(() => [] as Array<{ to: string; otp: string }>);
@@ -71,15 +71,194 @@ async function makeAdminSession(app: ReturnType<typeof createApp>["app"]) {
   return user;
 }
 
-describe("feature.security_confirmation default-off, workspace override, email_otp step-up, and initial password", () => {
+describe("security confirmation protection", () => {
+  it("requires proof to disable or unlock the default and does not modify the flag", async () => {
+    await resetTestDatabase();
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+    for (const change of [{ enabled: false }, { locked: false }]) {
+      const response = await csrfRequest(
+        app,
+        "/api/instance/features",
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json", cookie: admin.cookie },
+          body: JSON.stringify({
+            changes: [{ key: "feature.security_confirmation", ...change }],
+          }),
+        },
+        admin.cookie,
+      );
+      expect(response.status).toBe(403);
+    }
+    expect(await isSecurityConfirmationRequired({ level: "instance" })).toBe(
+      true,
+    );
+  });
+  it("requires proof to lock confirmation off, which would override workspaces that turned it on", async () => {
+    await resetTestDatabase();
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+    await db.insert(schema.instanceFeatureFlagTable).values({
+      featureKey: "feature.security_confirmation",
+      enabled: false,
+      locked: false,
+    });
+    const patch = (change: Record<string, unknown>) =>
+      csrfRequest(
+        app,
+        "/api/instance/features",
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json", cookie: admin.cookie },
+          body: JSON.stringify({
+            changes: [{ key: "feature.security_confirmation", ...change }],
+          }),
+        },
+        admin.cookie,
+      );
+    expect((await patch({ locked: true })).status).toBe(403);
+    // Making it stronger never needs proof.
+    expect((await patch({ enabled: true, locked: true })).status).toBe(200);
+  });
+  it("lets a verified email-code-only administrator unlock confirmation", async () => {
+    await resetTestDatabase();
+    capturedOtps.length = 0;
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+    await db
+      .delete(schema.accountTable)
+      .where(eq(schema.accountTable.userId, admin.user.id));
+    await db
+      .update(schema.userTable)
+      .set({ emailVerified: true })
+      .where(eq(schema.userTable.id, admin.user.id));
+    const changes = [
+      {
+        key: "feature.security_confirmation",
+        locked: false,
+        expectedVersion: 0,
+      },
+    ];
+    const binding = {
+      kind: "operation",
+      operation: "instance_features_update",
+      changes,
+    };
+    const post = (path: string, body: unknown) =>
+      csrfRequest(
+        app,
+        path,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie: admin.cookie },
+          body: JSON.stringify(body),
+        },
+        admin.cookie,
+      );
+    const challengeResponse = await post("/api/me/step-up/challenges", binding);
+    expect(challengeResponse.status).toBe(200);
+    const { challengeId, nonce } = (await challengeResponse.json()) as {
+      challengeId: string;
+      nonce: string;
+    };
+    expect(
+      (await post("/api/me/step-up/email-otp/send", { challengeId, nonce }))
+        .status,
+    ).toBe(200);
+    const proof = await post("/api/me/step-up", {
+      ...binding,
+      challengeId,
+      nonce,
+      method: "email_otp",
+      code: capturedOtps[0]?.otp,
+    });
+    expect(proof.status, await proof.clone().text()).toBe(200);
+    const { token } = (await proof.json()) as { token: string };
+    const response = await csrfRequest(
+      app,
+      "/api/instance/features",
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+          "x-taskdesk-step-up-token": token,
+        },
+        body: JSON.stringify({ changes }),
+      },
+      admin.cookie,
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+  });
+
+  it("spends one proof bound to the change and refuses its reuse", async () => {
+    await resetTestDatabase();
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+    const changes = [
+      {
+        key: "feature.security_confirmation",
+        locked: false,
+        expectedVersion: 0,
+      },
+    ];
+    const token = await mintStepUpToken(
+      app,
+      admin.cookie,
+      "instance_features_update",
+      { changes },
+    );
+    expect(token).toBeTruthy();
+    const patch = (body: unknown) =>
+      csrfRequest(
+        app,
+        "/api/instance/features",
+        {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            cookie: admin.cookie,
+            "x-taskdesk-step-up-token": token as string,
+          },
+          body: JSON.stringify({ changes: body }),
+        },
+        admin.cookie,
+      );
+    const mismatch = await patch([
+      {
+        key: "feature.security_confirmation",
+        enabled: false,
+        expectedVersion: 0,
+      },
+    ]);
+    expect(mismatch.status).toBe(403);
+    expect((await patch(changes)).status).toBe(200);
+    const reuse = await patch([
+      {
+        key: "feature.security_confirmation",
+        enabled: false,
+        expectedVersion: 1,
+      },
+    ]);
+    expect(reuse.status).toBe(403);
+  });
+});
+
+describe("feature.security_confirmation explicit off, workspace override, email_otp step-up, and initial password", () => {
   beforeEach(() => {
     capturedOtps.length = 0;
   });
 
-  it("default false waives step-up on pending actions, MCP OAuth write consent, and metrics rotation while keeping typed confirmation and auth_local_methods_update enforcement", async () => {
+  it("an explicitly disabled instance waives step-up on pending actions, MCP OAuth write consent, and metrics rotation while keeping typed confirmation and auth_local_methods_update enforcement", async () => {
     await resetTestDatabase();
     const { app } = createApp();
     const admin = await makeAdminSession(app);
+    await db.insert(schema.instanceFeatureFlagTable).values({
+      featureKey: "feature.security_confirmation",
+      enabled: false,
+      locked: false,
+    });
 
     const wsRes = await createWorkspaceNative(app, admin.cookie, {
       name: "Default Off Workspace",
@@ -246,6 +425,11 @@ describe("feature.security_confirmation default-off, workspace override, email_o
     await resetTestDatabase();
     const { app } = createApp();
     const admin = await makeAdminSession(app);
+    await db.insert(schema.instanceFeatureFlagTable).values({
+      featureKey: "feature.security_confirmation",
+      enabled: false,
+      locked: false,
+    });
 
     const wsA = (await (
       await createWorkspaceNative(app, admin.cookie, { name: "WS A" })

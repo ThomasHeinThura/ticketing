@@ -10,6 +10,12 @@ import {
   Badge,
   Button,
   Card,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Label,
   LoadingStatus,
   Skeleton,
@@ -46,6 +52,10 @@ import {
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  FailureAlert,
+  StepUpFields,
+} from "@/components/god-mode/step-up-fields";
+import {
   type FeatureChange,
   FeatureConflictError,
   type FeatureLevel,
@@ -53,6 +63,7 @@ import {
   getFeatures,
   patchFeatures,
 } from "@/fetchers/feature-flags";
+import { useStepUpAction } from "@/hooks/use-step-up-action";
 import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/format";
 import { HttpError } from "@/lib/http-error";
@@ -157,6 +168,7 @@ export function FeatureFlagsPanel({
   const { t } = useTranslation("featureFlags");
   const queryClient = useQueryClient();
   const [overridesOnly, setOverridesOnly] = useState(false);
+  const [confirmation, setConfirmation] = useState<FeatureChange | null>(null);
   const queryKey = ["feature-flags", target] as const;
   const query = useQuery({
     queryKey,
@@ -164,7 +176,16 @@ export function FeatureFlagsPanel({
     retry: false,
   });
   const save = useMutation({
-    mutationFn: (change: FeatureChange) => patchFeatures(target, [change]),
+    mutationFn: ({
+      change,
+      token,
+    }: {
+      change: FeatureChange;
+      token?: string;
+    }) =>
+      token
+        ? patchFeatures(target, [change], token)
+        : patchFeatures(target, [change]),
     meta: { audits: { targets: () => (history ? [history] : []) } },
     onSuccess: (features) => {
       queryClient.setQueryData(queryKey, features);
@@ -290,6 +311,13 @@ export function FeatureFlagsPanel({
 
   return (
     <div className="space-y-6">
+      {confirmation && (
+        <FeatureConfirmation
+          change={confirmation}
+          onClose={() => setConfirmation(null)}
+          onSave={(token) => save.mutateAsync({ change: confirmation, token })}
+        />
+      )}
       {conflict ? (
         <Alert variant="warning" role="alert">
           <AlertTitle>
@@ -364,7 +392,17 @@ export function FeatureFlagsPanel({
                     level={target.level}
                     busy={save.isPending}
                     readOnly={readOnly}
-                    onChange={(change) => save.mutate(change)}
+                    onChange={(change) => {
+                      if (
+                        target.level === "instance" &&
+                        row.key === "feature.security_confirmation" &&
+                        ((row.enabled && change.enabled === false) ||
+                          (row.locked && change.locked === false) ||
+                          (!row.enabled && change.locked === true))
+                      )
+                        setConfirmation(change);
+                      else save.mutate({ change });
+                    }}
                   />
                 ))}
               </ul>
@@ -518,5 +556,71 @@ function FeatureRowItem({
         </div>
       </div>
     </li>
+  );
+}
+
+function FeatureConfirmation({
+  change,
+  onClose,
+  onSave,
+}: {
+  change: FeatureChange;
+  onClose: () => void;
+  onSave: (token: string) => Promise<FeatureRow[]>;
+}) {
+  const { t } = useTranslation("identityConnections");
+  const { t: featureText } = useTranslation("featureFlags");
+  const action = useStepUpAction({
+    operation: "instance_features_update",
+    forceStepUpRequired: true,
+  });
+  async function submit() {
+    const result = await action.run(
+      { operation: "instance_features_update", changes: [change] },
+      onSave,
+    );
+    if (result.ok) onClose();
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !action.busy) onClose();
+      }}
+    >
+      <DialogContent closeLabel={t("signInMethods.cancel")}>
+        <DialogHeader>
+          <DialogTitle>
+            {featureText("flags.feature.security_confirmation.name")}:{" "}
+            {t("stepUp.title")}
+          </DialogTitle>
+          <DialogDescription>{t("stepUp.description")}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 px-6">
+          <StepUpFields action={action} idPrefix="feature-confirmation" />
+          <FailureAlert
+            failure={action.failure}
+            title={t("signInMethods.failed")}
+          />
+        </div>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={action.busy}
+            onClick={onClose}
+          >
+            {t("signInMethods.cancel")}
+          </Button>
+          <Button
+            type="button"
+            disabled={!action.canRun || action.busy}
+            onClick={() => void submit()}
+          >
+            {t("signInMethods.confirm")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

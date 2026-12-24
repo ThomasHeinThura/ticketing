@@ -277,6 +277,13 @@ export const CONDITIONAL_OPERATION_ENFORCEMENT: Record<
   string,
   ConditionalOperationEnforcement
 > = {
+  "PATCH /api/instance/features": {
+    kind: "conditional_operation",
+    operation: "instance_features_update",
+    handler: "feature-flag/index.ts",
+    consumer: "runWithStepUp",
+    when: "identity confirmation is disabled or its lock is removed",
+  },
   "POST /api/instance/users/{id}/suspend": {
     kind: "conditional_operation",
     operation: "instance_admin_suspend",

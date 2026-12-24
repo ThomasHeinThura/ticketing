@@ -22,7 +22,7 @@ export const featureFlagPolicies = {
     reach: { exempt: "no_single_resource", reason: "instance-wide flags" },
     elevated: false,
     elevationExemptionReason:
-      "feature switches change availability only; they grant no authority and are audited per flag",
+      "weakening identity confirmation requires a fresh operation-bound proof inside the write transaction; other flag changes are audited per flag",
   },
   "GET /api/workspaces/{workspaceId}/features": {
     capability: "workspace:manage_settings",

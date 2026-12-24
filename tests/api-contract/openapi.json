@@ -75269,6 +75269,80 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "instance_features_update"
+                        ]
+                      },
+                      "changes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "enum": [
+                                "feature.cycles",
+                                "feature.modules",
+                                "feature.estimates",
+                                "feature.intake",
+                                "feature.sla",
+                                "feature.approvals",
+                                "feature.time_tracking",
+                                "feature.cost_tracking",
+                                "feature.knowledge_base",
+                                "feature.service_catalogue",
+                                "feature.customer_portal",
+                                "feature.reports",
+                                "feature.automations",
+                                "feature.timeline",
+                                "feature.calendar",
+                                "feature.pages",
+                                "feature.mcp",
+                                "feature.scim",
+                                "feature.import",
+                                "feature.public_boards",
+                                "feature.dev_links",
+                                "feature.security_confirmation"
+                              ]
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "locked": {
+                              "type": "boolean"
+                            },
+                            "expectedVersion": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1,
+                        "maxItems": 22
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "changes"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "storage_config_save"
                         ]
                       },
@@ -84293,6 +84367,392 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "instance_features_update"
+                        ]
+                      },
+                      "changes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "enum": [
+                                "feature.cycles",
+                                "feature.modules",
+                                "feature.estimates",
+                                "feature.intake",
+                                "feature.sla",
+                                "feature.approvals",
+                                "feature.time_tracking",
+                                "feature.cost_tracking",
+                                "feature.knowledge_base",
+                                "feature.service_catalogue",
+                                "feature.customer_portal",
+                                "feature.reports",
+                                "feature.automations",
+                                "feature.timeline",
+                                "feature.calendar",
+                                "feature.pages",
+                                "feature.mcp",
+                                "feature.scim",
+                                "feature.import",
+                                "feature.public_boards",
+                                "feature.dev_links",
+                                "feature.security_confirmation"
+                              ]
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "locked": {
+                              "type": "boolean"
+                            },
+                            "expectedVersion": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1,
+                        "maxItems": 22
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "password"
+                        ]
+                      },
+                      "password": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "changes",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "password"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "instance_features_update"
+                        ]
+                      },
+                      "changes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "enum": [
+                                "feature.cycles",
+                                "feature.modules",
+                                "feature.estimates",
+                                "feature.intake",
+                                "feature.sla",
+                                "feature.approvals",
+                                "feature.time_tracking",
+                                "feature.cost_tracking",
+                                "feature.knowledge_base",
+                                "feature.service_catalogue",
+                                "feature.customer_portal",
+                                "feature.reports",
+                                "feature.automations",
+                                "feature.timeline",
+                                "feature.calendar",
+                                "feature.pages",
+                                "feature.mcp",
+                                "feature.scim",
+                                "feature.import",
+                                "feature.public_boards",
+                                "feature.dev_links",
+                                "feature.security_confirmation"
+                              ]
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "locked": {
+                              "type": "boolean"
+                            },
+                            "expectedVersion": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1,
+                        "maxItems": 22
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "totp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "changes",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "instance_features_update"
+                        ]
+                      },
+                      "changes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "enum": [
+                                "feature.cycles",
+                                "feature.modules",
+                                "feature.estimates",
+                                "feature.intake",
+                                "feature.sla",
+                                "feature.approvals",
+                                "feature.time_tracking",
+                                "feature.cost_tracking",
+                                "feature.knowledge_base",
+                                "feature.service_catalogue",
+                                "feature.customer_portal",
+                                "feature.reports",
+                                "feature.automations",
+                                "feature.timeline",
+                                "feature.calendar",
+                                "feature.pages",
+                                "feature.mcp",
+                                "feature.scim",
+                                "feature.import",
+                                "feature.public_boards",
+                                "feature.dev_links",
+                                "feature.security_confirmation"
+                              ]
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "locked": {
+                              "type": "boolean"
+                            },
+                            "expectedVersion": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1,
+                        "maxItems": 22
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "backup_code"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "changes",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "instance_features_update"
+                        ]
+                      },
+                      "changes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "enum": [
+                                "feature.cycles",
+                                "feature.modules",
+                                "feature.estimates",
+                                "feature.intake",
+                                "feature.sla",
+                                "feature.approvals",
+                                "feature.time_tracking",
+                                "feature.cost_tracking",
+                                "feature.knowledge_base",
+                                "feature.service_catalogue",
+                                "feature.customer_portal",
+                                "feature.reports",
+                                "feature.automations",
+                                "feature.timeline",
+                                "feature.calendar",
+                                "feature.pages",
+                                "feature.mcp",
+                                "feature.scim",
+                                "feature.import",
+                                "feature.public_boards",
+                                "feature.dev_links",
+                                "feature.security_confirmation"
+                              ]
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "locked": {
+                              "type": "boolean"
+                            },
+                            "expectedVersion": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1,
+                        "maxItems": 22
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "changes",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "storage_config_save"
                         ]
                       },
@@ -87939,6 +88399,97 @@
                       "customer",
                       "staffSelfRegistrationEnabled",
                       "expectedRevision",
+                      "challengeId",
+                      "nonce",
+                      "method"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "instance_features_update"
+                        ]
+                      },
+                      "changes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "enum": [
+                                "feature.cycles",
+                                "feature.modules",
+                                "feature.estimates",
+                                "feature.intake",
+                                "feature.sla",
+                                "feature.approvals",
+                                "feature.time_tracking",
+                                "feature.cost_tracking",
+                                "feature.knowledge_base",
+                                "feature.service_catalogue",
+                                "feature.customer_portal",
+                                "feature.reports",
+                                "feature.automations",
+                                "feature.timeline",
+                                "feature.calendar",
+                                "feature.pages",
+                                "feature.mcp",
+                                "feature.scim",
+                                "feature.import",
+                                "feature.public_boards",
+                                "feature.dev_links",
+                                "feature.security_confirmation"
+                              ]
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "locked": {
+                              "type": "boolean"
+                            },
+                            "expectedVersion": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1,
+                        "maxItems": 22
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "sso_prompt_login"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "changes",
                       "challengeId",
                       "nonce",
                       "method"
@@ -107495,6 +108046,18 @@
         ],
         "summary": "Change instance feature flags and locks",
         "description": "Sets the instance value and/or lock of one or more flags (ST-2). Every change is audited as feature_flag.changed.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 43,
+              "maxLength": 43
+            },
+            "required": false,
+            "name": "x-taskdesk-step-up-token",
+            "in": "header"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {

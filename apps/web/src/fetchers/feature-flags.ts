@@ -87,10 +87,14 @@ export async function getFeatures(target: FeatureLevel) {
 export async function patchFeatures(
   target: FeatureLevel,
   changes: FeatureChange[],
+  stepUpToken?: string,
 ) {
   return (
     await request(target, {
       method: "PATCH",
+      headers: stepUpToken
+        ? { "x-taskdesk-step-up-token": stepUpToken }
+        : undefined,
       body: JSON.stringify({ changes }),
     })
   ).features;

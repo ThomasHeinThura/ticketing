@@ -277,8 +277,21 @@ async function authorizeSsoProof(input: {
   claims?: Record<string, unknown>;
   callbackState?: string;
   callbackCookieState?: string;
+  binding?: Record<string, unknown>;
 }) {
-  const challenge = await makeChallenge();
+  const challenge = input.binding
+    ? await post(SESSION_COOKIE, "/api/me/step-up/challenges", {
+        kind: "operation",
+        ...input.binding,
+      }).then(async (response) => {
+        expect(response.status).toBe(200);
+        return (await response.json()) as {
+          challengeId: string;
+          nonce: string;
+          expiresAt: string;
+        };
+      })
+    : await makeChallenge();
   const started = await startSso(challenge);
   expect(started.status, await started.clone().text()).toBe(200);
   const { authorizationUrl } = (await started.json()) as {
@@ -333,6 +346,43 @@ beforeEach(async () => {
 });
 
 describe("PA-15 Entra prompt=login step-up", () => {
+  it("lets an SSO-only administrator disable identity confirmation with fresh SSO", async () => {
+    const changes = [
+      {
+        key: "feature.security_confirmation",
+        enabled: false,
+        expectedVersion: 1,
+      },
+    ];
+    const binding = { operation: "instance_features_update", changes };
+    const { challenge, finished } = await authorizeSsoProof({ binding });
+    expect(finished.status).toBe(200);
+    const proof = await post(SESSION_COOKIE, "/api/me/step-up", {
+      kind: "operation",
+      ...binding,
+      challengeId: challenge.challengeId,
+      nonce: challenge.nonce,
+      method: "sso_prompt_login",
+    });
+    expect(proof.status, await proof.clone().text()).toBe(200);
+    const { token } = (await proof.json()) as { token: string };
+    const response = await csrfRequest(
+      app,
+      "/api/instance/features",
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: SESSION_COOKIE,
+          "x-taskdesk-step-up-token": token,
+        },
+        body: JSON.stringify({ changes }),
+      },
+      SESSION_COOKIE,
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+  });
+
   it("lets an SSO-only account enroll and verify local TOTP without inventing a password", async () => {
     const sessionCookie = await signInThroughOidc();
     const factors = await app.request(`${origin}/api/me/security/factors`, {

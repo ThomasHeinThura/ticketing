@@ -95685,6 +95685,19 @@
 				"chain": [
 					"apps/web/src/components/god-mode/step-up-fields.tsx:FailureAlert",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/step-up-fields.tsx:FailureAlert",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
@@ -95828,6 +95841,19 @@
 				"chain": [
 					"apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
@@ -95950,6 +95976,19 @@
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/components/kb/agent/kb-list.tsx:NewArticleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
+					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
 				],
 				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -96616,19 +96655,6 @@
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/routes/portal/approvals.tsx:PortalApprovals",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
-				],
-				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/alert.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
-					"Alert->packages/ui/src/components/alert.tsx:Alert",
-					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
-					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
 				],
 				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -102360,6 +102386,19 @@
 				"chain": [
 					"apps/web/src/components/god-mode/step-up-fields.tsx:FailureAlert",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/step-up-fields.tsx:FailureAlert",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
@@ -102503,6 +102542,19 @@
 				"chain": [
 					"apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
@@ -102625,6 +102677,19 @@
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/components/kb/agent/kb-list.tsx:NewArticleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
+					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
 				],
 				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -103291,19 +103356,6 @@
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/routes/portal/approvals.tsx:PortalApprovals",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
-				],
-				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/alert.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
-					"Alert->packages/ui/src/components/alert.tsx:Alert",
-					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
-					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
 				],
 				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -115207,6 +115259,17 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
@@ -115328,6 +115391,17 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
@@ -115449,6 +115523,17 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
@@ -115560,6 +115645,17 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
 				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
@@ -119172,6 +119268,17 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
+					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
+				],
+				"id": "packages/ui/src/components/alert-dialog.tsx::AlertDialogDescription::AlertDialogPrimitive.Description[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert-dialog.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
 					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
 				],
@@ -119527,11 +119634,35 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
+					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Combobox[0]/ComboboxPopup[0]/ComboboxEmpty[0]",
+					"component-slot:packages/ui/src/components/combobox.tsx:ComboboxPopup.children"
+				],
+				"id": "packages/ui/src/components/combobox.tsx::ComboboxEmpty::ComboboxPrimitive.Empty[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/combobox.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/workspace/workspace-owner-picker.tsx:WorkspaceOwnerPicker",
 					"jsx:Combobox[0]/ComboboxPopup[0]/ComboboxEmpty[0]",
 					"component-slot:packages/ui/src/components/combobox.tsx:ComboboxPopup.children"
 				],
 				"id": "packages/ui/src/components/combobox.tsx::ComboboxEmpty::ComboboxPrimitive.Empty[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/combobox.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
+					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Combobox[0]/ComboboxPopup[0]/ComboboxStatus[0]",
+					"component-slot:packages/ui/src/components/combobox.tsx:ComboboxPopup.children"
+				],
+				"id": "packages/ui/src/components/combobox.tsx::ComboboxStatus::ComboboxPrimitive.Status[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/combobox.tsx"
 			},
@@ -120059,6 +120190,17 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/settings/entity-history-button.tsx:EntityHistoryButton",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "packages/ui/src/components/dialog.tsx::DialogDescription::DialogPrimitive.Description[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/dialog.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
 				"id": "packages/ui/src/components/dialog.tsx::DialogDescription::DialogPrimitive.Description[0]::text-muted-foreground#0",
@@ -120620,41 +120762,6 @@
 				"id": "packages/ui/src/components/toast-viewport.tsx::ToastItem::Toast.Root[0]/Toast.Content[0]/div[0]/div[0]/Toast.Description[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "packages/ui/src/components/toast-viewport.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
-					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
-				],
-				"id": "packages/ui/src/components/alert-dialog.tsx::AlertDialogDescription::AlertDialogPrimitive.Description[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/alert-dialog.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
-					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Combobox[0]/ComboboxPopup[0]/ComboboxEmpty[0]",
-					"component-slot:packages/ui/src/components/combobox.tsx:ComboboxPopup.children"
-				],
-				"id": "packages/ui/src/components/combobox.tsx::ComboboxEmpty::ComboboxPrimitive.Empty[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/combobox.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
-					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Combobox[0]/ComboboxPopup[0]/ComboboxStatus[0]",
-					"component-slot:packages/ui/src/components/combobox.tsx:ComboboxPopup.children"
-				],
-				"id": "packages/ui/src/components/combobox.tsx::ComboboxStatus::ComboboxPrimitive.Status[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/combobox.tsx"
 			}
 		]
 	},
@@ -121731,6 +121838,17 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
@@ -121852,6 +121970,17 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
@@ -121973,6 +122102,17 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
@@ -122084,6 +122224,17 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
 				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
@@ -125696,6 +125847,17 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
+					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
+				],
+				"id": "packages/ui/src/components/alert-dialog.tsx::AlertDialogDescription::AlertDialogPrimitive.Description[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert-dialog.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
 					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
 				],
@@ -126075,11 +126237,35 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
+					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Combobox[0]/ComboboxPopup[0]/ComboboxEmpty[0]",
+					"component-slot:packages/ui/src/components/combobox.tsx:ComboboxPopup.children"
+				],
+				"id": "packages/ui/src/components/combobox.tsx::ComboboxEmpty::ComboboxPrimitive.Empty[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/combobox.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/workspace/workspace-owner-picker.tsx:WorkspaceOwnerPicker",
 					"jsx:Combobox[0]/ComboboxPopup[0]/ComboboxEmpty[0]",
 					"component-slot:packages/ui/src/components/combobox.tsx:ComboboxPopup.children"
 				],
 				"id": "packages/ui/src/components/combobox.tsx::ComboboxEmpty::ComboboxPrimitive.Empty[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/combobox.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
+					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Combobox[0]/ComboboxPopup[0]/ComboboxStatus[0]",
+					"component-slot:packages/ui/src/components/combobox.tsx:ComboboxPopup.children"
+				],
+				"id": "packages/ui/src/components/combobox.tsx::ComboboxStatus::ComboboxPrimitive.Status[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/combobox.tsx"
 			},
@@ -126607,6 +126793,17 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/settings/entity-history-button.tsx:EntityHistoryButton",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "packages/ui/src/components/dialog.tsx::DialogDescription::DialogPrimitive.Description[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/dialog.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/feature-flags-panel.tsx:FeatureConfirmation",
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
 				"id": "packages/ui/src/components/dialog.tsx::DialogDescription::DialogPrimitive.Description[0]::text-muted-foreground#0",
@@ -127168,41 +127365,6 @@
 				"id": "packages/ui/src/components/toast-viewport.tsx::ToastItem::Toast.Root[0]/Toast.Content[0]/div[0]/div[0]/Toast.Description[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "packages/ui/src/components/toast-viewport.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/notification/notification-clear-dialog.tsx:NotificationClearDialog",
-					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
-				],
-				"id": "packages/ui/src/components/alert-dialog.tsx::AlertDialogDescription::AlertDialogPrimitive.Description[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/alert-dialog.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
-					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Combobox[0]/ComboboxPopup[0]/ComboboxEmpty[0]",
-					"component-slot:packages/ui/src/components/combobox.tsx:ComboboxPopup.children"
-				],
-				"id": "packages/ui/src/components/combobox.tsx::ComboboxEmpty::ComboboxPrimitive.Empty[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/combobox.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
-					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Combobox[0]/ComboboxPopup[0]/ComboboxStatus[0]",
-					"component-slot:packages/ui/src/components/combobox.tsx:ComboboxPopup.children"
-				],
-				"id": "packages/ui/src/components/combobox.tsx::ComboboxStatus::ComboboxPrimitive.Status[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/combobox.tsx"
 			}
 		]
 	},

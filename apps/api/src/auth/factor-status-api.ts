@@ -147,7 +147,8 @@ const factorStatus = apiRouter()
           : "agent";
       const localPasswordEnabled = await isLocalPasswordEnabled(portal);
       const stepUpRequired =
-        operation === "auth_local_methods_update"
+        operation === "auth_local_methods_update" ||
+        operation === "instance_features_update"
           ? true
           : await isSecurityConfirmationRequired(
               workspaceId

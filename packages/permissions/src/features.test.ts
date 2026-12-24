@@ -137,6 +137,36 @@ describe("feature flag registry", () => {
     ).toEqual({ enabled: false, source: "default" });
   });
 
+  it("defaults security confirmation on and locked, and never lets a workspace weaken it", () => {
+    const feature = "feature.security_confirmation" as const;
+    expect(FEATURE_FLAG_DEFAULTS[feature]).toBe(true);
+    expect(LOCKED_FEATURE_DEFAULTS.has(feature)).toBe(true);
+    expect(resolveFeatureFlag({ feature, workspace: false })).toEqual({
+      enabled: true,
+      source: "default",
+    });
+    expect(
+      resolveFeatureFlag({
+        feature,
+        instance: { enabled: true, locked: false },
+        workspace: false,
+      }),
+    ).toEqual({ enabled: true, source: "instance" });
+    expect(
+      resolveFeatureFlag({
+        feature,
+        instance: { enabled: false, locked: false },
+        workspace: true,
+      }),
+    ).toEqual({ enabled: true, source: "workspace" });
+    expect(
+      resolveFeatureFlag({
+        feature,
+        instance: { enabled: false, locked: false },
+      }),
+    ).toEqual({ enabled: false, source: "instance" });
+  });
+
   it("ignores project overrides for NO_PROJECT_OVERRIDE_FEATURES (feature.security_confirmation)", () => {
     expect([...NO_PROJECT_OVERRIDE_FEATURES]).toEqual([
       "feature.security_confirmation",

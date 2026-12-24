@@ -79,6 +79,21 @@ vi.mock("@tanstack/react-query", () => ({
   },
 }));
 
+vi.mock("@/hooks/use-step-up-action", () => ({
+  useStepUpAction: () => ({
+    busy: false,
+    canRun: false,
+    availableMethods: [],
+    isPending: false,
+    stepUpRequired: true,
+    failure: null,
+  }),
+}));
+vi.mock("@/components/god-mode/step-up-fields", () => ({
+  StepUpFields: () => <p>No verification methods available</p>,
+  FailureAlert: () => null,
+}));
+
 import { FeatureFlagsPanel } from "./feature-flags-panel";
 
 function row(overrides: Partial<FeatureRow> & { key: FeatureRow["key"] }) {
@@ -180,6 +195,35 @@ describe("FeatureFlagsPanel", () => {
     expect(mocks.save.mock.calls[1]?.[1]).toEqual([
       { key: "feature.cycles", locked: true, expectedVersion: 4 },
     ]);
+  });
+
+  it("asks for verification before weakening identity confirmation", () => {
+    mocks.rows = [
+      row({
+        key: "feature.security_confirmation",
+        enabled: true,
+        locked: true,
+      }),
+    ];
+    render(<FeatureFlagsPanel target={{ level: "instance" }} />);
+    const switches = screen.getAllByRole("switch");
+    fireEvent.click(switches[1] as HTMLElement);
+    expect(screen.getByText("No verification methods available")).toBeTruthy();
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("asks for verification before locking identity confirmation off", () => {
+    mocks.rows = [
+      row({
+        key: "feature.security_confirmation",
+        enabled: false,
+        locked: false,
+      }),
+    ];
+    render(<FeatureFlagsPanel target={{ level: "instance" }} />);
+    fireEvent.click(screen.getAllByRole("switch")[0] as HTMLElement);
+    expect(screen.getByText("No verification methods available")).toBeTruthy();
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 
   it("shows where an inherited value comes from and offers no reset when inherited", () => {

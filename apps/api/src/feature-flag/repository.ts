@@ -10,6 +10,7 @@ import {
 } from "@taskdesk/permissions";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { appendAuditLog } from "../audit/audit-writer";
+import type { StepUpSpender } from "../auth/step-up-spend";
 import db, { schema } from "../database";
 import type { Executor, Transaction } from "../database/executor";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
@@ -420,11 +421,33 @@ export type InstanceChange = {
 export async function patchInstanceFeatures(
   changes: InstanceChange[],
   actorInfo: FeatureActor,
+  spend: StepUpSpender,
 ) {
   const audits: Array<Parameters<typeof appendAuditLog>[1]> = [];
   const features = await db.transaction(async (tx: Transaction) => {
     await tx.execute(FLAG_WRITE_LOCK);
     const rows = await readInstanceRows(tx);
+    const securityRow = rows.get("feature.security_confirmation");
+    const beforeEnabled =
+      securityRow?.enabled ??
+      FEATURE_FLAG_DEFAULTS["feature.security_confirmation"];
+    const beforeLocked =
+      securityRow?.locked ??
+      LOCKED_FEATURE_DEFAULTS.has("feature.security_confirmation");
+    if (
+      changes.some(
+        (change) =>
+          change.key === "feature.security_confirmation" &&
+          ((beforeEnabled && change.enabled === false) ||
+            (beforeLocked && change.locked === false) ||
+            // Locked off overrides every workspace that turned confirmation on.
+            (!beforeLocked &&
+              change.locked === true &&
+              !(change.enabled ?? beforeEnabled))),
+      )
+    ) {
+      await spend(tx, { forceRequired: true });
+    }
     for (const change of changes) {
       const row = rows.get(change.key);
       if (
