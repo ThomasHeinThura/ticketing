@@ -638,6 +638,39 @@ describe("import writer: transient attachment failures (#896)", () => {
     return { run, records, preview };
   }
 
+  it("copies nothing while imports are off and keeps the job for when they are on again", async () => {
+    const download = vi.fn(async () => ({
+      ok: true as const,
+      bytes: PNG,
+      contentType: "image/png",
+    }));
+    const f = await writerFixture();
+    const { app } = createApp();
+    setImportAttachmentDependencies({ download });
+    const { run } = await commitWithoutDrain(app, f, "att-imports-off");
+    const setImports = async (enabled: boolean) => {
+      await db
+        .insert(schema.instanceFeatureFlagTable)
+        .values({ featureKey: "feature.import", enabled })
+        .onConflictDoUpdate({
+          target: schema.instanceFeatureFlagTable.featureKey,
+          set: { enabled },
+        });
+    };
+    await setImports(false);
+    expect(await resumePendingImportAttachments(run.id)).toEqual({
+      written: 0,
+      losses: [],
+    });
+    expect(download).not.toHaveBeenCalled();
+    expect(await listPendingImportAttachmentJobs(run.id)).toHaveLength(1);
+    expect(await db.select().from(schema.attachmentTable)).toHaveLength(0);
+
+    await setImports(true);
+    expect((await resumePendingImportAttachments(run.id)).written).toBe(1);
+    expect(await listPendingImportAttachmentJobs(run.id)).toHaveLength(0);
+  });
+
   it("counts a loss once when an overlapping replay settles a job another pass already settled", async () => {
     const download = vi.fn(async () => terminal);
     const f = await writerFixture();

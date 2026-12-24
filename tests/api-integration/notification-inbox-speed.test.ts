@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
-import { listVisibleNotificationInbox } from "../../apps/api/src/notification/inbox.repository";
+import getNotificationInbox from "../../apps/api/src/notification/controllers/get-notification-inbox";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
@@ -13,7 +13,7 @@ import {
 
 /**
  * The inbox once took five seconds with real data while every small-fixture test passed. This is
- * the required check for that: a busy person's inbox, read by the real queries. Measured when it
+ * the required check for that: a busy person's inbox, read the way the API route reads it. Measured when it
  * was written, on a laptop: under half a second now, and over a minute with the code that had the
  * defect. The limit leaves room for a slower CI machine. Thomas approves any change to the limit
  * or the data size.
@@ -129,7 +129,7 @@ describe("notification inbox speed", () => {
     const user = await busyInbox();
     const read = async () => {
       const startedAt = performance.now();
-      const page = await listVisibleNotificationInbox({
+      const page = await getNotificationInbox({
         userId: user.id,
         credentialCanReadTask: true,
         filter: "all",
@@ -141,14 +141,14 @@ describe("notification inbox speed", () => {
     await read();
     const runs = [await read(), await read(), await read()];
     for (const { page } of runs) {
-      expect(page.rows).toHaveLength(25);
+      expect(page.data).toHaveLength(25);
       expect(page.unreadCount).toBe(NOTIFICATIONS);
     }
-    // The best of three, so one pause on a shared machine does not fail the check.
-    const best = Math.min(...runs.map((run) => run.ms));
+    // The middle of three, so one pause on a shared machine does not decide the result.
+    const times = runs.map((run) => run.ms).sort((a, b) => a - b);
     expect(
-      best,
-      `inbox reads: ${runs.map((run) => run.ms.toFixed(0)).join(", ")} ms`,
+      times[1],
+      `inbox reads: ${times.map((ms) => ms.toFixed(0)).join(", ")} ms`,
     ).toBeLessThan(INBOX_READ_LIMIT_MS);
   });
 });

@@ -40,7 +40,6 @@ Approved changes are recorded in [design and decisions](../../technical/design-a
 
 | Finding | Evidence |
 | --- | --- |
-| Imported relations skip the write check on the target item | Reported |
 | A reopened ticket counts the time it was closed against its SLA | Reported |
 | Held mail has no command to review and dismiss it | Reported |
 | Health problems are logged but nobody is notified | Reported |
@@ -58,7 +57,7 @@ Approved changes are recorded in [design and decisions](../../technical/design-a
 | Archive permission alone cannot archive a project, and the description does not say so | Reported |
 | No load test at the expected number of users (`#1526`) | Reported |
 
-Five further security findings are open. This repository is public, so they are kept in Thomas's private audit notes until they are fixed.
+Six further security findings are open. This repository is public, so they are kept in Thomas's private audit notes until they are fixed.
 
 ## Checked and kept
 

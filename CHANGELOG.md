@@ -32,7 +32,7 @@ follows [Semantic Versioning](https://semver.org/).
 - Staff can reply publicly on a ticket shared with the customer's organisation, even without a named requester.
 
 ### Removed
-- `install.sh --skip-verify` and `scripts/deploy.sh --no-verify`: every install and deployment checks the release signature.
+- `install.sh --skip-verify` and `scripts/deploy.sh --no-verify`: every install and deployment checks the release signature. An overlay that names a different image is refused, and a restore checks an image that is not on the host yet.
 
 ### Fixed
 - Turning `feature.import` off now refuses new import writes and stops a running import at its next step. It changed nothing before.

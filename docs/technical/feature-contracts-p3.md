@@ -488,7 +488,7 @@ in your head — which is the point of not reusing the agent handlers.
 - `GET /api/portal/projects/{key}` returns the following, and nothing else:
   - `key`, `name`, `kind`, `status`, `health`, `description`, `createdAt`, `supportLevel`, `serviceCalendarName`;
   - `summary`: objective, in scope, out of scope and success criteria. The internal status note is never returned;
-  - `milestones`: the customer-visible ones only (`milestone.customer_visible`, default true; staff may hide one, audited as `milestone.visibility_changed`);
+  - `milestones`: the customer-visible ones only (`milestone.customer_visible`; a new one starts private and staff may show or hide it, audited as `milestone.visibility_changed`);
   - `goLive`: the last customer-visible milestone by date, ties going to the latest created. Names are not matched, and a hidden milestone never sets the date;
   - `prerequisites`: blocking items with owner side `customer` or `both`, read-only;
   - `documents`: those with `customer_visible = true`, title and URL only;

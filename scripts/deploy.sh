@@ -400,6 +400,12 @@ resolve_and_verify_image() {
   TASKDESK_IMAGE_DIGEST="$digest"
   export TASKDESK_IMAGE_DIGEST
   verify_signature "${IMAGE_REPOSITORY}@${digest}"
+  # An overlay can name another image; what Compose will run must be what was verified.
+  local images
+  images="$(dc config --images migrate taskdesk)" || die "could not read the images Compose will run"
+  [ "$(printf '%s\n' "$images" | awk -v repo="$IMAGE_REPOSITORY" -v digest="@$digest" \
+    'index($0, repo) == 1 && substr($0, length($0) - length(digest) + 1) == digest' | wc -l)" -ge 2 ] \
+    || die "the selected overlay runs a different image for migrate or taskdesk than the verified ${IMAGE_REPOSITORY}@${digest}. Nothing has changed."
 }
 
 # ---------------------------------------------------------------------------

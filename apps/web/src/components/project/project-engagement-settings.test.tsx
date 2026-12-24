@@ -698,6 +698,31 @@ describe("ProjectEngagementSettings", () => {
     expect(kind()).toBeInTheDocument();
   });
 
+  it("does not save an SLA choice that was made before SLA was turned off", async () => {
+    const view = render_();
+    fireEvent.change(
+      await screen.findByLabelText("settings:projectInheritance.slaPolicy"),
+      { target: { value: "sla-1" } },
+    );
+    workspaceFeatureState.sla = false;
+    view.rerender(
+      <ProjectEngagementSettings projectId="project-1" workspaceId="ws-1" />,
+    );
+    const saveInheritance = screen.getByRole("button", {
+      name: "settings:projectInheritance.save",
+    });
+    // The hidden choice alone is nothing to save.
+    expect(saveInheritance).toBeDisabled();
+    fireEvent.change(calendar(), { target: { value: "cal-1" } });
+    fireEvent.click(saveInheritance);
+    await waitFor(() => expect(mocks.patchInheritance).toHaveBeenCalled());
+    expect(mocks.patchInheritance.mock.calls[0]?.[1]).toEqual({
+      expectedProjectVersion: 1,
+      expectedWorkspaceVersion: 1,
+      serviceCalendar: { mode: "override", id: "cal-1" },
+    });
+  });
+
   it("does not retry hidden SLA policies while retrying calendar settings", async () => {
     workspaceFeatureState.sla = false;
     workspaceFeatureState.slaQueryError = true;

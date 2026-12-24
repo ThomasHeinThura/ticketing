@@ -177,4 +177,4 @@ Use `--output-dir <dir>` instead of `--backup` to choose a new target directory.
 scripts/restore.sh --backup <id-or-dir> --mode production --confirm
 ```
 
-The script verifies checksums first, stops the application, restores the database into a staging database and swaps it in, restores the attachment volume, then starts `migrate` and `taskdesk` and probes readiness. `--confirm` is required because the restore overwrites the live database and attachments. `--mode` is required; use `--mode production` on a production host. `--project-name <name>` selects another Compose project.
+The script verifies checksums first, stops the application, restores the database into a staging database and swaps it in, restores the attachment volume, then starts `migrate` and `taskdesk` and probes readiness. `--confirm` is required because the restore overwrites the live database and attachments. `--mode` is required; use `--mode production` on a production host. The restore starts the image set in `.env`. If that image is not on the host yet, its signature is checked before anything changes. `--project-name <name>` selects another Compose project.

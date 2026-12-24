@@ -226,6 +226,14 @@ if [[ "\${FAKE_DOCKER_FULL:-0}" == 1 ]]; then
         if [[ "\${args[*]}" == "up -d --wait" || "\${args[*]}" == "up -d --wait taskdesk" ]]; then : > "$FAKE_DOCKER_LOG.started"; fi
         exit 0
         ;;
+      config)
+        # Same shape as real Compose: one line per service, dependencies included.
+        if [[ "\${args[*]}" == *--images* ]]; then
+          ref="\${TASKDESK_IMAGE:-ghcr.io/thomasheinthura/taskdesk}:\${TASKDESK_IMAGE_TAG:-v2.1.0}@\${TASKDESK_IMAGE_DIGEST:-}"
+          printf '%s\\n%s\\npostgres:18-alpine\\n' "$ref" "\${FAKE_OVERLAY_IMAGE:-$ref}"
+        fi
+        exit 0
+        ;;
       logs) printf 'setup url: https://ticket.example.test/setup\\n'; exit 0 ;;
       *) exit 0 ;;
     esac
@@ -487,6 +495,16 @@ test("production install derives the digest from the sha256 of the raw registry 
   assert.match(dockerLog, /buildx imagetools inspect --raw /);
   assert.doesNotMatch(dockerLog, /imagetools inspect[^\n]*--format/);
   assert.doesNotMatch(dockerLog, /imagetools inspect ghcr[^\n]*$/m);
+});
+
+test("production install refuses an overlay image other than the verified one", async (t) => {
+  const { result, read } = await productionRun(t, {
+    FAKE_OVERLAY_IMAGE: "registry.example.test/other/app:latest",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /overlay runs a different image/);
+  const dockerLog = await read("docker.log");
+  assert.doesNotMatch(dockerLog, / (pull|up|run)( |$)/m);
 });
 
 for (const [label, env, message] of [

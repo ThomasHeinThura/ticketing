@@ -99456,7 +99456,7 @@
             }
           },
           "409": {
-            "description": "Source is already registered",
+            "description": "Source is already registered, or imports are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -100498,7 +100498,7 @@
             }
           },
           "409": {
-            "description": "Import run changed",
+            "description": "Import run changed, or imports are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -101049,7 +101049,7 @@
             }
           },
           "409": {
-            "description": "Import preview changed",
+            "description": "Import preview changed, or imports are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -101291,7 +101291,7 @@
             }
           },
           "409": {
-            "description": "Import run cannot be finished",
+            "description": "Import run cannot be finished, or imports are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -101451,7 +101451,7 @@
             }
           },
           "409": {
-            "description": "Source already linked to a different target",
+            "description": "Source already linked to a different target, or imports are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -101837,7 +101837,7 @@
             }
           },
           "409": {
-            "description": "Source name already exists",
+            "description": "Source name already exists, or imports are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -102063,6 +102063,24 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Imports are turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
           }
         }
       }
@@ -102212,7 +102230,7 @@
             }
           },
           "409": {
-            "description": "Run not in a setup state",
+            "description": "Run not in a setup state, or imports are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -102564,7 +102582,7 @@
             }
           },
           "409": {
-            "description": "Mapping version conflict",
+            "description": "Mapping version conflict, or imports are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -102674,7 +102692,7 @@
             }
           },
           "409": {
-            "description": "Run changed or not in a setup state",
+            "description": "Run changed or not in a setup state, or imports are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -102866,7 +102884,7 @@
             }
           },
           "409": {
-            "description": "Blocked",
+            "description": "Blocked, or imports are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -103066,7 +103084,7 @@
             }
           },
           "409": {
-            "description": "Cannot resume",
+            "description": "Cannot resume, or imports are turned off",
             "content": {
               "application/json": {
                 "schema": {

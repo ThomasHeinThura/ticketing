@@ -697,12 +697,16 @@ function ProjectInheritanceSettings({
       ? t("settings:projectInheritance.none")
       : undefined;
   };
-  const isDirty =
+  // A choice made before `feature.sla` was turned off is no longer on screen, so it is not saved.
+  const slaDirty =
+    slaOn &&
     (slaChoice === INHERIT
       ? current.slaPolicy.mode !== "inherit"
       : current.slaPolicy.mode !== "override" ||
         (slaChoice === OVERRIDE_NONE ? null : slaChoice) !==
-          current.slaPolicy.overrideId) ||
+          current.slaPolicy.overrideId);
+  const isDirty =
+    slaDirty ||
     (calendarChoice === INHERIT
       ? current.serviceCalendar.mode !== "inherit"
       : current.serviceCalendar.mode !== "override" ||
@@ -717,10 +721,7 @@ function ProjectInheritanceSettings({
       const result = await patchInheritance.mutateAsync({
         expectedProjectVersion: current.projectVersion,
         expectedWorkspaceVersion: current.workspaceVersion,
-        ...(slaChoice !==
-        (current.slaPolicy.mode === "inherit"
-          ? INHERIT
-          : (current.slaPolicy.overrideId ?? OVERRIDE_NONE))
+        ...(slaDirty
           ? {
               slaPolicy:
                 slaChoice === INHERIT

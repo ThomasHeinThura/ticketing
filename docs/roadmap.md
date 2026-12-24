@@ -28,13 +28,13 @@ The data report lists import runs left `running` and work items whose start is a
 
 | Item | Done when |
 | --- | --- |
-| Imported relations skip the write check on the target item | An import by someone with view-only access to the target project records a loss instead of a link |
 | SLA scan opens a locked transaction for every open item | Unchanged items are skipped before locking; cadence measured at the expected load |
 | A workspace service key can list webhooks but not read their delivery history | Both routes resolve the caller the same way |
 | Calendar and Project Timeline place a timed due date on its UTC day, while the due-date field uses the instance time zone. No effect while the zone is UTC | Both screens show, drag and resize by the instance day; a move that cannot keep both stored times is refused before the drop |
 | The workspace timeline API picks its date window in UTC | A timed item on the first or last visible day is included in every zone |
 | Portal inbox reads need a second database connection inside a transaction. A queue of four protects one process, not several behind PgBouncer | Admission reads use the transaction's own connection and the queue is removed |
 | A cleared inbox row with unsent mail keeps an internal marker in `event_data`, which a legacy webhook can include, and the API description still says clearing deletes at once | The marker is stripped from outgoing data and the description is corrected |
+| The public reply option follows the ticket's requester or sharing, not whether any customer can open the project right now | The ticket API says whether a customer can read it, using the portal's own rule, and the composer uses that |
 | One realtime event makes every open board reread all loaded pages at once | Rereads are spread by a small per-tab delay |
 
 **Found by the 24 Dec decision audit.** These are reported by an auditor and not yet confirmed, so check each one before changing code. Details are in the [audit report](archive/reports/decision-audit-2026-12-24.md).

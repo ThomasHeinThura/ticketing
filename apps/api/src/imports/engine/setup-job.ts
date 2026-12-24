@@ -27,6 +27,7 @@ import { eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import type { Transaction } from "../../database/executor";
+import { instanceFeatureEnabled } from "../../feature-flag/enforce";
 import { lockInstanceAdminSerialization } from "../../instance/users/repository";
 import { lockPendingActionLifecycle } from "../../pending-action/lifecycle-invalidation";
 import { assertJobExecutionOwned } from "../../scheduler/leader-lock";
@@ -473,6 +474,8 @@ async function discoverJob(input: JobInput): Promise<number> {
     discovery = await adapter.discover(connection, {
       onProgress: async (progress) => {
         pages = progress.pages;
+        if (!(await instanceFeatureEnabled("feature.import")))
+          throw new JobFailure("authority_lost");
         await write({
           pagesRead: progress.pages,
           recordsProcessed: progress.records,
@@ -480,7 +483,8 @@ async function discoverJob(input: JobInput): Promise<number> {
       },
     });
   } catch (error) {
-    if (error instanceof JobSuperseded) throw error;
+    if (error instanceof JobSuperseded || error instanceof JobFailure)
+      throw error;
     throw new JobFailure("source_error");
   }
   const proposals = await db.transaction(async (tx) => {

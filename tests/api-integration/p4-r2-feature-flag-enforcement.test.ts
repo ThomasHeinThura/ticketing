@@ -110,7 +110,7 @@ function agentRequest(
 
 const actor = (personId: string, userId: string) => ({ userId, personId });
 
-describe("instance-only flags: feature.scim and feature.mcp (P4R2-M2)", () => {
+describe("instance-only flags: feature.scim, feature.mcp and feature.import (P4R2-M2)", () => {
   beforeEach(async () => {
     await resetTestDatabase();
   });
@@ -125,7 +125,7 @@ describe("instance-only flags: feature.scim and feature.mcp (P4R2-M2)", () => {
     mockAuthenticatedSession(user);
     const { app } = createApp();
 
-    for (const key of ["feature.scim", "feature.mcp"]) {
+    for (const key of ["feature.scim", "feature.mcp", "feature.import"]) {
       const workspaceWrite = await agentRequest(
         app,
         `/api/workspaces/${workspace.id}/features`,
@@ -179,6 +179,7 @@ describe("instance-only flags: feature.scim and feature.mcp (P4R2-M2)", () => {
       ).features.map((feature) => feature.key);
       expect(keys).not.toContain("feature.scim");
       expect(keys).not.toContain("feature.mcp");
+      expect(keys).not.toContain("feature.import");
       expect(keys).toContain("feature.sla");
     }
 

@@ -846,9 +846,8 @@ repeats every year (`CAL-12`).
 | Delete | `sla_policy:manage`, as a pending-action request only (`PA-1`–`PA-15`); never a direct delete |
 
 Deliberately reused rather than a `service_calendar:*` capability of its own: a calendar
-has no independent lifecycle outside the SLA policies that reference it. The feature flag
-`feature.sla` is shared with [SLA](feature-contracts-p2.md#sla) for the same reason — a calendar editor is
-meaningless with SLA turned off.
+is workspace working time that SLA policies and managed services reference. Calendars do not
+depend on `feature.sla` (24 Dec 2026): a managed service needs one even while SLA is off.
 
 <a id="service-calendars-screens"></a>
 ### Screens
@@ -2020,7 +2019,7 @@ them; register a new audit-only action in the maintained catalogue before implem
 | `project.summary_updated` | The project summary (objective, scope, success criteria, status note) or lifecycle status is saved (`PATCH /api/project/{id}/summary`); record project/workspace ids, the changed field names and the before/after `status` only, never the summary text. Audit-only; no outbox event. |
 | `project_contract.set` | A project's contract and hour bank is created or changed (`PUT /api/project/{id}/contract`); record project/workspace ids, whether it was created, and the before/after period, contracted minutes, coverage and kickoff. Audit-only; no outbox event. |
 | `document_link.created` · `document_link.updated` | A project Documents entry is added (`POST /api/project/{id}/document-links`) or edited (`PATCH /api/project/{id}/document-links/{documentLinkId}`); record project/workspace ids, the entry id, its kind, the changed field names and the before/after customer visibility, never the title, address or description. Deletion stays a pending action. Audit-only; no outbox event. |
-| `milestone.visibility_changed` | A project milestone is shown to or hidden from the customer portal (`PATCH /api/project/{id}/milestones/{milestoneId}`, or `POST` with `customerVisible: false`); record project/workspace ids, the milestone id and the before/after `customerVisible` only, never the name or date. Setting the same value again is not a change. Audit-only; no outbox event. |
+| `milestone.visibility_changed` | A project milestone is shown to or hidden from the customer portal (`PATCH /api/project/{id}/milestones/{milestoneId}`, or `POST` with `customerVisible: true`); record project/workspace ids, the milestone id and the before/after `customerVisible` only, never the name or date. Setting the same value again is not a change. Audit-only; no outbox event. |
 | `request_type.created` · `request_type.updated` · `request_type.published` · `request_type.unpublished` | Request-type lifecycle. Record safe request type/workspace identifiers and a closed changed-field list; never store the form schema, labels, customer answers, or raw request body. Audit-only; no outbox event. |
 | `request_type.group_order_updated` | Workspace catalogue group ordering changes. Record the workspace identifier, versions, group counts and closed `groupOrder` changed-field marker; never raw group labels or form data. Audit-only; no outbox event. |
 | `submission.claimed` | A triager claims a submission; record submission reference and the actor id. Audit-only; no outbox event. |

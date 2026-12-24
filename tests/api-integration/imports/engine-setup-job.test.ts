@@ -5,12 +5,16 @@
  */
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import db from "../../../apps/api/src/database";
-import { unregisterImportAdapter } from "../../../apps/api/src/imports/engine/adapter";
+import db, { schema } from "../../../apps/api/src/database";
+import {
+  registerImportAdapter,
+  unregisterImportAdapter,
+} from "../../../apps/api/src/imports/engine/adapter";
 import { setImportEngineAutoStart } from "../../../apps/api/src/imports/engine/runner";
 import { runSetupJob } from "../../../apps/api/src/imports/engine/setup-job";
 import {
   clearFakeFixtures,
+  createFakeAdapter,
   fakeDiscovers,
   fakeReads,
 } from "../../../apps/api/src/imports/engine/test-adapter";
@@ -130,6 +134,38 @@ describe("background setup job (P6-R1-06)", () => {
       200,
     );
     expect(mapping.discovery).toMatchObject({ totalRecords: 25 });
+  });
+
+  it("discovery stops reading at the next page once imports are turned off", async () => {
+    const f = await engineFixture();
+    setFakeFixture("off-mid-discover", {
+      records: makeRecords(f.type.key, 5),
+    });
+    const { app } = createApp();
+    const { run } = await startRun(app, f, "off-mid-discover");
+    let keptReading = false;
+    unregisterImportAdapter("import.mcp");
+    registerImportAdapter("import.mcp", () => ({
+      ...createFakeAdapter("import.mcp", 10),
+      async discover(_connection, hooks) {
+        await hooks?.onProgress?.({ pages: 1, records: 10 });
+        await db.insert(schema.instanceFeatureFlagTable).values({
+          featureKey: "feature.import",
+          enabled: false,
+        });
+        await hooks?.onProgress?.({ pages: 2, records: 20 });
+        keptReading = true;
+        return { facets: [], counts: {}, totalRecords: 20 };
+      },
+    }));
+    await call(app, f.key, `/api/imports/${run.id}/discover`, post(), 202);
+    await runSetupJob(run.id);
+    expect(keptReading).toBe(false);
+    expect((await engine(app, f.key, run.id)).job).toMatchObject({
+      kind: "discover",
+      status: "failed",
+      failure: "authority_lost",
+    });
   });
 
   it("a dry-run request while one runs returns its state; a second worker is idle; each page is read once", async () => {

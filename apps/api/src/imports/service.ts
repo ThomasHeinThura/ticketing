@@ -15,6 +15,7 @@ import {
   importLossTable,
 } from "../database/schema-imports";
 import { enqueueOutboxEvent, eventScope } from "../events/outbox";
+import { instanceFeatureEnabled } from "../feature-flag/enforce";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
 import { lockInstanceAdminSerialization } from "../instance/users/repository";
@@ -2723,6 +2724,9 @@ export async function drainImportAttachmentJobs(
     return pending === undefined || pending.has(importAttachmentJobKey(job));
   });
   if (!jobs.length) return { written: 0, losses: [], retrying: 0 };
+  // Imports turned off: nothing is downloaded or stored, and the jobs stay pending for later.
+  if (!(await instanceFeatureEnabled("feature.import")))
+    return { written: 0, losses: [], retrying: 0 };
   let written = 0;
   const losses: ImportLoss[] = [];
   // Transient failures: kept in the pending ledger for another pass until the attempt limit.
