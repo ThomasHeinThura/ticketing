@@ -13,6 +13,7 @@ import {
 import { assertOrganisationStorageQuota } from "../../attachment/storage-quota";
 import db, { schema } from "../../database";
 import type { Transaction } from "../../database/executor";
+import { instanceFeatureEnabled } from "../../feature-flag/enforce";
 import {
   buildAttachmentStorageKey,
   deleteStorageObject,
@@ -220,6 +221,8 @@ export type ImportAttachmentOutcome = {
   losses: ImportLoss[];
   /** Jobs that failed in a way worth retrying, with the loss to report once attempts run out. */
   retry: { job: ImportAttachmentJob; loss: ImportLoss }[];
+  /** Jobs not started because imports were turned off. They stay pending, with no attempt used. */
+  deferred: ImportAttachmentJob[];
 };
 
 /**
@@ -238,11 +241,16 @@ export async function processImportAttachmentJobs(
     skipped: 0,
     losses: [],
     retry: [],
+    deferred: [],
   };
   if (!jobs.length) return outcome;
   const [settings] = await getAttachmentSettings(db);
   const maxBytes = settings?.maxBytes ?? FALLBACK_MAX_BYTES;
-  for (const job of jobs) {
+  for (const [index, job] of jobs.entries()) {
+    if (!(await instanceFeatureEnabled("feature.import"))) {
+      outcome.deferred = jobs.slice(index);
+      break;
+    }
     const result = await processOne(job, maxBytes, options.auth ?? null);
     if (result === "written") outcome.written += 1;
     else if (result === "duplicate") outcome.skipped += 1;

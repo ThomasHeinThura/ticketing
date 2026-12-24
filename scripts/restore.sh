@@ -188,17 +188,17 @@ esac
 
 dc() { docker compose "${COMPOSE_FILES[@]}" "$@"; }
 
-# The restore starts the application. An image already on this host was verified when deploy.sh
-# pulled it, so recovery works offline; any other image is verified before anything changes.
+# The restore starts the application. deploy.sh records an image in .env only after verifying it,
+# so that image, still on this host, needs no network. Any other image is verified first.
 if [[ "$MODE" = production || "$MODE" = sit || "$MODE" = uat ]]; then
   IMAGE_REPOSITORY="${TASKDESK_IMAGE:-ghcr.io/thomasheinthura/taskdesk}"
   IMAGE_TAG="${START_IMAGE_TAG:-${TASKDESK_IMAGE_TAG:-}}"
   IMAGE_DIGEST="${START_IMAGE_DIGEST:-${TASKDESK_IMAGE_DIGEST:-}}"
-  [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { printf 'xx no image digest to start: set TASKDESK_IMAGE_DIGEST or pass --image-tag and --image-digest\n' >&2; exit 1; }
-  if ! docker image inspect "${IMAGE_REPOSITORY}@${IMAGE_DIGEST}" >/dev/null 2>&1; then
+  [[ -n "$IMAGE_TAG" && "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { printf 'xx no image tag and digest to start: set TASKDESK_IMAGE_TAG and TASKDESK_IMAGE_DIGEST or pass --image-tag and --image-digest\n' >&2; exit 1; }
+  if [ -n "$START_IMAGE_DIGEST" ] || ! docker image inspect "${IMAGE_REPOSITORY}@${IMAGE_DIGEST}" >/dev/null 2>&1; then
     COSIGN_IDENTITY="${TASKDESK_COSIGN_IDENTITY:-https://github.com/ThomasHeinThura/ticketing/.github/workflows/release.yml@refs/heads/main}"
     [[ "$IMAGE_REPOSITORY" = ghcr.io/thomasheinthura/taskdesk || -n "${TASKDESK_COSIGN_IDENTITY:-}" ]] || { printf 'xx TASKDESK_IMAGE needs TASKDESK_COSIGN_IDENTITY\n' >&2; exit 1; }
-    command -v cosign >/dev/null 2>&1 || { printf 'xx the image is not on this host and cosign is not installed, so it cannot be verified\n' >&2; exit 1; }
+    command -v cosign >/dev/null 2>&1 || { printf 'xx cosign is not installed, so the image cannot be verified\n' >&2; exit 1; }
     printf '==> Verifying the image signature\n'
     cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity "$COSIGN_IDENTITY" --annotations "tag=${IMAGE_TAG}" "${IMAGE_REPOSITORY}@${IMAGE_DIGEST}" >/dev/null || { printf 'xx signature verification failed; nothing has changed\n' >&2; exit 1; }
   fi

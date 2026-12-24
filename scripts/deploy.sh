@@ -401,11 +401,20 @@ resolve_and_verify_image() {
   export TASKDESK_IMAGE_DIGEST
   verify_signature "${IMAGE_REPOSITORY}@${digest}"
   # An overlay can name another image; what Compose will run must be what was verified.
-  local images
-  images="$(dc config --images migrate taskdesk)" || die "could not read the images Compose will run"
-  [ "$(printf '%s\n' "$images" | awk -v repo="$IMAGE_REPOSITORY" -v digest="@$digest" \
-    'index($0, repo) == 1 && substr($0, length($0) - length(digest) + 1) == digest' | wc -l)" -ge 2 ] \
-    || die "the selected overlay runs a different image for migrate or taskdesk than the verified ${IMAGE_REPOSITORY}@${digest}. Nothing has changed."
+  local service found config
+  config="$(dc config)" || die "could not read the Compose configuration"
+  for service in migrate taskdesk; do
+    # Compose prints canonical YAML: services at two spaces, their keys at four.
+    found="$(printf '%s\n' "$config" | awk -v name="  $service:" '
+      /^[^ ]/ { in_services = ($0 == "services:"); in_service = 0 }
+      in_services && /^  [^ ]/ { in_service = ($0 == name) }
+      in_service && /^    build:/ { print "build" }
+      in_service && /^    image: / { print $2 }')"
+    case "$found" in
+      "${IMAGE_REPOSITORY}@${digest}" | "${IMAGE_REPOSITORY}:"*"@${digest}") ;;
+      *) die "the selected overlay does not run the verified ${IMAGE_REPOSITORY}@${digest} for ${service}. Nothing has changed." ;;
+    esac
+  done
 }
 
 # ---------------------------------------------------------------------------

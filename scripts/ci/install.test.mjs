@@ -227,11 +227,11 @@ if [[ "\${FAKE_DOCKER_FULL:-0}" == 1 ]]; then
         exit 0
         ;;
       config)
-        # Same shape as real Compose: one line per service, dependencies included.
-        if [[ "\${args[*]}" == *--images* ]]; then
-          ref="\${TASKDESK_IMAGE:-ghcr.io/thomasheinthura/taskdesk}:\${TASKDESK_IMAGE_TAG:-v2.1.0}@\${TASKDESK_IMAGE_DIGEST:-}"
-          printf '%s\\n%s\\npostgres:18-alpine\\n' "$ref" "\${FAKE_OVERLAY_IMAGE:-$ref}"
-        fi
+        # Same shape as real Compose: canonical YAML, dependencies included.
+        ref="\${TASKDESK_IMAGE:-ghcr.io/thomasheinthura/taskdesk}:\${TASKDESK_IMAGE_TAG:-v2.1.0}@\${TASKDESK_IMAGE_DIGEST:-}"
+        printf 'name: taskdesk\\nservices:\\n  helper:\\n    image: %s\\n  migrate:\\n    image: %s\\n  taskdesk:\\n%s    image: %s\\nnetworks:\\n  taskdesk:\\n    name: x\\n' "$ref" "\${FAKE_MIGRATE_IMAGE:-$ref}" "\${FAKE_BUILD:+    build:
+      context: .
+}" "\${FAKE_APP_IMAGE:-$ref}"
         exit 0
         ;;
       logs) printf 'setup url: https://ticket.example.test/setup\\n'; exit 0 ;;
@@ -497,15 +497,31 @@ test("production install derives the digest from the sha256 of the raw registry 
   assert.doesNotMatch(dockerLog, /imagetools inspect ghcr[^\n]*$/m);
 });
 
-test("production install refuses an overlay image other than the verified one", async (t) => {
-  const { result, read } = await productionRun(t, {
-    FAKE_OVERLAY_IMAGE: "registry.example.test/other/app:latest",
+for (const [label, env, service] of [
+  [
+    "a different migrate image, even when a dependency uses the verified one",
+    { FAKE_MIGRATE_IMAGE: "registry.example.test/other/app:latest" },
+    "migrate",
+  ],
+  [
+    "a different application image",
+    {
+      FAKE_APP_IMAGE: `ghcr.io/thomasheinthura/taskdesk@sha256:${"0".repeat(64)}`,
+    },
+    "taskdesk",
+  ],
+  ["a local build of the application", { FAKE_BUILD: "1" }, "taskdesk"],
+]) {
+  test(`production install refuses an overlay with ${label}`, async (t) => {
+    const { result, read } = await productionRun(t, env);
+    assert.notEqual(result.status, 0);
+    assert.match(
+      result.stderr,
+      new RegExp(`does not run the verified .* for ${service}`),
+    );
+    assert.doesNotMatch(await read("docker.log"), / (pull|up|run)( |$)/m);
   });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /overlay runs a different image/);
-  const dockerLog = await read("docker.log");
-  assert.doesNotMatch(dockerLog, / (pull|up|run)( |$)/m);
-});
+}
 
 for (const [label, env, message] of [
   [

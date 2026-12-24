@@ -1,6 +1,6 @@
 # Current status
 
-**Current (25 Dec 2026).** `main` is at `c8ceb650b`: the seven `v2.1.0` PRs (`#1530`–`#1536`) plus the release-audit fixes (`#1537`). `v2.1.0` is not tagged yet. Production runs `v2.0.0` (`b1f602680`).
+**Current (25 Dec 2026).** `main` is at `c8ceb650b`: the seven `v2.1.0` PRs (`#1530`–`#1536`) plus the release-audit fixes (`#1537`). `v2.1.0` is not tagged yet.
 
 Before the tag, three pull requests bring in the changes Thomas approved on 24 Dec ([decisions](technical/design-and-decisions.md#decisions-2026-12-24), [audit report](archive/reports/decision-audit-2026-12-24.md)):
 

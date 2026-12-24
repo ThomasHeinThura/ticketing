@@ -210,8 +210,14 @@ for (const script of ["backup.sh", "restore.sh"]) {
   });
 }
 
-for (const [name, overrides, message] of [
-  ["without a digest", {}, /no image digest to start/],
+for (const [name, overrides, message, extra = []] of [
+  ["without a digest", {}, /no image tag and digest to start/],
+  [
+    "when a requested image is on the host but its signature fails",
+    { COSIGN_RC: "1" },
+    /signature verification failed; nothing has changed/,
+    ["--image-tag", "v1.2.2", "--image-digest", `sha256:${"f".repeat(64)}`],
+  ],
   [
     "when the image is not on the host and its signature fails",
     {
@@ -235,7 +241,7 @@ for (const [name, overrides, message] of [
       );
       const result = f.run(
         "restore.sh",
-        ["--backup", f.backup, "--confirm", "--mode", "production"],
+        ["--backup", f.backup, "--confirm", "--mode", "production", ...extra],
         overrides,
       );
       assert.notEqual(result.status, 0);
@@ -371,7 +377,10 @@ for (const mode of ["sit", "uat"]) {
       const result = f.run(
         "restore.sh",
         ["--backup", f.backup, "--confirm", "--mode", mode],
-        { TASKDESK_IMAGE_DIGEST: `sha256:${"e".repeat(64)}` },
+        {
+          TASKDESK_IMAGE_TAG: "v1.2.3",
+          TASKDESK_IMAGE_DIGEST: `sha256:${"e".repeat(64)}`,
+        },
       );
       assert.equal(result.status, 0, result.stderr);
       assert.ok(result.calls.includes(`-f deploy/compose.${mode}.yml`));

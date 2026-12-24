@@ -169,7 +169,7 @@ async function mockBackend(page: Page) {
         }),
       );
     }
-    if (path.endsWith("/settings-inheritance")) {
+    if (path.endsWith("/settings/inheritance")) {
       const inherited = {
         mode: "inherit",
         overrideId: null,
