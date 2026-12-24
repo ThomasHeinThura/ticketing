@@ -508,6 +508,7 @@ export function parseProjectBacklogSearchFromQueryString(
 export const AGENT_INBOX_FILTERS = [
   "all",
   "unread",
+  "read",
   "mentions",
   "assignments",
 ] as const;
@@ -526,13 +527,13 @@ export function isProjectKind(value: unknown): value is ProjectKind {
 
 /**
  * S5: `kind` narrows the projects list to one engagement kind. `view` picks the projects
- * view: the default active list or a non-default one (`archived`, `deleted`). Legacy links
+ * view: the default active table or the grid/archived/deleted views. Legacy links
  * carried `?recovery=deleted`; that spelling still parses to the deleted view and is never
  * written again, so old links keep working. An explicit `kind=all` (#1476) is a valid deep
  * link and overrides the saved personal kind without ever writing it; an absent or invalid
  * kind falls back to the saved preference.
  */
-export type AgentHomeView = "archived" | "deleted";
+export type AgentHomeView = "archived" | "deleted" | "grid" | "table";
 export type AgentHomeKindFilter = ProjectKind | "all";
 export type AgentHomeSearch = {
   view?: AgentHomeView;
@@ -548,7 +549,10 @@ export function isAgentHomeKindFilter(
 export function parseAgentHomeSearch(raw: unknown): AgentHomeSearch {
   const value = (raw ?? {}) as Record<string, unknown>;
   const view =
-    value.view === "archived" || value.view === "deleted"
+    value.view === "archived" ||
+    value.view === "deleted" ||
+    value.view === "grid" ||
+    value.view === "table"
       ? value.view
       : value.recovery === "deleted"
         ? ("deleted" as const)
@@ -573,6 +577,7 @@ export function parseAgentHomeSearchFromQueryString(
 export function parseAgentInboxSearch(raw: unknown): AgentInboxSearch {
   const value = (raw ?? {}) as Record<string, unknown>;
   return value.filter === "unread" ||
+    value.filter === "read" ||
     value.filter === "mentions" ||
     value.filter === "assignments"
     ? { filter: value.filter }
@@ -1715,6 +1720,7 @@ export const routes = {
       return suffix ? `/agent/my-work?${suffix}` : "/agent/my-work";
     },
   },
+  agentAllTasks: { path: "/agent/all-tasks" as const },
   agentSearch: {
     path: "/agent/search" as const,
     build: (search: AgentGlobalSearch = {}) => {

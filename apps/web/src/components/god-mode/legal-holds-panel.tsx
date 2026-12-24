@@ -10,6 +10,13 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Combobox,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxPopup,
+  ComboboxStatus,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -68,6 +75,11 @@ function PlaceLegalHoldDialog({ onClose }: { onClose: () => void }) {
   const [scope, setScope] = useState<LegalHoldScope>("organisation");
   const [scopeId, setScopeId] = useState("");
   const [reason, setReason] = useState("");
+  const [userSearch, setUserSearch] = useState("");
+  const [selectedPerson, setSelectedPerson] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
 
   const organisationsQuery = useQuery({
     queryKey: ["god-mode", "organisations", "legal-hold-picker"],
@@ -77,8 +89,9 @@ function PlaceLegalHoldDialog({ onClose }: { onClose: () => void }) {
   });
 
   const usersQuery = useQuery({
-    queryKey: ["god-mode", "users", "legal-hold-picker"],
-    queryFn: () => getInstanceUsers({ limit: 50 }),
+    queryKey: ["god-mode", "users", "legal-hold-picker", userSearch],
+    queryFn: () =>
+      getInstanceUsers({ limit: 50, q: userSearch.trim() || undefined }),
     enabled: scope === "person",
     retry: false,
   });
@@ -149,6 +162,8 @@ function PlaceLegalHoldDialog({ onClose }: { onClose: () => void }) {
                 if (value === "organisation" || value === "person") {
                   setScope(value);
                   setScopeId("");
+                  setSelectedPerson(null);
+                  setUserSearch("");
                   placeMutation.reset();
                 }
               }}
@@ -201,40 +216,81 @@ function PlaceLegalHoldDialog({ onClose }: { onClose: () => void }) {
             </div>
           ) : null}
 
-          {scope === "person" && userOptions.length > 0 ? (
+          {scope === "person" ? (
             <div className="space-y-1.5">
               <Label htmlFor="legal-hold-person-picker">
                 {t("legalHolds.place.pickPerson")}
               </Label>
-              <Select
+              <Combobox
                 items={userOptions.map((user) => ({
-                  value: user.person?.id ?? user.id,
+                  id: user.person?.id ?? user.id,
                   label: `${user.name || user.email} (${user.email})`,
                 }))}
-                value={scopeId}
-                onValueChange={(value) => {
-                  if (typeof value === "string") {
-                    setScopeId(value);
-                    placeMutation.reset();
+                filter={null}
+                value={selectedPerson}
+                inputValue={userSearch}
+                itemToStringLabel={(item) => item?.label ?? ""}
+                isItemEqualToValue={(a, b) => a.id === b.id}
+                onInputValueChange={(nextInput, details) => {
+                  setUserSearch(nextInput);
+                  if (
+                    (details.reason === "input-change" ||
+                      details.reason === "input-clear") &&
+                    nextInput !== selectedPerson?.label
+                  ) {
+                    setSelectedPerson(null);
+                    setScopeId("");
                   }
                 }}
+                onValueChange={(nextItem) => {
+                  setSelectedPerson(nextItem);
+                  setScopeId(nextItem?.id ?? "");
+                  setUserSearch(nextItem?.label ?? "");
+                  placeMutation.reset();
+                }}
               >
-                <SelectTrigger id="legal-hold-person-picker">
-                  <SelectValue
-                    placeholder={t("legalHolds.place.pickPlaceholder")}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {userOptions.map((user) => {
-                    const targetId = user.person?.id ?? user.id;
-                    return (
-                      <SelectItem key={user.id} value={targetId}>
-                        {`${user.name || user.email} (${user.email})`}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
+                <ComboboxInput
+                  id="legal-hold-person-picker"
+                  placeholder={t("legalHolds.place.pickPlaceholder")}
+                  autoComplete="off"
+                  showTrigger
+                  triggerLabel={t("legalHolds.place.pickPerson")}
+                />
+                <ComboboxPopup>
+                  <ComboboxStatus>
+                    {usersQuery.isPending || usersQuery.isFetching
+                      ? t("common:empty.loading")
+                      : null}
+                  </ComboboxStatus>
+                  {usersQuery.isError ? (
+                    <div className="flex items-center gap-2 p-2 text-sm">
+                      <span>{t("legalHolds.place.peopleLoadError")}</span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void usersQuery.refetch()}
+                      >
+                        {t("common:actions.retry")}
+                      </Button>
+                    </div>
+                  ) : null}
+                  <ComboboxList>
+                    {(item: { id: string; label: string }) => (
+                      <ComboboxItem key={item.id} value={item}>
+                        {item.label}
+                      </ComboboxItem>
+                    )}
+                  </ComboboxList>
+                  {!usersQuery.isPending &&
+                  !usersQuery.isFetching &&
+                  !usersQuery.isError &&
+                  userOptions.length === 0 ? (
+                    <ComboboxEmpty>
+                      {t("legalHolds.place.peopleEmpty")}
+                    </ComboboxEmpty>
+                  ) : null}
+                </ComboboxPopup>
+              </Combobox>
             </div>
           ) : null}
 
@@ -254,6 +310,8 @@ function PlaceLegalHoldDialog({ onClose }: { onClose: () => void }) {
               }
               onChange={(event) => {
                 setScopeId(event.target.value);
+                if (event.target.value !== selectedPerson?.id)
+                  setSelectedPerson(null);
                 if (placeMutation.error) placeMutation.reset();
               }}
             />

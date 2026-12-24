@@ -42,7 +42,7 @@ const NotificationDropdown = forwardRef<NotificationDropdownRef>(
     const [showClearDialog, setShowClearDialog] = useState(false);
     const [clearDialogMounted, setClearDialogMounted] = useState(false);
 
-    const { mutate: clearAll } = useClearNotifications();
+    const clearAll = useClearNotifications();
 
     const setOpen = (open: boolean) => {
       setIsOpen(open);
@@ -54,8 +54,10 @@ const NotificationDropdown = forwardRef<NotificationDropdownRef>(
     }));
 
     const handleClearAll = () => {
-      clearAll();
-      setShowClearDialog(false);
+      void clearAll
+        .mutateAsync("all")
+        .then(() => setShowClearDialog(false))
+        .catch(() => {});
     };
 
     useRegisterShortcuts({
@@ -109,6 +111,7 @@ const NotificationDropdown = forwardRef<NotificationDropdownRef>(
             >
               <NotificationMenu
                 onClearAll={() => {
+                  clearAll.reset();
                   setClearDialogMounted(true);
                   setShowClearDialog(true);
                 }}
@@ -122,6 +125,8 @@ const NotificationDropdown = forwardRef<NotificationDropdownRef>(
             <NotificationClearDialog
               open={showClearDialog}
               onOpenChange={setShowClearDialog}
+              isPending={clearAll.isPending}
+              error={clearAll.isError}
               onConfirm={handleClearAll}
             />
           </NamespaceBoundary>

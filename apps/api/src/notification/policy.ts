@@ -117,4 +117,14 @@ export const notificationPolicies = {
         "deletes every one of the caller's own notifications; the route names no person parameter because the caller is the person",
     },
   },
+  "POST /api/notification/clear-read": {
+    authenticated: true,
+    self: true,
+    sessionOnly: true,
+    personParam: {
+      exempt: "no_person_parameter",
+      reason:
+        "deletes the caller's reachable read notifications; the route names no person parameter because the caller is the person",
+    },
+  },
 } as const satisfies PolicyMap;

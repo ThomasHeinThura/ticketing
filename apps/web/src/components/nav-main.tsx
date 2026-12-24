@@ -23,6 +23,7 @@ import {
   Inbox,
   LayoutGrid,
   ListFilter,
+  ListTodo,
 } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -154,6 +155,13 @@ export function NavMain() {
       title: t("navigation:sidebar.myWork"),
       url: routes.agentMyWork.path,
       isActive: path === routes.agentMyWork.path,
+      badge: null,
+    },
+    {
+      icon: ListTodo,
+      title: t("navigation:allTasks.title"),
+      url: routes.agentAllTasks.path,
+      isActive: path === routes.agentAllTasks.path,
       badge: null,
     },
     ...(triageOn

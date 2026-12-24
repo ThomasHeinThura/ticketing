@@ -173,3 +173,23 @@ describe("legacy task notification (never opens an old task URL)", () => {
     expect(mocks.markAsRead).toHaveBeenCalledExactlyOnceWith("n-comment");
   });
 });
+
+describe("budget threshold notification", () => {
+  it("opens the linked project's budget settings", async () => {
+    mocks.notifications = [
+      {
+        ...base,
+        id: "n-budget",
+        type: "budget_threshold_reached",
+        kind: "budget.threshold_reached",
+        resourceType: "project",
+        resourceId: "project-42",
+      },
+    ];
+    const menu = await openMenu();
+    fireEvent.click(within(menu).getByText(/budget_threshold_reached/));
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      href: "/dashboard/settings/projects/project-42/budget",
+    });
+  });
+});

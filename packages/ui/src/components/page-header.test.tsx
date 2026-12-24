@@ -112,6 +112,14 @@ describe("PageHeader", () => {
     ).toBeTruthy();
   });
 
+  it("renders titleMeta beside the heading without changing the heading accessible name", () => {
+    render(<PageHeader title="Visual rollout" titleMeta={<span>VIS</span>} />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Visual rollout" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("VIS")).toBeInTheDocument();
+  });
+
   it("has no accessibility violations", async () => {
     const { baseElement } = render(
       <PageHeader

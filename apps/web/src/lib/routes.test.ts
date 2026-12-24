@@ -212,6 +212,17 @@ describe("routes.agentHome", () => {
     expect(parseAgentHomeSearch({ kind: "catalogue" })).toEqual({});
   });
 
+  it("round-trips the Projects Home grid and table URL views", () => {
+    expect(routes.agentHome.build({ view: "grid" })).toBe("/agent?view=grid");
+    expect(routes.agentHome.build({ view: "table" })).toBe("/agent?view=table");
+    expect(parseAgentHomeSearchFromQueryString("?view=table&kind=all")).toEqual(
+      {
+        view: "table",
+        kind: "all",
+      },
+    );
+  });
+
   it("accepts an explicit kind=all deep link and drops invalid kinds", () => {
     expect(routes.agentHome.build({ kind: "all" })).toBe("/agent?kind=all");
     expect(parseAgentHomeSearch({ kind: "all" })).toEqual({ kind: "all" });

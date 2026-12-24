@@ -931,6 +931,10 @@ describe("work-item list realtime composition", () => {
       queryKey: ["work-items", "detail", "WI-CLEANUP"],
       refetchType: "none",
     });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ["my-work"],
+      refetchType: "none",
+    });
     act(() =>
       socket.frame({
         type: "work_item.updated",
@@ -940,7 +944,7 @@ describe("work-item list realtime composition", () => {
       }),
     );
     await new Promise((resolve) => setTimeout(resolve, 175));
-    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledTimes(3);
     expect(mocks.getWorkItems).not.toHaveBeenCalled();
     expect(mocks.getWorkItem).not.toHaveBeenCalled();
     expect(mocks.getActivity).not.toHaveBeenCalled();
@@ -1632,6 +1636,30 @@ describe("work-item list realtime composition", () => {
     expect(invalidateSpy).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: ["work-items"] }),
     );
+  });
+
+  it("increases reconnect backoff after post-open closes before subscription acknowledgement", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(new QueryClient()),
+    });
+
+    for (const [delay, nextCount] of [
+      [500, 2],
+      [1_000, 3],
+    ] as const) {
+      const socket = MockWebSocket.instances.at(-1);
+      if (!socket) throw new Error("Expected a native socket");
+      act(() => socket.open());
+      // No `subscribed` acknowledgement: the next open must retain the retry count.
+      act(() => socket.close());
+      const count = MockWebSocket.instances.length;
+      act(() => vi.advanceTimersByTime(delay - 1));
+      expect(MockWebSocket.instances).toHaveLength(count);
+      act(() => vi.advanceTimersByTime(1));
+      expect(MockWebSocket.instances).toHaveLength(nextCount);
+    }
   });
 
   it("pauses retries cleanly when a session-expiry close confirms signed out", async () => {

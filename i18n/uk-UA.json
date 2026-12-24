@@ -2620,7 +2620,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Прочитані",
+			"clearRead": "Очистити прочитані",
+			"emptyRead": "Немає прочитаних сповіщень",
+			"preview": "Попередній перегляд сповіщення",
+			"openTarget": "Відкрити ціль",
+			"projectBudget": "Відкрити бюджет проєкту"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2644,6 +2650,11 @@
 		"openNotifications": "Відкрити сповіщення",
 		"settingsSearch": {
 			"title": "Налаштування"
+		},
+		"allTasks": {
+			"title": "Усі завдання",
+			"emptyTitle": "Завдань не знайдено",
+			"emptyDescription": "У цій робочій області немає доступних завдань."
 		}
 	},
 	"notifications": {
@@ -2715,7 +2726,10 @@
 			"days_few": "{{count}} дні",
 			"days_many": "{{count}} днів",
 			"days_other": "{{count}} днів"
-		}
+		},
+		"clearReadDialogTitle": "Очистити прочитані сповіщення?",
+		"clearReadDialogDescription": "Прочитані сповіщення буде видалено назавжди. Непрочитані залишаться у вхідних.",
+		"clearError": "Не вдалося очистити сповіщення. Спробуйте ще раз."
 	},
 	"activity": {
 		"assignedToSelf": "призначив {{term_work_item_one}} собі",
@@ -3497,7 +3511,17 @@
 			"saveTooLarge": "Це впорядкування завелике для збереження.",
 			"saveFailed": "Не вдалося зберегти порядок. Спробуйте ще раз.",
 			"savePending": "Ще не збережено. Повторна спроба відбудеться під час наступної синхронізації.",
-			"saveTooLargeDrag": "{{name}} не було переміщено, оскільки це впорядкування завелике для збереження."
+			"saveTooLargeDrag": "{{name}} не було переміщено, оскільки це впорядкування завелике для збереження.",
+			"listView": "Список проєктів",
+			"gridView": "Сітка",
+			"tableView": "Таблиця",
+			"openProject": "Відкрити {{name}}",
+			"totalWorkItems": "робочі елементи",
+			"summary": {
+				"active": "Активні проєкти",
+				"overdueProjects": "Проєкти з простроченими завданнями",
+				"atRisk": "Проєкти під загрозою"
+			}
 		},
 		"search": {
 			"pageTitle": "Пошук",
@@ -6881,7 +6905,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "Не вдалося завантажити людей.",
+				"peopleEmpty": "За вашим запитом нікого не знайдено."
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

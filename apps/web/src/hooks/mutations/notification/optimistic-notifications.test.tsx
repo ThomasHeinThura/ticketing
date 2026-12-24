@@ -4,6 +4,8 @@ import { createElement, type PropsWithChildren } from "react";
 import { describe, expect, it, vi } from "vitest";
 import useGetNotifications from "@/hooks/queries/notification/use-get-notifications";
 import { toast } from "@/lib/toast";
+import type { Notification } from "@/types/notification";
+import { projectNotifications } from "./optimistic-notifications";
 import useMarkAll from "./use-mark-all-notifications-as-read";
 import useMarkRead from "./use-mark-notification-as-read";
 import useMarkUnread from "./use-mark-notification-as-unread";
@@ -78,6 +80,67 @@ function setup(read: boolean) {
 }
 
 describe("optimistic inbox", () => {
+  it("projects read and unread changes into the read filter", () => {
+    const first = { id: "n1", isRead: true, type: "task_comment" };
+    const second = { id: "n2", isRead: true, type: "task_comment" };
+    const data = {
+      pages: [
+        {
+          data: [first, second],
+          unreadCount: 0,
+          hasMore: false,
+          nextCursor: null,
+        },
+      ],
+      pageParams: [undefined],
+    };
+    const unread = projectNotifications(
+      data as Parameters<typeof projectNotifications>[0],
+      [{ id: "n1", read: false }],
+      "read",
+      [first, second] as Notification[],
+    );
+    expect(unread?.pages[0]?.data.map((item) => item.id)).toEqual(["n2"]);
+    const read = projectNotifications(
+      {
+        ...data,
+        pages: [{ ...data.pages[0], data: [second] }],
+      } as Parameters<typeof projectNotifications>[0],
+      [{ id: "n1", read: true }],
+      "read",
+      [first, second] as Notification[],
+    );
+    expect(read?.pages[0]?.data.map((item) => item.id)).toEqual(["n1", "n2"]);
+  });
+  it("does not prepend already-read older rows on mark-all", () => {
+    const newer = {
+      id: "newer",
+      isRead: true,
+      type: "task_comment",
+    } as Notification;
+    const older = {
+      id: "older",
+      isRead: true,
+      type: "task_comment",
+    } as Notification;
+    const projected = projectNotifications(
+      {
+        pages: [
+          {
+            data: [newer],
+            unreadCount: 0,
+            hasMore: true,
+            nextCursor: "older-page",
+          },
+        ],
+        pageParams: [undefined],
+      },
+      [{ read: true, knownAtStart: new Set(["older"]) }],
+      "read",
+      [newer, older],
+    );
+    expect(projected?.pages[0]?.data.map((item) => item.id)).toEqual(["newer"]);
+  });
   it("reconciles mark-all after an unseen read and unseen new notification leave the aggregate unchanged", async () => {
     const request = deferred();
     const { result, client, unmount } = setup(false);

@@ -76,6 +76,8 @@ vi.mock("@/hooks/queries/workspace-users/use-active-workspace-user", () => ({
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
     isCheckingPermissions: state.checking,
+    isActiveMemberLoading: state.memberLoading,
+    isPermissionCheckPaused: state.permissionsFetchStatus === "paused",
     isRefetchingPermissions: state.permissionsFetching,
     isPermissionError: state.permissionsError,
     permissionFetchStatus: state.permissionsFetchStatus,
@@ -366,6 +368,55 @@ describe("report builder save row (saved_view:create)", () => {
       await screen.findByRole("button", { name: "reports:builder.save" }),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("report-builder-read-only")).toBeNull();
+  });
+});
+
+describe("reports index permission loading", () => {
+  it.each(["403", "500"] as const)(
+    "keeps the directory usable after capabilities return %s",
+    async () => {
+      state.checking = true;
+      state.permissionsError = true;
+      state.caps = {};
+      render(withClient(<ReportsIndex search={{}} onSearchChange={vi.fn()} />));
+
+      expect(
+        await screen.findByRole("link", { name: "reports:index.dashboards" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: "reports:index.newCustom" }),
+      ).toBeNull();
+      expect(
+        screen.getByRole("heading", { name: "reports:index.saved" }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("holds header actions until delayed membership and capabilities settle", async () => {
+    state.memberLoading = true;
+    const view = render(
+      withClient(<ReportsIndex search={{}} onSearchChange={vi.fn()} />),
+    );
+    expect(
+      screen.queryByRole("link", { name: "reports:index.dashboards" }),
+    ).toBeNull();
+
+    state.memberLoading = false;
+    state.checking = true;
+    view.rerender(
+      withClient(<ReportsIndex search={{}} onSearchChange={vi.fn()} />),
+    );
+    expect(
+      screen.queryByRole("link", { name: "reports:index.dashboards" }),
+    ).toBeNull();
+
+    state.checking = false;
+    view.rerender(
+      withClient(<ReportsIndex search={{}} onSearchChange={vi.fn()} />),
+    );
+    expect(
+      await screen.findByRole("link", { name: "reports:index.dashboards" }),
+    ).toBeInTheDocument();
   });
 });
 

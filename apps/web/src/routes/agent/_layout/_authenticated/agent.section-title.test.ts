@@ -12,6 +12,7 @@ import { agentSectionTitleKey } from "./agent";
 
 describe("agent breadcrumb page names", () => {
   it.each([
+    ["/agent/all-tasks", "navigation:allTasks.title"],
     ["/agent/kb", "navigation:sidebar.knowledgeBase"],
     ["/agent/kb/abc", "navigation:sidebar.knowledgeBase"],
     ["/agent/reports", "navigation:sidebar.reports"],

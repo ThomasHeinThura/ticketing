@@ -61,7 +61,6 @@ import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
 import { projectOverviewOptions } from "@/hooks/queries/project/project-overview-options";
 import useGetProject from "@/hooks/queries/project/use-get-project";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
-import { cn } from "@/lib/cn";
 import { HttpError } from "@/lib/http-error";
 import { afterFirstPaint } from "@/lib/i18n/after-first-paint";
 import { formatPortalDuration } from "@/lib/portal-duration";
@@ -88,7 +87,6 @@ function Kpi({
   children,
   hint,
   testId,
-  className,
 }: {
   icon: ReactNode;
   label: string;
@@ -98,8 +96,8 @@ function Kpi({
   className?: string;
 }) {
   return (
-    <div
-      className={cn("min-w-0 px-4 py-4 sm:px-5.5 sm:py-4.5", className)}
+    <Card
+      className="min-w-0 border-border/80 px-4 py-4 sm:px-5.5 sm:py-4.5"
       data-testid={testId}
     >
       <div className="flex items-center gap-2 text-muted-foreground text-xs [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-info-foreground">
@@ -112,7 +110,7 @@ function Kpi({
       {hint ? (
         <div className="mt-1 text-muted-foreground text-xs">{hint}</div>
       ) : null}
-    </div>
+    </Card>
   );
 }
 
@@ -744,7 +742,7 @@ export function ProjectOverviewPage({
       {/* Six figures: two rows of three on wide screens inside one unified Card, never a short
           orphan row. The last two apply the portal home's work item rules (U-11) to every work
           item of the project; submissions awaiting or declined in triage are not counted here. */}
-      <Card className="grid grid-cols-2 gap-0 overflow-hidden p-0 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Kpi
           icon={<Activity aria-hidden="true" />}
           label={t("kpi.health")}
@@ -764,7 +762,6 @@ export function ProjectOverviewPage({
           icon={<CheckCircle2 aria-hidden="true" />}
           label={t("kpi.workComplete")}
           testId="project-kpi-work"
-          className="max-lg:border-t"
           hint={t("kpi.workBreakdown", {
             inProgress: counts.inProgress,
             waiting: counts.waiting,
@@ -790,7 +787,6 @@ export function ProjectOverviewPage({
           icon={<ListChecks aria-hidden="true" />}
           label={t("kpi.blocking")}
           testId="project-kpi-blocking"
-          className="border-t"
           hint={t("kpi.blockingOf", { count: counts.prerequisites })}
         >
           <span
@@ -807,7 +803,6 @@ export function ProjectOverviewPage({
           icon={<History aria-hidden="true" />}
           label={t("kpi.closed")}
           testId="project-kpi-closed"
-          className="border-t"
           hint={t("kpi.closedHint")}
         >
           {counts.closedLast30Days}
@@ -816,7 +811,6 @@ export function ProjectOverviewPage({
           icon={<Clock3 aria-hidden="true" />}
           label={t("kpi.firstResponse")}
           testId="project-kpi-first-response"
-          className="border-t"
           hint={
             !data.slaEnabled
               ? t("kpi.firstResponseOff")
@@ -834,7 +828,7 @@ export function ProjectOverviewPage({
             <span className="text-muted-foreground">—</span>
           )}
         </Kpi>
-      </Card>
+      </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">

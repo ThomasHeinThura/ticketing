@@ -2610,7 +2610,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Đã đọc",
+			"clearRead": "Xóa thông báo đã đọc",
+			"emptyRead": "Không có thông báo đã đọc",
+			"preview": "Xem trước thông báo",
+			"openTarget": "Mở đích đến",
+			"projectBudget": "Mở ngân sách dự án"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2634,6 +2640,11 @@
 		"openNotifications": "Mở thông báo",
 		"settingsSearch": {
 			"title": "Cài đặt"
+		},
+		"allTasks": {
+			"title": "Tất cả công việc",
+			"emptyTitle": "Không tìm thấy công việc",
+			"emptyDescription": "Không có công việc nào bạn có thể truy cập trong không gian làm việc này."
 		}
 	},
 	"notifications": {
@@ -2697,7 +2708,10 @@
 				"content": "Mã làm mới của \"{{clientName}}\" đã được dùng hai lần nên quyền truy cập đã bị thu hồi."
 			}
 		},
-		"newCount_one": "{{count}} new"
+		"newCount_one": "{{count}} new",
+		"clearReadDialogTitle": "Xóa thông báo đã đọc?",
+		"clearReadDialogDescription": "Thông báo đã đọc sẽ bị xóa vĩnh viễn. Thông báo chưa đọc vẫn còn trong hộp thư đến.",
+		"clearError": "Không thể xóa thông báo. Hãy thử lại."
 	},
 	"activity": {
 		"assignedToSelf": "đã tự giao công việc này cho mình",
@@ -3477,7 +3491,17 @@
 			"saveTooLarge": "Cách sắp xếp này quá lớn để lưu.",
 			"saveFailed": "Không thể lưu thứ tự. Hãy thử lại.",
 			"savePending": "Chưa lưu. Hệ thống sẽ thử lại ở lần đồng bộ tiếp theo.",
-			"saveTooLargeDrag": "Không thể di chuyển {{name}} vì cách sắp xếp này quá lớn để lưu."
+			"saveTooLargeDrag": "Không thể di chuyển {{name}} vì cách sắp xếp này quá lớn để lưu.",
+			"listView": "Dạng danh sách dự án",
+			"gridView": "Lưới",
+			"tableView": "Bảng",
+			"openProject": "Mở {{name}}",
+			"totalWorkItems": "mục công việc",
+			"summary": {
+				"active": "Dự án đang hoạt động",
+				"overdueProjects": "Dự án có công việc quá hạn",
+				"atRisk": "Dự án có rủi ro"
+			}
 		},
 		"search": {
 			"pageTitle": "Tìm kiếm",
@@ -6824,7 +6848,9 @@
 				"errorTitle": "Could not place legal hold",
 				"errorNotFound": "The specified organisation or person does not exist.",
 				"errorConflict": "An active legal hold already exists for this target.",
-				"errorGeneric": "The legal hold could not be saved. Try again."
+				"errorGeneric": "The legal hold could not be saved. Try again.",
+				"peopleLoadError": "Không thể tải danh sách người dùng.",
+				"peopleEmpty": "Không có người dùng nào khớp với tìm kiếm."
 			},
 			"lift": {
 				"title": "Lift legal hold",

@@ -16,6 +16,7 @@ import {
   InputGroupInput,
   LoadingStatus,
   PageContainer,
+  PageHeader,
   Skeleton,
   Table,
   TableBody,
@@ -123,12 +124,10 @@ export function PortalProjectsList({
   return (
     <PageContainer scroll={false} gutter="responsive" width="6xl">
       <PortalPageTitle title={t("projects.title")} />
-      <header className="flex flex-col gap-1 border-b border-border pb-4">
-        <h1 className="font-semibold text-xl/7">{t("projects.title")}</h1>
-        <p className="text-sm/5.5 text-muted-foreground">
-          {t("projects.description")}
-        </p>
-      </header>
+      <PageHeader
+        title={t("projects.title")}
+        description={t("projects.description")}
+      />
 
       {filterable ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

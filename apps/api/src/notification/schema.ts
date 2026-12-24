@@ -20,11 +20,17 @@ export const createNotificationBody = z.object({
 
 export const notificationInboxQuery = z
   .object({
-    filter: z.enum(["all", "unread", "mentions", "assignments"]).default("all"),
+    filter: z
+      .enum(["all", "unread", "read", "mentions", "assignments"])
+      .default("all"),
     limit: z
       .string()
       .regex(/^(?:[1-9]|[1-9][0-9]|100)$/)
       .optional(),
     cursor: z.string().min(1).max(512).optional(),
   })
+  .strict();
+
+export const clearNotificationsQuery = z
+  .object({ filter: z.enum(["all", "read"]).default("all") })
   .strict();

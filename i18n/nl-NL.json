@@ -2610,7 +2610,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Gelezen",
+			"clearRead": "Gelezen wissen",
+			"emptyRead": "Geen gelezen meldingen",
+			"preview": "Meldingvoorbeeld",
+			"openTarget": "Doel openen",
+			"projectBudget": "Projectbudget openen"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2634,6 +2640,11 @@
 		"openNotifications": "Meldingen openen",
 		"settingsSearch": {
 			"title": "Instellingen"
+		},
+		"allTasks": {
+			"title": "Alle taken",
+			"emptyTitle": "Geen taken gevonden",
+			"emptyDescription": "Er zijn geen toegankelijke taken in deze werkruimte."
 		}
 	},
 	"notifications": {
@@ -2697,7 +2708,10 @@
 			"hours_other": "{{count}} uur",
 			"days_one": "{{count}} dag",
 			"days_other": "{{count}} dagen"
-		}
+		},
+		"clearReadDialogTitle": "Gelezen meldingen wissen?",
+		"clearReadDialogDescription": "Je gelezen meldingen worden definitief verwijderd. Ongelezen meldingen blijven in je inbox.",
+		"clearError": "Meldingen wissen is mislukt. Probeer het opnieuw."
 	},
 	"activity": {
 		"assignedToSelf": "heeft de {{term_work_item_one}} aan zichzelf toegewezen",
@@ -3477,7 +3491,17 @@
 			"saveTooLarge": "Deze rangschikking is te groot om op te slaan.",
 			"saveFailed": "De volgorde kon niet worden opgeslagen. Probeer het opnieuw.",
 			"savePending": "Nog niet opgeslagen. Bij de volgende synchronisatie wordt het opnieuw geprobeerd.",
-			"saveTooLargeDrag": "{{name}} is niet verplaatst omdat deze rangschikking te groot is om op te slaan."
+			"saveTooLargeDrag": "{{name}} is niet verplaatst omdat deze rangschikking te groot is om op te slaan.",
+			"listView": "Projecten als lijst",
+			"gridView": "Raster",
+			"tableView": "Tabel",
+			"openProject": "{{name}} openen",
+			"totalWorkItems": "werkitems",
+			"summary": {
+				"active": "Actieve projecten",
+				"overdueProjects": "Projecten met achterstallig werk",
+				"atRisk": "Projecten met risico"
+			}
 		},
 		"search": {
 			"pageTitle": "Zoeken",
@@ -6825,7 +6849,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "Personen laden is mislukt.",
+				"peopleEmpty": "Geen personen gevonden die aan je zoekopdracht voldoen."
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

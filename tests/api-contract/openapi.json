@@ -31719,6 +31719,7 @@
               "enum": [
                 "all",
                 "unread",
+                "read",
                 "mentions",
                 "assignments"
               ],
@@ -32082,9 +32083,59 @@
         ],
         "summary": "Clear all",
         "description": "Permanently delete every notification for the current user. This cannot be undone.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "read"
+              ],
+              "default": "all"
+            },
+            "required": false,
+            "name": "filter",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
             "description": "All notifications cleared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationBulkResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "A browser session is required",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notification/clear-read": {
+      "post": {
+        "operationId": "clearReadNotifications",
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Clear read notifications",
+        "description": "Permanently delete the current user's reachable read notifications. Unread notifications stay in the inbox.",
+        "responses": {
+          "200": {
+            "description": "Read notifications cleared",
             "content": {
               "application/json": {
                 "schema": {

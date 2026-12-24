@@ -24,6 +24,7 @@ import {
   notificationSchema,
 } from "./response";
 import {
+  clearNotificationsQuery,
   createNotificationBody,
   notificationInboxQuery,
   notificationParam,
@@ -142,8 +143,24 @@ const clearAllRoute = createRoute({
   description:
     "Permanently delete every notification for the current user. This cannot be undone.",
   middleware: [requireSessionOnly()] as const,
+  request: { query: clearNotificationsQuery },
   responses: {
     200: jsonResponse("All notifications cleared", bulkResultSchema),
+    403: errorResponse("A browser session is required"),
+  },
+});
+
+const clearReadRoute = createRoute({
+  method: "post",
+  operationId: "clearReadNotifications",
+  path: "/clear-read",
+  tags: ["Notifications"],
+  summary: "Clear read notifications",
+  description:
+    "Permanently delete the current user's reachable read notifications. Unread notifications stay in the inbox.",
+  middleware: [requireSessionOnly()] as const,
+  responses: {
+    200: jsonResponse("Read notifications cleared", bulkResultSchema),
     403: errorResponse("A browser session is required"),
   },
 });
@@ -240,7 +257,13 @@ const notificationBase = apiRouter()
     c.json(await markAllNotificationsAsRead(c.get("userId")), 200),
   )
   .openapi(clearAllRoute, async (c) =>
-    c.json(await clearNotifications(c.get("userId")), 200),
+    c.json(
+      await clearNotifications(c.get("userId"), c.req.valid("query").filter),
+      200,
+    ),
+  )
+  .openapi(clearReadRoute, async (c) =>
+    c.json(await clearNotifications(c.get("userId"), "read"), 200),
   );
 
 // `workspace.created` is no longer handled here: the owner's notification is written in the

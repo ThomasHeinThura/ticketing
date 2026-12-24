@@ -169,6 +169,9 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
 
   useEffect(() => {
     if (!session?.user?.id || topics.length === 0) {
+      if (!session?.user?.id) {
+        queryClient.removeQueries({ queryKey: ["my-work"] });
+      }
       setConnection({ connectionKey, status: "idle" });
       return;
     }
@@ -254,6 +257,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       if (projectId && listProjectionMayChange) {
         queryKeys.push(["work-items", projectId]);
       }
+      if (listProjectionMayChange) queryKeys.push(["my-work"]);
 
       // The server delivers one matching topic per connection. A project topic
       // can therefore be the only frame for an event even when the socket also
@@ -391,9 +395,6 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       nextSocket.onopen = () => {
         if (isDisposed || socketRef.current !== nextSocket) return;
         opened = true;
-        retriesRef.current = 0;
-        opaqueCloseCount = 0;
-        sessionRefreshAttempted = false;
         for (const topic of selectedTopics) {
           nextSocket.send(JSON.stringify({ type: "subscribe", topic }));
         }
@@ -405,6 +406,10 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
         }, 30_000);
         void queryClient.invalidateQueries({
           queryKey: ["work-items"],
+          predicate: hasDisconnected ? refreshOnConnect : firstConnectPredicate,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ["my-work"],
           predicate: hasDisconnected ? refreshOnConnect : firstConnectPredicate,
         });
       };
@@ -420,6 +425,9 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
         if (frame.type === "subscribed") {
           if (frame.topic) unacknowledgedTopics.delete(frame.topic);
           if (unacknowledgedTopics.size === 0) {
+            retriesRef.current = 0;
+            opaqueCloseCount = 0;
+            sessionRefreshAttempted = false;
             hasOutage = false;
             setStatus("available");
             // A read that mounted between the open and the acknowledgement with a stale or
@@ -427,6 +435,10 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
             if (!hasDisconnected) {
               void queryClient.invalidateQueries({
                 queryKey: ["work-items"],
+                predicate: firstConnectPredicate,
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["my-work"],
                 predicate: firstConnectPredicate,
               });
             }

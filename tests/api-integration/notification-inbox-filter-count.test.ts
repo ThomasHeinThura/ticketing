@@ -1,19 +1,23 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
+import { createApp } from "../../apps/api/src/index";
 import {
   decodeNotificationInboxCursor,
+  deleteReadableNotifications,
   listVisibleNotificationInbox,
   markOwnReadableNotificationRead,
   markReadableNotificationsRead,
 } from "../../apps/api/src/notification/inbox.repository";
 import { grantCustomerOrganisationMembership } from "./helpers/approval-fixtures";
+import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
   createWorkspaceMember,
   grantProjectAccessForWorkspaceRole,
+  grantProjectRole,
   requireRow,
 } from "./helpers/fixtures";
 
@@ -340,6 +344,14 @@ describe("notification inbox server filters and unread count", () => {
         (row) => row.notification.type === "task_assignee_changed",
       ),
     ).toBe(true);
+    const read = await listVisibleNotificationInbox({
+      userId: member.user.id,
+      credentialCanReadTask: true,
+      filter: "read",
+      limit: 10,
+    });
+    expect(read.rows).toHaveLength(1);
+    expect(read.rows[0]?.notification.isRead).toBe(true);
 
     const storedNewest = newestRows[0];
     if (!storedNewest) throw new Error("Expected unread count fixture row");
@@ -348,6 +360,15 @@ describe("notification inbox server filters and unread count", () => {
       .from(schema.notificationTable)
       .where(and(eq(schema.notificationTable.id, storedNewest.id)));
     expect(stored?.isRead).toBe(true);
+    await deleteReadableNotifications(member.user.id, "read");
+    const afterClear = await listVisibleNotificationInbox({
+      userId: member.user.id,
+      credentialCanReadTask: true,
+      filter: "all",
+      limit: 100,
+    });
+    expect(afterClear.rows).toHaveLength(71);
+    expect(afterClear.rows.every((row) => !row.notification.isRead)).toBe(true);
   });
 
   it("NO-18: counts, pages, and marks only the customer's own linked requests", async () => {
@@ -559,5 +580,100 @@ describe("notification inbox server filters and unread count", () => {
         { id: otherForBulk.id, isRead: false },
       ]),
     );
+  });
+
+  it("clear-read deletes only the caller's reachable read notifications and requires a session", async () => {
+    const caller = await createWorkspaceMember({ role: "member" });
+    const reachableProject = await createProjectFixture({
+      workspaceId: caller.workspace.id,
+    });
+    await grantProjectRole(caller.user.id, reachableProject.project.id, [
+      "work_item:read",
+    ]);
+    const reachableTask = await createTask(
+      reachableProject.project.id,
+      reachableProject.columns,
+    );
+    const other = await createWorkspaceMember({ role: "admin" });
+    const hiddenProject = await createProjectFixture({
+      workspaceId: other.workspace.id,
+    });
+    const hiddenTask = await createTask(
+      hiddenProject.project.id,
+      hiddenProject.columns,
+    );
+    const [read, unread, unreachableRead] = await Promise.all([
+      addTaskNotifications(caller.user.id, reachableTask.id, [
+        { type: "task_status_changed", isRead: true, date: new Date() },
+      ]),
+      addTaskNotifications(caller.user.id, reachableTask.id, [
+        { type: "task_status_changed", date: new Date() },
+      ]),
+      addTaskNotifications(caller.user.id, hiddenTask.id, [
+        { type: "task_status_changed", isRead: true, date: new Date() },
+      ]),
+    ]);
+    const otherRead = await addTaskNotifications(
+      other.user.id,
+      reachableTask.id,
+      [{ type: "task_status_changed", isRead: true, date: new Date() }],
+    );
+    mockAuthenticatedSession(caller.user);
+    const { app } = createApp();
+    const response = await app.request("/api/notification/clear-read", {
+      method: "POST",
+    });
+    expect(response.status).toBe(200);
+    const rows = await db
+      .select({ id: schema.notificationTable.id })
+      .from(schema.notificationTable)
+      .where(
+        inArray(
+          schema.notificationTable.id,
+          [read, unread, unreachableRead, otherRead].map(
+            (result, index) =>
+              requireRow(result, `notification fixture ${index}`).id,
+          ),
+        ),
+      );
+    const readId = requireRow(read, "read notification").id;
+    const unreadId = requireRow(unread, "unread notification").id;
+    const unreachableReadId = requireRow(
+      unreachableRead,
+      "unreachable read notification",
+    ).id;
+    const otherReadId = requireRow(
+      otherRead,
+      "other user's read notification",
+    ).id;
+    expect(rows.map((row) => row.id)).toEqual(
+      expect.arrayContaining([unreadId, unreachableReadId, otherReadId]),
+    );
+    expect(rows.map((row) => row.id)).not.toContain(readId);
+
+    const rawKey = `taskdesk_notification_test_${randomUUID()}`;
+    await db.insert(schema.apikeyTable).values({
+      referenceId: caller.user.id,
+      userId: caller.user.id,
+      key: createHash("sha256").update(rawKey).digest().toString("base64url"),
+      name: "clear-read integration key",
+      start: rawKey.slice(0, 12),
+      prefix: "taskdesk",
+      enabled: true,
+      permissions: JSON.stringify({ project: ["read"] }),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    mockAnonymousSession();
+    const keyResponse = await app.request("/api/notification/clear-read", {
+      method: "POST",
+      headers: { "x-api-key": rawKey },
+    });
+    expect(keyResponse.status).toBe(403);
+    const anonymousResponse = await app.request(
+      "/api/notification/clear-read",
+      { method: "POST" },
+    );
+    expect(anonymousResponse.status).toBe(401);
   });
 });

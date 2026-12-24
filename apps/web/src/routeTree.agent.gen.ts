@@ -30,6 +30,7 @@ import { Route as LayoutAuthenticatedOnboardingRouteImport } from './routes/agen
 import { Route as LayoutAuthenticatedProfileSetupRouteImport } from './routes/agent/_layout/_authenticated/profile-setup'
 import { Route as AgentGodModeSplatRouteImport } from './routes/agent/agent/god-mode/$'
 import { Route as InvitationAcceptInviteIdRouteImport } from './routes/agent/invitation/accept.$inviteId'
+import { Route as LayoutAuthenticatedAgentAllTasksRouteImport } from './routes/agent/_layout/_authenticated/agent/all-tasks'
 import { Route as LayoutAuthenticatedAgentDashboardRouteImport } from './routes/agent/_layout/_authenticated/agent/dashboard'
 import { Route as LayoutAuthenticatedAgentInboxRouteImport } from './routes/agent/_layout/_authenticated/agent/inbox'
 import { Route as LayoutAuthenticatedAgentKbRouteImport } from './routes/agent/_layout/_authenticated/agent/kb'
@@ -274,6 +275,12 @@ const InvitationAcceptInviteIdRoute =
     id: '/invitation/accept/$inviteId',
     path: '/invitation/accept/$inviteId',
     getParentRoute: () => rootRouteImport,
+  } as any)
+const LayoutAuthenticatedAgentAllTasksRoute =
+  LayoutAuthenticatedAgentAllTasksRouteImport.update({
+    id: '/all-tasks',
+    path: '/all-tasks',
+    getParentRoute: () => LayoutAuthenticatedAgentRoute,
   } as any)
 const LayoutAuthenticatedAgentDashboardRoute =
   LayoutAuthenticatedAgentDashboardRouteImport.update({
@@ -1172,6 +1179,7 @@ export interface FileRoutesByFullPath {
   '/profile-setup': typeof LayoutAuthenticatedProfileSetupRoute
   '/agent/god-mode/$': typeof AgentGodModeSplatRoute
   '/invitation/accept/$inviteId': typeof InvitationAcceptInviteIdRoute
+  '/agent/all-tasks': typeof LayoutAuthenticatedAgentAllTasksRoute
   '/agent/dashboard': typeof LayoutAuthenticatedAgentDashboardRoute
   '/agent/inbox': typeof LayoutAuthenticatedAgentInboxRoute
   '/agent/kb': typeof LayoutAuthenticatedAgentKbRoute
@@ -1325,6 +1333,7 @@ export interface FileRoutesByTo {
   '/profile-setup': typeof LayoutAuthenticatedProfileSetupRoute
   '/agent/god-mode/$': typeof AgentGodModeSplatRoute
   '/invitation/accept/$inviteId': typeof InvitationAcceptInviteIdRoute
+  '/agent/all-tasks': typeof LayoutAuthenticatedAgentAllTasksRoute
   '/agent/dashboard': typeof LayoutAuthenticatedAgentDashboardRoute
   '/agent/inbox': typeof LayoutAuthenticatedAgentInboxRoute
   '/agent/kb': typeof LayoutAuthenticatedAgentKbRoute
@@ -1479,6 +1488,7 @@ export interface FileRoutesById {
   '/_layout/_authenticated/profile-setup': typeof LayoutAuthenticatedProfileSetupRoute
   '/agent/god-mode/$': typeof AgentGodModeSplatRoute
   '/invitation/accept/$inviteId': typeof InvitationAcceptInviteIdRoute
+  '/_layout/_authenticated/agent/all-tasks': typeof LayoutAuthenticatedAgentAllTasksRoute
   '/_layout/_authenticated/agent/dashboard': typeof LayoutAuthenticatedAgentDashboardRoute
   '/_layout/_authenticated/agent/inbox': typeof LayoutAuthenticatedAgentInboxRoute
   '/_layout/_authenticated/agent/kb': typeof LayoutAuthenticatedAgentKbRoute
@@ -1636,6 +1646,7 @@ export interface FileRouteTypes {
     | '/profile-setup'
     | '/agent/god-mode/$'
     | '/invitation/accept/$inviteId'
+    | '/agent/all-tasks'
     | '/agent/dashboard'
     | '/agent/inbox'
     | '/agent/kb'
@@ -1789,6 +1800,7 @@ export interface FileRouteTypes {
     | '/profile-setup'
     | '/agent/god-mode/$'
     | '/invitation/accept/$inviteId'
+    | '/agent/all-tasks'
     | '/agent/dashboard'
     | '/agent/inbox'
     | '/agent/kb'
@@ -1942,6 +1954,7 @@ export interface FileRouteTypes {
     | '/_layout/_authenticated/profile-setup'
     | '/agent/god-mode/$'
     | '/invitation/accept/$inviteId'
+    | '/_layout/_authenticated/agent/all-tasks'
     | '/_layout/_authenticated/agent/dashboard'
     | '/_layout/_authenticated/agent/inbox'
     | '/_layout/_authenticated/agent/kb'
@@ -2236,6 +2249,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/invitation/accept/$inviteId'
       preLoaderRoute: typeof InvitationAcceptInviteIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_layout/_authenticated/agent/all-tasks': {
+      id: '/_layout/_authenticated/agent/all-tasks'
+      path: '/all-tasks'
+      fullPath: '/agent/all-tasks'
+      preLoaderRoute: typeof LayoutAuthenticatedAgentAllTasksRouteImport
+      parentRoute: typeof LayoutAuthenticatedAgentRoute
     }
     '/_layout/_authenticated/agent/dashboard': {
       id: '/_layout/_authenticated/agent/dashboard'
@@ -3313,6 +3333,7 @@ const LayoutAuthenticatedAgentServiceManagementServicesRouteWithChildren =
   )
 
 interface LayoutAuthenticatedAgentRouteChildren {
+  LayoutAuthenticatedAgentAllTasksRoute: typeof LayoutAuthenticatedAgentAllTasksRoute
   LayoutAuthenticatedAgentDashboardRoute: typeof LayoutAuthenticatedAgentDashboardRoute
   LayoutAuthenticatedAgentInboxRoute: typeof LayoutAuthenticatedAgentInboxRoute
   LayoutAuthenticatedAgentKbRoute: typeof LayoutAuthenticatedAgentKbRoute
@@ -3341,6 +3362,8 @@ interface LayoutAuthenticatedAgentRouteChildren {
 
 const LayoutAuthenticatedAgentRouteChildren: LayoutAuthenticatedAgentRouteChildren =
   {
+    LayoutAuthenticatedAgentAllTasksRoute:
+      LayoutAuthenticatedAgentAllTasksRoute,
     LayoutAuthenticatedAgentDashboardRoute:
       LayoutAuthenticatedAgentDashboardRoute,
     LayoutAuthenticatedAgentInboxRoute: LayoutAuthenticatedAgentInboxRoute,

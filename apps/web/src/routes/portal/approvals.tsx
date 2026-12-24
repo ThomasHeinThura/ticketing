@@ -17,6 +17,7 @@ import {
   Label,
   LoadingStatus,
   PageContainer,
+  PageHeader,
   Skeleton,
   Table,
   TableBody,
@@ -117,12 +118,10 @@ function PortalApprovals() {
   return (
     <PageContainer scroll={false} gutter="responsive" width="4xl">
       <PortalPageTitle title={t("approvals.title")} />
-      <header>
-        <h1 className="font-semibold text-lg">{t("approvals.title")}</h1>
-        <p className="text-sm/5.5 text-muted-foreground">
-          {t("approvals.description")}
-        </p>
-      </header>
+      <PageHeader
+        title={t("approvals.title")}
+        description={t("approvals.description")}
+      />
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>

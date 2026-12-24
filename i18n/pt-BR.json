@@ -2615,7 +2615,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Lidas",
+			"clearRead": "Limpar lidas",
+			"emptyRead": "Nenhuma notificação lida",
+			"preview": "Prévia da notificação",
+			"openTarget": "Abrir destino",
+			"projectBudget": "Abrir orçamento do projeto"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2639,6 +2645,11 @@
 		"openNotifications": "Abrir notificações",
 		"settingsSearch": {
 			"title": "Configurações"
+		},
+		"allTasks": {
+			"title": "Todas as tarefas",
+			"emptyTitle": "Nenhuma tarefa encontrada",
+			"emptyDescription": "Não há tarefas acessíveis neste espaço de trabalho."
 		}
 	},
 	"notifications": {
@@ -2706,7 +2717,10 @@
 				"content": "Um token de atualização de \"{{clientName}}\" foi usado duas vezes, então o acesso foi revogado."
 			}
 		},
-		"newCount_many": "{{count}} novas"
+		"newCount_many": "{{count}} novas",
+		"clearReadDialogTitle": "Limpar notificações lidas?",
+		"clearReadDialogDescription": "As notificações lidas serão excluídas permanentemente. As não lidas continuarão na caixa de entrada.",
+		"clearError": "Não foi possível limpar as notificações. Tente novamente."
 	},
 	"activity": {
 		"assignedToSelf": "atribuiu a {{term_work_item_one}} a si mesmo",
@@ -3487,7 +3501,17 @@
 			"saveTooLarge": "Esta disposição é grande demais para ser salva.",
 			"saveFailed": "Não foi possível salvar a ordem. Tente novamente.",
 			"savePending": "Ainda não foi salvo. Uma nova tentativa será feita na próxima sincronização.",
-			"saveTooLargeDrag": "{{name}} não foi movido porque esta disposição é grande demais para ser salva."
+			"saveTooLargeDrag": "{{name}} não foi movido porque esta disposição é grande demais para ser salva.",
+			"listView": "Visualização em lista de projetos",
+			"gridView": "Grade",
+			"tableView": "Tabela",
+			"openProject": "Abrir {{name}}",
+			"totalWorkItems": "itens de trabalho",
+			"summary": {
+				"active": "Projetos ativos",
+				"overdueProjects": "Projetos com tarefas atrasadas",
+				"atRisk": "Projetos em risco"
+			}
 		},
 		"search": {
 			"pageTitle": "Buscar",
@@ -6853,7 +6877,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "Não foi possível carregar as pessoas.",
+				"peopleEmpty": "Ninguém corresponde à sua pesquisa."
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

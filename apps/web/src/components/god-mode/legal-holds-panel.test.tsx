@@ -106,6 +106,12 @@ function renderPanel() {
   );
 }
 
+async function chooseSelectOption(combobox: HTMLElement, name: string) {
+  fireEvent.click(combobox);
+  const option = await screen.findByRole("option", { name });
+  fireEvent.keyDown(option, { key: "Enter" });
+}
+
 beforeEach(() => {
   mocks.getLegalHolds.mockReset().mockResolvedValue(sampleResponse());
   mocks.placeLegalHold.mockReset().mockResolvedValue({
@@ -271,5 +277,198 @@ describe("LegalHoldsPanel", () => {
         reason: "Litigation preservation",
       });
     });
+  });
+
+  it("keeps the typed person search and sends it to the user lookup", async () => {
+    mocks.getInstanceUsers.mockResolvedValue({
+      data: [
+        {
+          id: "user-ada",
+          person: { id: "person-ada" },
+          name: "Ada Lovelace",
+          email: "ada@example.test",
+        },
+      ],
+      page: { nextCursor: null },
+    });
+    renderPanel();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "legalHolds.placeAction" }),
+    );
+    await chooseSelectOption(
+      screen.getByRole("combobox", { name: "legalHolds.place.scopeLabel" }),
+      "legalHolds.scopes.person",
+    );
+    const picker = await waitFor(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        "#legal-hold-person-picker",
+      );
+      if (!input) throw new Error("Person picker did not render");
+      return input;
+    });
+    fireEvent.change(picker, { target: { value: "Ada" } });
+    await waitFor(() => expect(picker).toHaveValue("Ada"));
+    await waitFor(() =>
+      expect(mocks.getInstanceUsers).toHaveBeenCalledWith({
+        limit: 50,
+        q: "Ada",
+      }),
+    );
+  });
+
+  it("selects a person by keyboard and clears the ID when editing that selection", async () => {
+    mocks.getInstanceUsers.mockResolvedValue({
+      data: [
+        {
+          id: "user-ada",
+          person: { id: "person-ada" },
+          name: "Ada Lovelace",
+          email: "ada@example.test",
+        },
+      ],
+      page: { nextCursor: null },
+    });
+    renderPanel();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "legalHolds.placeAction" }),
+    );
+    await chooseSelectOption(
+      screen.getByRole("combobox", { name: "legalHolds.place.scopeLabel" }),
+      "legalHolds.scopes.person",
+    );
+    const picker = await waitFor(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        "#legal-hold-person-picker",
+      );
+      if (!input) throw new Error("Person picker did not render");
+      return input;
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "legalHolds.place.pickPerson" }),
+    );
+    fireEvent.change(picker, { target: { value: "Ada" } });
+    await screen.findByRole("option", {
+      name: "Ada Lovelace (ada@example.test)",
+    });
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+    fireEvent.keyDown(picker, { key: "Enter" });
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("legalHolds.place.personIdLabel"),
+      ).toHaveValue("person-ada"),
+    );
+    expect(picker).toHaveValue("Ada Lovelace (ada@example.test)");
+    fireEvent.change(picker, { target: { value: "Ada L" } });
+    expect(screen.getByLabelText("legalHolds.place.personIdLabel")).toHaveValue(
+      "",
+    );
+  });
+
+  it("clears the person search, selection, and ID when switching scopes", async () => {
+    mocks.getInstanceUsers.mockResolvedValue({
+      data: [
+        {
+          id: "user-ada",
+          person: { id: "person-ada" },
+          name: "Ada Lovelace",
+          email: "ada@example.test",
+        },
+      ],
+      page: { nextCursor: null },
+    });
+    renderPanel();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "legalHolds.placeAction" }),
+    );
+    const scope = screen.getByRole("combobox", {
+      name: "legalHolds.place.scopeLabel",
+    });
+    await chooseSelectOption(scope, "legalHolds.scopes.person");
+    const picker = await waitFor(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        "#legal-hold-person-picker",
+      );
+      if (!input) throw new Error("Person picker did not render");
+      return input;
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "legalHolds.place.pickPerson" }),
+    );
+    fireEvent.change(picker, { target: { value: "Ada" } });
+    await screen.findByRole("option", {
+      name: "Ada Lovelace (ada@example.test)",
+    });
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+    fireEvent.keyDown(picker, { key: "Enter" });
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("legalHolds.place.personIdLabel"),
+      ).toHaveValue("person-ada"),
+    );
+    await chooseSelectOption(scope, "legalHolds.scopes.organisation");
+    await chooseSelectOption(scope, "legalHolds.scopes.person");
+    const resetPicker = await waitFor(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        "#legal-hold-person-picker",
+      );
+      if (!input) throw new Error("Person picker did not re-render");
+      return input;
+    });
+    expect(resetPicker).toHaveValue("");
+    expect(screen.getByLabelText("legalHolds.place.personIdLabel")).toHaveValue(
+      "",
+    );
+  });
+
+  it("shows loading, lookup error with retry, and zero-match states distinctly", async () => {
+    let resolveUsers:
+      | ((value: { data: never[]; page: { nextCursor: null } }) => void)
+      | undefined;
+    mocks.getInstanceUsers.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUsers = resolve;
+        }),
+    );
+    renderPanel();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "legalHolds.placeAction" }),
+    );
+    await chooseSelectOption(
+      screen.getByRole("combobox", { name: "legalHolds.place.scopeLabel" }),
+      "legalHolds.scopes.person",
+    );
+    const picker = await waitFor(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        "#legal-hold-person-picker",
+      );
+      if (!input) throw new Error("Person picker did not render");
+      return input;
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "legalHolds.place.pickPerson" }),
+    );
+    expect(await screen.findByText("common:empty.loading")).toBeInTheDocument();
+    resolveUsers?.({ data: [], page: { nextCursor: null } });
+    expect(
+      await screen.findByText("legalHolds.place.peopleEmpty"),
+    ).toBeInTheDocument();
+
+    mocks.getInstanceUsers.mockRejectedValueOnce(
+      new Error("Lookup unavailable"),
+    );
+    fireEvent.change(picker, { target: { value: "Ada" } });
+    expect(
+      await screen.findByText("legalHolds.place.peopleLoadError"),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    );
+    await waitFor(() =>
+      expect(mocks.getInstanceUsers).toHaveBeenCalledWith({
+        limit: 50,
+        q: "Ada",
+      }),
+    );
   });
 });

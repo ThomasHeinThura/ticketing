@@ -8,6 +8,7 @@ import {
   CardContent,
   LoadingStatus,
   PageContainer,
+  PageHeader,
   Skeleton,
   useDelayedPending,
 } from "@taskdesk/ui";
@@ -91,16 +92,16 @@ export function PortalAnnouncementDetail({
     <PageContainer scroll={false} gutter="responsive" width="4xl">
       <PortalPageTitle title={entry.title} />
       {back}
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-semibold text-xl/7">{entry.title}</h1>
+      <PageHeader
+        title={entry.title}
+        titleMeta={
           <AnnouncementSeverityBadge
             severity={entry.severity}
             label={t(`portal:announcements.severity.${entry.severity}`)}
           />
-        </div>
-        <p className="text-sm text-muted-foreground">{windowOf(entry)}</p>
-      </header>
+        }
+        description={windowOf(entry)}
+      />
       <Card>
         <CardContent>
           {entry.body ? (

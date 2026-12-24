@@ -95,6 +95,8 @@ function PageContainer({
 type PageHeaderProps = Omit<React.ComponentProps<"div">, "title"> & {
   /** The page's name, rendered as the heading (the page's `h1` unless `headingLevel` says otherwise). */
   title: React.ReactNode;
+  /** Optional inline metadata or badge rendered beside the heading, outside its accessible name. */
+  titleMeta?: React.ReactNode;
   /** `id` of the heading, for a region's `aria-labelledby`. */
   titleId?: string;
   /** Heading level of the title. Default 1; a screen nested under another page's `h1` passes 2. */
@@ -116,6 +118,7 @@ type PageHeaderProps = Omit<React.ComponentProps<"div">, "title"> & {
  */
 function PageHeader({
   title,
+  titleMeta,
   titleId,
   headingLevel = 1,
   description,
@@ -137,13 +140,26 @@ function PageHeader({
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <Heading
-            className="break-words font-semibold text-xl/7 tracking-tight"
-            data-slot="page-header-title"
-            id={titleId}
-          >
-            {title}
-          </Heading>
+          {titleMeta ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Heading
+                className="break-words font-semibold text-xl/7 tracking-tight"
+                data-slot="page-header-title"
+                id={titleId}
+              >
+                {title}
+              </Heading>
+              {titleMeta}
+            </div>
+          ) : (
+            <Heading
+              className="break-words font-semibold text-xl/7 tracking-tight"
+              data-slot="page-header-title"
+              id={titleId}
+            >
+              {title}
+            </Heading>
+          )}
           {description ? (
             <p
               className="max-w-2xl text-muted-foreground text-sm/5.5"

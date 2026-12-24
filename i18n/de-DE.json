@@ -2610,7 +2610,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "Gelesen",
+			"clearRead": "Gelesene löschen",
+			"emptyRead": "Keine gelesenen Benachrichtigungen",
+			"preview": "Benachrichtigungsvorschau",
+			"openTarget": "Ziel öffnen",
+			"projectBudget": "Projektbudget öffnen"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2634,6 +2640,11 @@
 		"openNotifications": "Benachrichtigungen öffnen",
 		"settingsSearch": {
 			"title": "Einstellungen"
+		},
+		"allTasks": {
+			"title": "Alle Aufgaben",
+			"emptyTitle": "Keine Aufgaben gefunden",
+			"emptyDescription": "In diesem Arbeitsbereich sind keine zugänglichen Aufgaben vorhanden."
 		}
 	},
 	"notifications": {
@@ -2697,7 +2708,10 @@
 				"title": "Eine verbundene App wurde abgemeldet",
 				"content": "Ein Refresh-Token für „{{clientName}}“ wurde zweimal verwendet, daher wurde der Zugriff widerrufen."
 			}
-		}
+		},
+		"clearReadDialogTitle": "Gelesene Benachrichtigungen löschen?",
+		"clearReadDialogDescription": "Dadurch werden deine gelesenen Benachrichtigungen dauerhaft gelöscht. Ungelesene Benachrichtigungen bleiben im Posteingang.",
+		"clearError": "Benachrichtigungen konnten nicht gelöscht werden. Bitte erneut versuchen."
 	},
 	"activity": {
 		"assignedToSelf": "hat sich die {{term_work_item_one}} selbst zugewiesen",
@@ -3477,7 +3491,17 @@
 			"saveTooLarge": "Diese Anordnung ist zu groß zum Speichern.",
 			"saveFailed": "Die Reihenfolge konnte nicht gespeichert werden. Versuchen Sie es erneut.",
 			"savePending": "Noch nicht gespeichert. Beim nächsten Abgleich erfolgt ein neuer Versuch.",
-			"saveTooLargeDrag": "{{name}} konnte nicht verschoben werden, weil diese Anordnung zu groß zum Speichern ist."
+			"saveTooLargeDrag": "{{name}} konnte nicht verschoben werden, weil diese Anordnung zu groß zum Speichern ist.",
+			"listView": "Projektlistenansicht",
+			"gridView": "Raster",
+			"tableView": "Tabelle",
+			"openProject": "{{name}} öffnen",
+			"totalWorkItems": "Arbeitselemente",
+			"summary": {
+				"active": "Aktive Projekte",
+				"overdueProjects": "Projekte mit überfälligen Aufgaben",
+				"atRisk": "Projekte mit Risiken"
+			}
 		},
 		"search": {
 			"pageTitle": "Suche",
@@ -6825,7 +6849,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "Personen konnten nicht geladen werden.",
+				"peopleEmpty": "Keine Personen entsprechen deiner Suche."
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

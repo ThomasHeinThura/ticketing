@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
     | undefined,
   projects: [] as Array<Record<string, unknown>>,
   projectsError: false,
+  timeZone: "UTC",
   refetch: vi.fn(),
   canArchive: true as boolean | ((projectId?: string) => boolean),
   permissionCalls: [] as Array<[string | undefined, string | undefined]>,
@@ -87,6 +88,9 @@ vi.mock("@/components/common/workspace-layout", () => ({
 }));
 vi.mock("@/components/shared/modals/create-project-modal", () => ({
   default: () => null,
+}));
+vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
+  default: () => mocks.timeZone,
 }));
 vi.mock("@/hooks/queries/project/use-get-projects", () => ({
   default: (args: {
@@ -182,6 +186,7 @@ afterEach(() => {
   cleanup();
   mocks.projects = [];
   mocks.projectsError = false;
+  mocks.timeZone = "UTC";
   mocks.canArchive = true;
   mocks.permissionCalls = [];
   mocks.getProjectsArgs = undefined;
@@ -247,6 +252,103 @@ function render(element: React.ReactNode) {
 }
 
 describe("ProjectsPage recovery mode", () => {
+  it("hides the view switch when no change handler is provided", () => {
+    mocks.projects = [{ ...deletedProject, deletedAt: null }];
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    expect(screen.queryByRole("button", { name: "Grid" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Table" })).toBeNull();
+  });
+
+  it("shows the grid summary and lets keyboard users switch to the table view", () => {
+    const onListViewChange = vi.fn();
+    mocks.projects = [
+      {
+        ...deletedProject,
+        deletedAt: null,
+        health: "amber",
+        statistics: {
+          completionPercentage: 25,
+          totalTasks: 4,
+          dueDate: "2020-01-01T00:00:00.000Z",
+        },
+      },
+    ];
+
+    render(
+      <ProjectsPage
+        workspaceId="workspace-1"
+        listView="grid"
+        onListViewChange={onListViewChange}
+      />,
+    );
+
+    expect(
+      screen.getByRole("link", { name: "Open Old project" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Active projects").nextElementSibling,
+    ).toHaveTextContent("1");
+    expect(
+      screen.getByText("Projects with overdue work").nextElementSibling,
+    ).toHaveTextContent("1");
+    expect(
+      screen.getByText("At-risk projects").nextElementSibling,
+    ).toHaveTextContent("1");
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    expect(onListViewChange).toHaveBeenCalledWith("table");
+  });
+
+  it("counts overdue projects using the instance timezone", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-06-15T18:00:00.000Z"));
+      mocks.projects = [
+        {
+          ...deletedProject,
+          deletedAt: null,
+          statistics: {
+            completionPercentage: 25,
+            totalTasks: 4,
+            dueDate: "2026-06-15T00:00:00.000Z",
+          },
+        },
+      ];
+
+      mocks.timeZone = "Asia/Yangon";
+      const yangon = render(<ProjectsPage workspaceId="workspace-1" />);
+      expect(
+        screen.getByText("Projects with overdue work").nextElementSibling,
+      ).toHaveTextContent("1");
+      yangon.unmount();
+
+      mocks.timeZone = "UTC";
+      render(<ProjectsPage workspaceId="workspace-1" />);
+      expect(
+        screen.getByText("Projects with overdue work").nextElementSibling,
+      ).toHaveTextContent("0");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps deleted recovery view in the table with Restore even when listView is grid", () => {
+    mocks.projects = [deletedProject];
+    render(
+      <ProjectsPage
+        workspaceId="workspace-1"
+        view="deleted"
+        listView="grid"
+        onListViewChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("workspace-projects-recovery")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Restore" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Grid" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Table" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open Old project" })).toBeNull();
+  });
+
   it("offers only a small named Join button on the unjoined project row", () => {
     mocks.projects = [
       {

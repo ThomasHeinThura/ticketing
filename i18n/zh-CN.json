@@ -2605,7 +2605,13 @@
 			"assignments": "Assignments",
 			"emptyAssignments": "No assignments.",
 			"emptyMentions": "No mentions.",
-			"mentions": "Mentions"
+			"mentions": "Mentions",
+			"read": "已读",
+			"clearRead": "清除已读通知",
+			"emptyRead": "没有已读通知",
+			"preview": "通知预览",
+			"openTarget": "打开目标",
+			"projectBudget": "打开项目预算"
 		},
 		"myWork": {
 			"approvals": "Approvals",
@@ -2629,6 +2635,11 @@
 		"openNotifications": "打开通知",
 		"settingsSearch": {
 			"title": "设置"
+		},
+		"allTasks": {
+			"title": "所有任务",
+			"emptyTitle": "未找到任务",
+			"emptyDescription": "此工作区中没有可访问的任务。"
 		}
 	},
 	"notifications": {
@@ -2688,7 +2699,10 @@
 				"title": "已退出一个已连接的应用",
 				"content": "“{{clientName}}”的刷新令牌被使用了两次，因此其访问权限已被撤销。"
 			}
-		}
+		},
+		"clearReadDialogTitle": "清除已读通知？",
+		"clearReadDialogDescription": "已读通知将被永久删除。未读通知仍会保留在收件箱中。",
+		"clearError": "无法清除通知，请重试。"
 	},
 	"activity": {
 		"assignedToSelf": "将{{term_work_item_one}}指派给了自己",
@@ -3467,7 +3481,17 @@
 			"saveTooLarge": "此排列过大，无法保存。",
 			"saveFailed": "无法保存顺序。请重试。",
 			"savePending": "尚未保存。下次同步时将重试。",
-			"saveTooLargeDrag": "此排列过大，无法保存，因此未移动{{name}}。"
+			"saveTooLargeDrag": "此排列过大，无法保存，因此未移动{{name}}。",
+			"listView": "项目列表视图",
+			"gridView": "网格",
+			"tableView": "表格",
+			"openProject": "打开 {{name}}",
+			"totalWorkItems": "工作项",
+			"summary": {
+				"active": "活跃项目",
+				"overdueProjects": "有逾期工作的项目",
+				"atRisk": "有风险的项目"
+			}
 		},
 		"search": {
 			"pageTitle": "搜索",
@@ -6800,7 +6824,9 @@
 				"reasonPlaceholder": "Document the matter, legal reference, or preservation notice…",
 				"scopeLabel": "Hold scope",
 				"submit": "Place hold",
-				"title": "Place legal hold"
+				"title": "Place legal hold",
+				"peopleLoadError": "无法加载人员。",
+				"peopleEmpty": "没有符合搜索条件的人员。"
 			},
 			"placeAction": "Place legal hold",
 			"scopes": {

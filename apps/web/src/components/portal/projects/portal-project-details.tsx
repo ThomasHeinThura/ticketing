@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   PageContainer,
+  PageHeader,
   Skeleton,
   useDelayedPending,
 } from "@taskdesk/ui";
@@ -308,21 +309,15 @@ export function PortalProjectDetails({
         </>
       ) : (
         <>
-          <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex min-w-0 flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="break-words font-semibold text-xl/7">
-                  {project.name}
-                </h1>
-                <Badge variant="outline" className="font-mono">
-                  {project.key}
-                </Badge>
-              </div>
-              <p className="text-muted-foreground text-sm">
-                {t(`projects.kind.${project.kind}`)}
-              </p>
-            </div>
-          </header>
+          <PageHeader
+            title={project.name}
+            titleMeta={
+              <Badge variant="outline" className="font-mono">
+                {project.key}
+              </Badge>
+            }
+            description={t(`projects.kind.${project.kind}`)}
+          />
           <PortalProjectTabs
             tab={activeTab}
             onTab={onTabChange}

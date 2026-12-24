@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { PageContainer, useDelayedPending } from "@taskdesk/ui";
+import { PageContainer, PageHeader, useDelayedPending } from "@taskdesk/ui";
 import { PageLoading } from "@/components/page-loading";
 import type { PortalCaseFilterPatch } from "@/components/portal/cases/portal-case-filters";
 import { PortalOutstandingCases } from "@/components/portal/cases/portal-outstanding-cases";
@@ -97,18 +97,16 @@ function PortalHome() {
   return (
     <PageContainer scroll={false} gutter="responsive" width="6xl">
       <PortalPageTitle title={t("home.dashboardTitle")} />
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-semibold text-xl">{t("home.dashboardTitle")}</h1>
-          <p className="text-sm/5.5 text-muted-foreground">
-            {t("home.dashboardDescription")}
-          </p>
-        </div>
-        <PortalNewTicketButton
-          portalUserId={portalUserId}
-          projectKey={project}
-        />
-      </header>
+      <PageHeader
+        title={t("home.dashboardTitle")}
+        description={t("home.dashboardDescription")}
+        actions={
+          <PortalNewTicketButton
+            portalUserId={portalUserId}
+            projectKey={project}
+          />
+        }
+      />
       <PortalOrientation portalUserId={portalUserId} />
       <PortalHomeKpis
         prefetched
