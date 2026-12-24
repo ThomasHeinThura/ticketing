@@ -339,13 +339,14 @@ for (const scheme of ["light", "dark"] as const) {
         content.boundingBox(),
         table.boundingBox(),
       ]);
-      await expect(leadingControl).toBeVisible();
-      const leadingBox = await leadingControl.boundingBox();
-      expect(leadingBox).not.toBeNull();
-      if (!leadingBox) throw new Error("Leading control has no bounding box");
-      expect(
-        Math.abs(leadingBox.x - ((headerBox?.x ?? 0) + 4)),
-      ).toBeLessThanOrEqual(4);
+      // The toggle remounts its button when its tooltip loads, so one read can catch the gap.
+      await expect(async () => {
+        const leadingBox = await leadingControl.boundingBox();
+        if (!leadingBox) throw new Error("Leading control has no bounding box");
+        expect(
+          Math.abs(leadingBox.x - ((headerBox?.x ?? 0) + 4)),
+        ).toBeLessThanOrEqual(4);
+      }).toPass({ timeout: 5_000 });
       expect(
         Math.abs((contentBox?.x ?? 0) - (headerBox?.x ?? 0)),
       ).toBeLessThanOrEqual(2);
