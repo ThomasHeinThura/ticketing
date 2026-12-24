@@ -339,8 +339,8 @@ for (const scheme of ["light", "dark"] as const) {
         content.boundingBox(),
         table.boundingBox(),
       ]);
-      const leadingBox = await leadingControl.boundingBox();
       await expect(leadingControl).toBeVisible();
+      const leadingBox = await leadingControl.boundingBox();
       expect(leadingBox).not.toBeNull();
       if (!leadingBox) throw new Error("Leading control has no bounding box");
       expect(
