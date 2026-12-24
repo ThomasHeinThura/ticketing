@@ -1,5 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Button,
   CircularProgress,
   Collapsible,
@@ -8,7 +11,7 @@ import {
   Input,
 } from "@taskdesk/ui";
 import { AnimatePresence } from "framer-motion";
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, RefreshCw } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import useCreateTask from "@/hooks/mutations/task/use-create-task";
@@ -49,7 +52,11 @@ function TaskSubtasks({
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const { data: relations = [] } = useGetTaskRelations(taskId);
+  const {
+    data: relations = [],
+    isError,
+    refetch,
+  } = useGetTaskRelations(taskId);
   const { data: fetchedParentStatus } = useGetTask(
     taskId,
     (task) => task.status,
@@ -432,11 +439,26 @@ function TaskSubtasks({
           </div>
         )}
 
-        {!isAdding && totalCount === 0 && (
+        {!isAdding && isError ? (
+          <Alert variant="error">
+            <AlertTitle>{t("common:error.title")}</AlertTitle>
+            <AlertDescription>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => void refetch()}
+              >
+                <RefreshCw aria-hidden="true" />
+                {t("common:actions.tryAgain")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : !isAdding && totalCount === 0 ? (
           <p className="text-xs text-muted-foreground px-2 py-1">
             {t("tasksExtra:subtasks.empty")}
           </p>
-        )}
+        ) : null}
       </CollapsibleContent>
     </Collapsible>
   );

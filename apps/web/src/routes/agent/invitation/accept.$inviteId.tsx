@@ -28,6 +28,7 @@ import activateWorkspace from "@/fetchers/workspace/activate-workspace";
 import useAcceptInvitation from "@/hooks/mutations/workspace-user/use-accept-invitation";
 import { useGetInvitationDetails } from "@/hooks/queries/invitation/use-get-invitation-details";
 import { authClient } from "@/lib/auth-client";
+import { routes } from "@/lib/routes";
 import { toast } from "@/lib/toast";
 import { AuthLayout } from "../../../components/auth/layout";
 
@@ -264,7 +265,7 @@ function AcceptInvitation() {
               </Button>
 
               <Button
-                render={<Link to="/dashboard" />}
+                render={<Link to={routes.agentHome.path} />}
                 variant="outline"
                 className="w-full"
               >

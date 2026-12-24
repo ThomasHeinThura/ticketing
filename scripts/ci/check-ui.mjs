@@ -97,7 +97,7 @@ export function isBaseUiBoundaryViolation(relativeFile, specifier) {
   );
 }
 
-const LAYOUT_RULES = ["L1", "L2", "L3", "L4", "L6"];
+const LAYOUT_RULES = ["L1", "L2", "L3", "L4", "L5", "L6"];
 const LAYOUT_BASELINE_RELATIVE_PATH =
   "scripts/ci/check-ui-layout.baseline.json";
 
@@ -520,7 +520,1519 @@ function layoutViolationsInSourceFile(sourceFile, relativeFile) {
   }
 
   visit(sourceFile);
+  if (appSource && hasUnhandledEmptyQuery(sourceFile)) {
+    violations.push(
+      layoutViolation(
+        "L5",
+        sourceFile,
+        sourceFile.statements[0] ?? sourceFile,
+        "query data falls back to an empty list and renders an empty state without checking the query error state.",
+      ),
+    );
+  }
   return violations;
+}
+
+/**
+ * L5 static check: flags direct React Query destructurings that fall back to an empty list and
+ * can render an empty state on initial query failure (`isError = true`, `isLoading = false`,
+ * `isRefetchError = false`, `data = undefined` without a default, derived lists empty).
+ *
+ * Scope and accepted static-analysis limits: evaluates local non-reassigned aliases,
+ * conditional/logical/nullish (`??`) expressions, and `if`/`return` control flow over bounded
+ * leaf atoms (`MAX_ATOMS = 12`, `MAX_SPLITS = 1024`). Arbitrary runtime indirection (helper
+ * renderers, `switch`, dynamic container indexing, or cross-component props) is out of scope.
+ */
+function hasUnhandledEmptyQuery(sourceFile) {
+  const isFunctionLike = (node) =>
+    [
+      ts.SyntaxKind.FunctionDeclaration,
+      ts.SyntaxKind.FunctionExpression,
+      ts.SyntaxKind.ArrowFunction,
+      ts.SyntaxKind.MethodDeclaration,
+      ts.SyntaxKind.Constructor,
+      ts.SyntaxKind.GetAccessor,
+      ts.SyntaxKind.SetAccessor,
+    ].includes(node.kind);
+  const queryImports = new Set();
+  for (const statement of sourceFile.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    )
+      continue;
+    const specifier = statement.moduleSpecifier.text;
+    if (
+      !specifier.includes("/hooks/queries/") &&
+      specifier !== "@tanstack/react-query"
+    )
+      continue;
+    const clause = statement.importClause;
+    if (!clause) continue;
+    if (clause.name) queryImports.add(clause.name.text);
+    if (clause.namedBindings && ts.isNamedImports(clause.namedBindings))
+      for (const element of clause.namedBindings.elements)
+        queryImports.add(element.name.text);
+  }
+  const owningScope = (node) => {
+    for (let current = node.parent; current; current = current.parent) {
+      if (isFunctionLike(current)) return current;
+    }
+    return sourceFile;
+  };
+  const isDeclarationName = (node) =>
+    (ts.isVariableDeclaration(node.parent) && node.parent.name === node) ||
+    (node.parent.kind === ts.SyntaxKind.Parameter &&
+      node.parent.name === node) ||
+    (node.parent.kind === ts.SyntaxKind.BindingElement &&
+      node.parent.name === node) ||
+    ([
+      ts.SyntaxKind.FunctionDeclaration,
+      ts.SyntaxKind.ClassDeclaration,
+    ].includes(node.parent.kind) &&
+      node.parent.name === node);
+  const scopeBindsName = (scopeNode, name) => {
+    let found = false;
+    const find = (node, root = false) => {
+      if (!root && (ts.isBlock(node) || isFunctionLike(node))) return;
+      if (
+        ts.isIdentifier(node) &&
+        node.text === name &&
+        isDeclarationName(node)
+      ) {
+        found = true;
+        return;
+      }
+      node.forEachChild((child) => {
+        if (!found) find(child);
+      });
+    };
+    find(scopeNode, true);
+    return found;
+  };
+  const isShadowed = (reference, scope, name) => {
+    for (
+      let parent = reference.parent;
+      parent && parent !== scope;
+      parent = parent.parent
+    ) {
+      if (
+        (ts.isBlock(parent) || ts.isCatchClause(parent)) &&
+        parent !== scope.body &&
+        scopeBindsName(parent, name)
+      )
+        return true;
+    }
+    return false;
+  };
+  const isErrorUiElement = (node) => {
+    const tag = node.tagName.getText(sourceFile);
+    return (
+      /(?:^Alert(?:[A-Z]|$)|Error|NoAccess|Retry|Fallback)/u.test(tag) ||
+      node.attributes.properties.some(
+        (prop) =>
+          ts.isJsxAttribute(prop) &&
+          prop.name.getText(sourceFile) === "role" &&
+          prop.initializer &&
+          /["']alert["']/u.test(prop.initializer.getText(sourceFile)),
+      )
+    );
+  };
+  const unwrapParens = (expr) => {
+    let current = expr;
+    while (current && ts.isParenthesizedExpression(current))
+      current = current.expression;
+    return current;
+  };
+  const errorHandledInRenderPath = (
+    {
+      errorBindings,
+      falseBindings = new Set(),
+      dataName,
+      dataFallback = false,
+      listNames = new Set(),
+      countNames = new Set(),
+    },
+    scope,
+    excluded,
+  ) => {
+    if (errorBindings.length === 0) return false;
+    const errorNames = new Set();
+    const statusNames = new Set();
+    for (const binding of errorBindings) {
+      if (binding.property === "status") statusNames.add(binding.local);
+      else errorNames.add(binding.local);
+    }
+    const reassignedNames = new Set();
+    const assignmentOps = new Set([
+      ts.SyntaxKind.EqualsToken,
+      ts.SyntaxKind.PlusEqualsToken,
+      ts.SyntaxKind.MinusEqualsToken,
+      ts.SyntaxKind.AsteriskEqualsToken,
+      ts.SyntaxKind.AsteriskAsteriskEqualsToken,
+      ts.SyntaxKind.SlashEqualsToken,
+      ts.SyntaxKind.PercentEqualsToken,
+      ts.SyntaxKind.LessThanLessThanEqualsToken,
+      ts.SyntaxKind.GreaterThanGreaterThanEqualsToken,
+      ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken,
+      ts.SyntaxKind.AmpersandEqualsToken,
+      ts.SyntaxKind.BarEqualsToken,
+      ts.SyntaxKind.CaretEqualsToken,
+      ts.SyntaxKind.BarBarEqualsToken,
+      ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+      ts.SyntaxKind.QuestionQuestionEqualsToken,
+    ]);
+    const declsByName = new Map();
+    const duplicateDeclNames = new Set();
+    const collectScope = (node) => {
+      if (node !== scope && isFunctionLike(node)) return;
+      if (
+        ts.isBinaryExpression(node) &&
+        assignmentOps.has(node.operatorToken.kind)
+      ) {
+        const left = unwrapParens(node.left);
+        if (left && ts.isIdentifier(left)) reassignedNames.add(left.text);
+      }
+      if (
+        (ts.isPrefixUnaryExpression(node) ||
+          ts.isPostfixUnaryExpression(node)) &&
+        (node.operator === ts.SyntaxKind.PlusPlusToken ||
+          node.operator === ts.SyntaxKind.MinusMinusToken)
+      ) {
+        const operand = unwrapParens(node.operand);
+        if (operand && ts.isIdentifier(operand))
+          reassignedNames.add(operand.text);
+      }
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer &&
+        node !== excluded
+      ) {
+        const name = node.name.text;
+        if (declsByName.has(name)) duplicateDeclNames.add(name);
+        else declsByName.set(name, node);
+      }
+      node.forEachChild(collectScope);
+    };
+    collectScope(scope);
+    for (const name of duplicateDeclNames) declsByName.delete(name);
+    for (const name of reassignedNames) declsByName.delete(name);
+
+    const isUnshadowedIdent = (node, predicate) =>
+      Boolean(
+        node &&
+          ts.isIdentifier(node) &&
+          !isDeclarationName(node) &&
+          !isShadowed(node, scope, node.text) &&
+          predicate(node.text),
+      );
+    const canonicalExpr = (rawExpr) => {
+      const node = unwrapParens(rawExpr);
+      if (!node) return "";
+      if (ts.isIdentifier(node)) return node.text;
+      if (
+        ts.isPrefixUnaryExpression(node) &&
+        node.operator === ts.SyntaxKind.ExclamationToken
+      )
+        return `!(${canonicalExpr(node.operand)})`;
+      if (ts.isBinaryExpression(node))
+        return `(${canonicalExpr(node.left)} ${ts.tokenToString(node.operatorToken.kind)} ${canonicalExpr(node.right)})`;
+      if (ts.isPropertyAccessExpression(node))
+        return `${canonicalExpr(node.expression)}${node.questionDotToken ? "?." : "."}${node.name.text}`;
+      if (ts.isElementAccessExpression(node))
+        return `${canonicalExpr(node.expression)}${node.questionDotToken ? "?.[" : "["}${canonicalExpr(node.argumentExpression)}]`;
+      if (ts.isCallExpression(node))
+        return `${canonicalExpr(node.expression)}(${node.arguments.map(canonicalExpr).join(",")})`;
+      return node.getText(sourceFile).replace(/\s+/gu, " ").trim();
+    };
+    const alwaysReturns = (stmt) => {
+      if (!stmt || isFunctionLike(stmt)) return false;
+      if (ts.isReturnStatement(stmt) || ts.isThrowStatement(stmt)) return true;
+      if (ts.isBlock(stmt))
+        return stmt.statements.some((inner) => alwaysReturns(inner));
+      if (ts.isIfStatement(stmt) && stmt.elseStatement)
+        return (
+          alwaysReturns(stmt.thenStatement) && alwaysReturns(stmt.elseStatement)
+        );
+      return false;
+    };
+    const isEmptyListExpr = (rawNode) => {
+      const node = unwrapParens(rawNode);
+      if (!node) return false;
+      if (isUnshadowedIdent(node, (n) => listNames.has(n))) return true;
+      if (isEmptyArray(node)) return true;
+      if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
+        hasEmptyFallback(node, [dataName])
+      )
+        return true;
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        ["filter", "map", "slice", "concat", "flatMap"].includes(
+          node.expression.name.text,
+        )
+      )
+        return isEmptyListExpr(node.expression.expression);
+      return false;
+    };
+    const isZeroLengthExpr = (rawNode) => {
+      const node = unwrapParens(rawNode);
+      if (!node) return false;
+      if (isUnshadowedIdent(node, (n) => countNames.has(n))) {
+        const decl = declsByName.get(node.text);
+        if (decl) {
+          const init = unwrapParens(decl.initializer);
+          if (
+            init &&
+            (ts.isBinaryExpression(init) ||
+              ts.isPrefixUnaryExpression(init) ||
+              ts.isConditionalExpression(init))
+          )
+            return false;
+        }
+        return true;
+      }
+      if (
+        ts.isPropertyAccessExpression(node) &&
+        node.name.text === "length" &&
+        isEmptyListExpr(node.expression)
+      )
+        return true;
+      return false;
+    };
+    const isOptionalUndefinedChain = (rawNode) => {
+      const node = unwrapParens(rawNode);
+      if (!node || !ts.isPropertyAccessExpression(node)) return false;
+      if (node.questionDotToken) return isUndefinedDataExpr(node.expression);
+      return isOptionalUndefinedChain(node.expression);
+    };
+    const isUndefinedDataExpr = (rawNode) => {
+      if (dataFallback || !dataName) return false;
+      const node = unwrapParens(rawNode);
+      if (!node) return false;
+      if (isUnshadowedIdent(node, (n) => n === dataName)) return true;
+      return isOptionalUndefinedChain(node);
+    };
+    const numericLiteralValue = (rawNode) => {
+      const node = unwrapParens(rawNode);
+      if (!node) return null;
+      if (ts.isNumericLiteral(node)) return Number(node.text);
+      if (
+        ts.isPrefixUnaryExpression(node) &&
+        (node.operator === ts.SyntaxKind.MinusToken ||
+          node.operator === ts.SyntaxKind.PlusToken)
+      ) {
+        const inner = unwrapParens(node.operand);
+        if (inner && ts.isNumericLiteral(inner))
+          return node.operator === ts.SyntaxKind.MinusToken
+            ? -Number(inner.text)
+            : Number(inner.text);
+      }
+      return null;
+    };
+    const compareNumeric = (leftNum, op, rightNum) => {
+      if (
+        op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+        op === ts.SyntaxKind.EqualsEqualsToken
+      )
+        return leftNum === rightNum;
+      if (
+        op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+        op === ts.SyntaxKind.ExclamationEqualsToken
+      )
+        return leftNum !== rightNum;
+      if (op === ts.SyntaxKind.LessThanToken) return leftNum < rightNum;
+      if (op === ts.SyntaxKind.LessThanEqualsToken) return leftNum <= rightNum;
+      if (op === ts.SyntaxKind.GreaterThanToken) return leftNum > rightNum;
+      if (op === ts.SyntaxKind.GreaterThanEqualsToken)
+        return leftNum >= rightNum;
+      return null;
+    };
+    const isNullOrUndefinedKind = (rawNode) => {
+      const node = unwrapParens(rawNode);
+      if (!node) return null;
+      if (node.kind === ts.SyntaxKind.NullKeyword) return "null";
+      if (isUnshadowedIdent(node, (n) => n === "undefined")) return "undefined";
+      return null;
+    };
+
+    const isHookCall = (node) =>
+      Boolean(
+        node &&
+          ts.isCallExpression(node) &&
+          ts.isIdentifier(node.expression) &&
+          /^use[A-Z]/u.test(node.expression.text),
+      );
+    const MAX_ATOMS = 12;
+    const isStringLit = (node) =>
+      Boolean(
+        node &&
+          (ts.isStringLiteral(node) ||
+            ts.isNoSubstitutionTemplateLiteral(node)),
+      );
+    const MAX_SPLITS = 1024;
+    const splitAtom = (atom, assignment, budget, retryFn) => {
+      if (assignment.size >= MAX_ATOMS || budget.splits >= MAX_SPLITS) {
+        const next = new Map(assignment);
+        next.set(atom, false);
+        return retryFn(next);
+      }
+      budget.splits += 1;
+      const falseMap = new Map(assignment);
+      falseMap.set(atom, false);
+      const falseRes = retryFn(falseMap);
+      if (!falseRes.ok) return falseRes;
+      const trueMap = new Map(assignment);
+      trueMap.set(atom, true);
+      const trueRes = retryFn(trueMap);
+      if (!trueRes.ok) return trueRes;
+      return { ok: true, sawError: falseRes.sawError || trueRes.sawError };
+    };
+    const flipEmptyGuard = (guard) =>
+      guard === "true" ? "false" : guard === "false" ? "true" : null;
+    const negateConcrete = (res) => ({
+      kind: "value",
+      value: !res.value,
+      gatedTrue: res.gatedFalse,
+      gatedFalse: res.gatedTrue,
+      emptyGuard: flipEmptyGuard(res.emptyGuard ?? null),
+    });
+    const evalConcrete = (rawExpr, assignment, seenVars = new Set()) => {
+      const expr = unwrapParens(rawExpr);
+      if (!expr)
+        return {
+          kind: "value",
+          value: false,
+          gatedTrue: false,
+          gatedFalse: false,
+          emptyGuard: null,
+        };
+      if (isUnshadowedIdent(expr, (n) => errorNames.has(n)))
+        return {
+          kind: "value",
+          value: true,
+          gatedTrue: true,
+          gatedFalse: false,
+          emptyGuard: null,
+        };
+      if (isUnshadowedIdent(expr, (n) => falseBindings.has(n)))
+        return {
+          kind: "value",
+          value: false,
+          gatedTrue: false,
+          gatedFalse: false,
+          emptyGuard: null,
+        };
+      if (expr.kind === ts.SyntaxKind.TrueKeyword)
+        return {
+          kind: "value",
+          value: true,
+          gatedTrue: false,
+          gatedFalse: false,
+          emptyGuard: null,
+        };
+      if (
+        expr.kind === ts.SyntaxKind.FalseKeyword ||
+        expr.kind === ts.SyntaxKind.NullKeyword ||
+        isUnshadowedIdent(expr, (n) => n === "undefined")
+      )
+        return {
+          kind: "value",
+          value: false,
+          gatedTrue: false,
+          gatedFalse: false,
+          emptyGuard: null,
+        };
+      if (
+        ts.isJsxElement(expr) ||
+        ts.isJsxSelfClosingElement(expr) ||
+        ts.isJsxFragment(expr)
+      )
+        return {
+          kind: "value",
+          value: true,
+          gatedTrue: false,
+          gatedFalse: false,
+          emptyGuard: null,
+        };
+      if (ts.isNumericLiteral(expr))
+        return {
+          kind: "value",
+          value: Number(expr.text) !== 0,
+          gatedTrue: false,
+          gatedFalse: false,
+          emptyGuard: null,
+        };
+      if (isStringLit(expr))
+        return {
+          kind: "value",
+          value: expr.text.length > 0,
+          gatedTrue: false,
+          gatedFalse: false,
+          emptyGuard: null,
+        };
+      if (isZeroLengthExpr(expr))
+        return {
+          kind: "value",
+          value: false,
+          gatedTrue: false,
+          gatedFalse: false,
+          emptyGuard: "false",
+        };
+      if (isUndefinedDataExpr(expr))
+        return {
+          kind: "value",
+          value: false,
+          gatedTrue: false,
+          gatedFalse: false,
+          emptyGuard: null,
+        };
+      if (isEmptyListExpr(expr))
+        return {
+          kind: "value",
+          value: true,
+          gatedTrue: false,
+          gatedFalse: false,
+          emptyGuard: null,
+        };
+      if (
+        isUnshadowedIdent(expr, (n) => declsByName.has(n)) &&
+        !seenVars.has(expr.text)
+      ) {
+        const init = unwrapParens(declsByName.get(expr.text).initializer);
+        if (init && !isHookCall(init)) {
+          const nextSeen = new Set(seenVars);
+          nextSeen.add(expr.text);
+          return evalConcrete(init, assignment, nextSeen);
+        }
+      }
+      if (
+        ts.isPrefixUnaryExpression(expr) &&
+        expr.operator === ts.SyntaxKind.ExclamationToken
+      ) {
+        const inner = evalConcrete(expr.operand, assignment, seenVars);
+        if (inner.kind === "need_atom") return inner;
+        return negateConcrete(inner);
+      }
+      if (ts.isConditionalExpression(expr)) {
+        const c = evalConcrete(expr.condition, assignment, seenVars);
+        if (c.kind === "need_atom") return c;
+        const branch = evalConcrete(
+          c.value ? expr.whenTrue : expr.whenFalse,
+          assignment,
+          seenVars,
+        );
+        if (branch.kind === "need_atom") return branch;
+        const cGate = c.value ? c.gatedTrue : c.gatedFalse;
+        return {
+          kind: "value",
+          value: branch.value,
+          gatedTrue: branch.value ? branch.gatedTrue || cGate : false,
+          gatedFalse: !branch.value ? branch.gatedFalse || cGate : false,
+          emptyGuard: branch.emptyGuard ?? null,
+        };
+      }
+      let atomGated = false;
+      if (ts.isCallExpression(expr)) {
+        if (
+          ts.isIdentifier(expr.expression) &&
+          expr.expression.text === "Boolean" &&
+          expr.arguments.length === 1
+        )
+          return evalConcrete(expr.arguments[0], assignment, seenVars);
+        atomGated = expr.arguments.some((arg) => {
+          const unwrapped = unwrapParens(arg);
+          if (
+            !unwrapped ||
+            isFunctionLike(unwrapped) ||
+            ts.isObjectLiteralExpression(unwrapped)
+          )
+            return false;
+          const res = evalConcrete(unwrapped, assignment, seenVars);
+          return res.kind === "value" && res.value && res.gatedTrue;
+        });
+      }
+      if (ts.isBinaryExpression(expr)) {
+        const op = expr.operatorToken.kind;
+        if (
+          op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+          op === ts.SyntaxKind.EqualsEqualsToken ||
+          op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+          op === ts.SyntaxKind.ExclamationEqualsToken
+        ) {
+          const left = unwrapParens(expr.left);
+          const right = unwrapParens(expr.right);
+          const isEq =
+            op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+            op === ts.SyntaxKind.EqualsEqualsToken;
+          const statusLiteral =
+            isUnshadowedIdent(left, (n) => statusNames.has(n)) &&
+            isStringLit(right)
+              ? right.text
+              : isUnshadowedIdent(right, (n) => statusNames.has(n)) &&
+                  isStringLit(left)
+                ? left.text
+                : null;
+          if (statusLiteral === "error")
+            return isEq
+              ? {
+                  kind: "value",
+                  value: true,
+                  gatedTrue: true,
+                  gatedFalse: false,
+                  emptyGuard: null,
+                }
+              : {
+                  kind: "value",
+                  value: false,
+                  gatedTrue: false,
+                  gatedFalse: true,
+                  emptyGuard: null,
+                };
+          if (statusLiteral === "pending" || statusLiteral === "success")
+            return {
+              kind: "value",
+              value: !isEq,
+              gatedTrue: false,
+              gatedFalse: false,
+              emptyGuard: null,
+            };
+          const boolLit =
+            left?.kind === ts.SyntaxKind.TrueKeyword
+              ? { boolVal: true, other: right }
+              : left?.kind === ts.SyntaxKind.FalseKeyword
+                ? { boolVal: false, other: right }
+                : right?.kind === ts.SyntaxKind.TrueKeyword
+                  ? { boolVal: true, other: left }
+                  : right?.kind === ts.SyntaxKind.FalseKeyword
+                    ? { boolVal: false, other: left }
+                    : null;
+          if (boolLit) {
+            const inner = evalConcrete(boolLit.other, assignment, seenVars);
+            if (inner.kind === "need_atom") return inner;
+            const shouldNegate =
+              (isEq && !boolLit.boolVal) || (!isEq && boolLit.boolVal);
+            return shouldNegate ? negateConcrete(inner) : inner;
+          }
+          const leftNullish = isNullOrUndefinedKind(left);
+          const rightNullish = isNullOrUndefinedKind(right);
+          if (
+            (isUndefinedDataExpr(left) && rightNullish) ||
+            (isUndefinedDataExpr(right) && leftNullish)
+          ) {
+            const kind = rightNullish ?? leftNullish;
+            const strict =
+              op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+              op === ts.SyntaxKind.ExclamationEqualsEqualsToken;
+            const value = kind === "undefined" ? isEq : strict ? !isEq : isEq;
+            return {
+              kind: "value",
+              value,
+              gatedTrue: false,
+              gatedFalse: false,
+              emptyGuard: null,
+            };
+          }
+        }
+        if (
+          [
+            ts.SyntaxKind.EqualsEqualsEqualsToken,
+            ts.SyntaxKind.EqualsEqualsToken,
+            ts.SyntaxKind.ExclamationEqualsEqualsToken,
+            ts.SyntaxKind.ExclamationEqualsToken,
+            ts.SyntaxKind.LessThanToken,
+            ts.SyntaxKind.LessThanEqualsToken,
+            ts.SyntaxKind.GreaterThanToken,
+            ts.SyntaxKind.GreaterThanEqualsToken,
+          ].includes(op)
+        ) {
+          const leftNum = numericLiteralValue(expr.left);
+          const rightNum = numericLiteralValue(expr.right);
+          if (isZeroLengthExpr(expr.left) && rightNum !== null) {
+            const cmp = compareNumeric(0, op, rightNum);
+            if (cmp !== null)
+              return {
+                kind: "value",
+                value: cmp,
+                gatedTrue: false,
+                gatedFalse: false,
+                emptyGuard: cmp ? "true" : "false",
+              };
+          }
+          if (leftNum !== null && isZeroLengthExpr(expr.right)) {
+            const cmp = compareNumeric(leftNum, op, 0);
+            if (cmp !== null)
+              return {
+                kind: "value",
+                value: cmp,
+                gatedTrue: false,
+                gatedFalse: false,
+                emptyGuard: cmp ? "true" : "false",
+              };
+          }
+        }
+        if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+          const l = evalConcrete(expr.left, assignment, seenVars);
+          if (l.kind === "need_atom") return l;
+          if (!l.value)
+            return {
+              kind: "value",
+              value: false,
+              gatedTrue: false,
+              gatedFalse: l.gatedFalse,
+              emptyGuard: l.emptyGuard === "false" ? "false" : null,
+            };
+          const r = evalConcrete(expr.right, assignment, seenVars);
+          if (r.kind === "need_atom") return r;
+          if (!r.value)
+            return {
+              kind: "value",
+              value: false,
+              gatedTrue: false,
+              gatedFalse: r.gatedFalse,
+              emptyGuard: r.emptyGuard === "false" ? "false" : null,
+            };
+          return {
+            kind: "value",
+            value: true,
+            gatedTrue: l.gatedTrue || r.gatedTrue,
+            gatedFalse: false,
+            emptyGuard:
+              l.emptyGuard === "true" || r.emptyGuard === "true"
+                ? "true"
+                : null,
+          };
+        }
+        if (op === ts.SyntaxKind.BarBarToken) {
+          const l = evalConcrete(expr.left, assignment, seenVars);
+          if (l.kind === "need_atom") return l;
+          if (l.value)
+            return {
+              kind: "value",
+              value: true,
+              gatedTrue: l.gatedTrue,
+              gatedFalse: false,
+              emptyGuard: l.emptyGuard === "true" ? "true" : null,
+            };
+          const r = evalConcrete(expr.right, assignment, seenVars);
+          if (r.kind === "need_atom") return r;
+          if (r.value)
+            return {
+              kind: "value",
+              value: true,
+              gatedTrue: r.gatedTrue,
+              gatedFalse: false,
+              emptyGuard: r.emptyGuard === "true" ? "true" : null,
+            };
+          return {
+            kind: "value",
+            value: false,
+            gatedTrue: false,
+            gatedFalse: l.gatedFalse || r.gatedFalse,
+            emptyGuard:
+              l.emptyGuard === "false" || r.emptyGuard === "false"
+                ? "false"
+                : null,
+          };
+        }
+        if (
+          op === ts.SyntaxKind.QuestionQuestionToken &&
+          isUndefinedDataExpr(expr.left)
+        )
+          return evalConcrete(expr.right, assignment, seenVars);
+      }
+      const atom = canonicalExpr(expr);
+      if (!assignment.has(atom)) return { kind: "need_atom", atom };
+      const val = assignment.get(atom);
+      return {
+        kind: "value",
+        value: val,
+        gatedTrue: val ? atomGated : false,
+        gatedFalse: false,
+        emptyGuard: null,
+      };
+    };
+
+    const isLoadingUiElement = (opening) => {
+      const tag = opening.tagName.getText(sourceFile);
+      return (
+        /^(?:LoadingStatus|Skeleton|Spinner|Loader\d*)$/u.test(tag) ||
+        opening.attributes.properties.some(
+          (prop) =>
+            ts.isJsxAttribute(prop) &&
+            prop.name.getText(sourceFile) === "role" &&
+            prop.initializer &&
+            /["']status["']/u.test(prop.initializer.getText(sourceFile)),
+        )
+      );
+    };
+    const isEmptyStateElementTag = (opening) =>
+      /^(?:Empty|EmptyState|Empty[A-Z])/u.test(
+        opening.tagName.getText(sourceFile),
+      );
+    const isEmptyFallbackText = (text) =>
+      /(?:common:empty\.(?!loading\b)|\.empty(?:Title|Description|Message)?$)/iu.test(
+        text,
+      );
+    const hasEmptyFallbackAttribute = (opening) =>
+      opening.attributes.properties.some((prop) => {
+        const jsxExpr = ts.isJsxAttribute(prop)
+          ? prop.initializer && ts.isJsxExpression(prop.initializer)
+            ? prop.initializer.expression
+            : undefined
+          : ts.isJsxSpreadAttribute(prop) && ts.isJsxExpression(prop.expression)
+            ? prop.expression.expression
+            : undefined;
+        if (jsxExpr && hasEmptyFallback(jsxExpr, [dataName])) return true;
+        if (
+          (ts.isJsxAttribute(prop) || ts.isJsxSpreadAttribute(prop)) &&
+          dataName &&
+          prop.getText(sourceFile).includes(dataName) &&
+          /\?\?\s*\[\s*\]/u.test(prop.getText(sourceFile))
+        )
+          return true;
+        return false;
+      });
+    const isInspectableCallArg = (arg) =>
+      Boolean(
+        arg &&
+          (isStringLit(arg) ||
+            ts.isJsxElement(arg) ||
+            ts.isJsxSelfClosingElement(arg) ||
+            ts.isJsxFragment(arg) ||
+            ts.isCallExpression(arg)),
+      );
+
+    const evalExprConcrete = (
+      rawExpr,
+      seenVars,
+      gatedByError,
+      inEmptyBranch,
+      assignment,
+    ) => {
+      const expr = unwrapParens(rawExpr);
+      if (!expr)
+        return {
+          kind: "result",
+          rendersError: false,
+          rendersEmptyFallback: false,
+          nullish: "nullish",
+        };
+      if (isFunctionLike(expr))
+        return {
+          kind: "result",
+          rendersError: false,
+          rendersEmptyFallback: false,
+          nullish: "non-nullish",
+        };
+      if (
+        expr.kind === ts.SyntaxKind.NullKeyword ||
+        isUnshadowedIdent(expr, (n) => n === "undefined") ||
+        isUndefinedDataExpr(expr)
+      )
+        return {
+          kind: "result",
+          rendersError: false,
+          rendersEmptyFallback: false,
+          nullish: "nullish",
+        };
+      if (
+        expr.kind === ts.SyntaxKind.TrueKeyword ||
+        expr.kind === ts.SyntaxKind.FalseKeyword ||
+        ts.isNumericLiteral(expr)
+      )
+        return {
+          kind: "result",
+          rendersError: false,
+          rendersEmptyFallback: false,
+          nullish: "non-nullish",
+        };
+      if (isUnshadowedIdent(expr, (n) => declsByName.has(n))) {
+        const decl = declsByName.get(expr.text);
+        if (!decl || seenVars.has(expr.text))
+          return {
+            kind: "result",
+            rendersError: false,
+            rendersEmptyFallback: false,
+            nullish: "unknown",
+          };
+        const nextSeen = new Set(seenVars);
+        nextSeen.add(expr.text);
+        return evalExprConcrete(
+          decl.initializer,
+          nextSeen,
+          gatedByError,
+          inEmptyBranch,
+          assignment,
+        );
+      }
+      if (ts.isConditionalExpression(expr)) {
+        const c = evalConcrete(expr.condition, assignment);
+        if (c.kind === "need_atom") return c;
+        const childInEmpty =
+          inEmptyBranch ||
+          (c.value ? c.emptyGuard === "true" : c.emptyGuard === "false");
+        return evalExprConcrete(
+          c.value ? expr.whenTrue : expr.whenFalse,
+          seenVars,
+          gatedByError || (c.value ? c.gatedTrue : c.gatedFalse),
+          childInEmpty,
+          assignment,
+        );
+      }
+      if (ts.isBinaryExpression(expr)) {
+        const op = expr.operatorToken.kind;
+        if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+          const l = evalConcrete(expr.left, assignment);
+          if (l.kind === "need_atom") return l;
+          if (!l.value) {
+            const leftNode = unwrapParens(expr.left);
+            const leftNullish =
+              leftNode?.kind === ts.SyntaxKind.NullKeyword ||
+              isUnshadowedIdent(leftNode, (n) => n === "undefined") ||
+              isUndefinedDataExpr(expr.left);
+            return {
+              kind: "result",
+              rendersError: false,
+              rendersEmptyFallback: false,
+              nullish: leftNullish ? "nullish" : "non-nullish",
+            };
+          }
+          return evalExprConcrete(
+            expr.right,
+            seenVars,
+            gatedByError || l.gatedTrue,
+            inEmptyBranch || l.emptyGuard === "true",
+            assignment,
+          );
+        }
+        if (op === ts.SyntaxKind.BarBarToken) {
+          const l = evalConcrete(expr.left, assignment);
+          if (l.kind === "need_atom") return l;
+          if (l.value) {
+            const leftRes = evalExprConcrete(
+              expr.left,
+              seenVars,
+              gatedByError,
+              inEmptyBranch,
+              assignment,
+            );
+            return leftRes.kind === "need_atom"
+              ? leftRes
+              : { ...leftRes, nullish: "non-nullish" };
+          }
+          return evalExprConcrete(
+            expr.right,
+            seenVars,
+            gatedByError || l.gatedFalse,
+            inEmptyBranch || l.emptyGuard === "false",
+            assignment,
+          );
+        }
+        if (op === ts.SyntaxKind.QuestionQuestionToken) {
+          if (isUndefinedDataExpr(expr.left))
+            return evalExprConcrete(
+              expr.right,
+              seenVars,
+              gatedByError,
+              inEmptyBranch,
+              assignment,
+            );
+          const leftRes = evalExprConcrete(
+            expr.left,
+            seenVars,
+            gatedByError,
+            inEmptyBranch,
+            assignment,
+          );
+          if (leftRes.kind === "need_atom") return leftRes;
+          if (leftRes.nullish === "non-nullish") return leftRes;
+          if (leftRes.nullish === "nullish")
+            return evalExprConcrete(
+              expr.right,
+              seenVars,
+              gatedByError,
+              inEmptyBranch,
+              assignment,
+            );
+          if (leftRes.rendersError) return leftRes;
+          const rightRes = evalExprConcrete(
+            expr.right,
+            seenVars,
+            gatedByError,
+            inEmptyBranch,
+            assignment,
+          );
+          if (rightRes.kind === "need_atom") return rightRes;
+          return {
+            kind: "result",
+            rendersError:
+              !leftRes.rendersEmptyFallback && rightRes.rendersError,
+            rendersEmptyFallback:
+              leftRes.rendersEmptyFallback || rightRes.rendersEmptyFallback,
+            nullish: rightRes.nullish,
+          };
+        }
+      }
+      if (ts.isJsxSelfClosingElement(expr)) {
+        if (gatedByError && isErrorUiElement(expr))
+          return {
+            kind: "result",
+            rendersError: true,
+            rendersEmptyFallback: false,
+            nullish: "non-nullish",
+          };
+        if (isLoadingUiElement(expr) && !hasEmptyFallbackAttribute(expr))
+          return {
+            kind: "result",
+            rendersError: false,
+            rendersEmptyFallback: false,
+            nullish: "non-nullish",
+          };
+        return {
+          kind: "result",
+          rendersError: false,
+          rendersEmptyFallback:
+            inEmptyBranch ||
+            isEmptyStateElementTag(expr) ||
+            hasEmptyFallbackAttribute(expr),
+          nullish: "non-nullish",
+        };
+      }
+      if (ts.isJsxElement(expr)) {
+        if (gatedByError && isErrorUiElement(expr.openingElement))
+          return {
+            kind: "result",
+            rendersError: true,
+            rendersEmptyFallback: false,
+            nullish: "non-nullish",
+          };
+        if (
+          isLoadingUiElement(expr.openingElement) &&
+          !hasEmptyFallbackAttribute(expr.openingElement)
+        )
+          return {
+            kind: "result",
+            rendersError: false,
+            rendersEmptyFallback: false,
+            nullish: "non-nullish",
+          };
+        let anyEmpty =
+          inEmptyBranch ||
+          isEmptyStateElementTag(expr.openingElement) ||
+          hasEmptyFallbackAttribute(expr.openingElement);
+        for (const child of expr.children) {
+          const res = evalExprConcrete(
+            child,
+            seenVars,
+            gatedByError,
+            inEmptyBranch,
+            assignment,
+          );
+          if (res.kind === "need_atom") return res;
+          if (res.rendersError)
+            return {
+              kind: "result",
+              rendersError: true,
+              rendersEmptyFallback: false,
+              nullish: "non-nullish",
+            };
+          if (res.rendersEmptyFallback) anyEmpty = true;
+        }
+        return {
+          kind: "result",
+          rendersError: false,
+          rendersEmptyFallback: anyEmpty,
+          nullish: "non-nullish",
+        };
+      }
+      if (ts.isJsxFragment(expr)) {
+        let anyEmpty = inEmptyBranch;
+        for (const child of expr.children) {
+          const res = evalExprConcrete(
+            child,
+            seenVars,
+            gatedByError,
+            inEmptyBranch,
+            assignment,
+          );
+          if (res.kind === "need_atom") return res;
+          if (res.rendersError)
+            return {
+              kind: "result",
+              rendersError: true,
+              rendersEmptyFallback: false,
+              nullish: "non-nullish",
+            };
+          if (res.rendersEmptyFallback) anyEmpty = true;
+        }
+        return {
+          kind: "result",
+          rendersError: false,
+          rendersEmptyFallback: anyEmpty,
+          nullish: "non-nullish",
+        };
+      }
+      if (ts.isJsxExpression(expr))
+        return expr.expression
+          ? evalExprConcrete(
+              expr.expression,
+              seenVars,
+              gatedByError,
+              inEmptyBranch,
+              assignment,
+            )
+          : {
+              kind: "result",
+              rendersError: false,
+              rendersEmptyFallback: false,
+              nullish: "nullish",
+            };
+      if (
+        ts.isJsxText(expr) ||
+        ts.isStringLiteral(expr) ||
+        ts.isNoSubstitutionTemplateLiteral(expr)
+      ) {
+        const rendersError =
+          gatedByError &&
+          /(?:common:error|loadFailed|loadError|tryAgain|\bretry\b)/iu.test(
+            expr.text,
+          );
+        return {
+          kind: "result",
+          rendersError,
+          rendersEmptyFallback: !rendersError && isEmptyFallbackText(expr.text),
+          nullish: "non-nullish",
+        };
+      }
+      if (ts.isCallExpression(expr)) {
+        let anyEmpty = false;
+        for (const arg of expr.arguments) {
+          if (!gatedByError && !isInspectableCallArg(unwrapParens(arg)))
+            continue;
+          const res = evalExprConcrete(
+            arg,
+            seenVars,
+            gatedByError,
+            inEmptyBranch,
+            assignment,
+          );
+          if (res.kind === "need_atom") return res;
+          if (res.rendersError)
+            return {
+              kind: "result",
+              rendersError: true,
+              rendersEmptyFallback: false,
+              nullish: "unknown",
+            };
+          if (res.rendersEmptyFallback) anyEmpty = true;
+        }
+        return {
+          kind: "result",
+          rendersError: false,
+          rendersEmptyFallback: anyEmpty,
+          nullish: "unknown",
+        };
+      }
+      return {
+        kind: "result",
+        rendersError: false,
+        rendersEmptyFallback: false,
+        nullish: "unknown",
+      };
+    };
+
+    const execRest = (
+      frames,
+      gatedByError,
+      inEmptyBranch,
+      assignment,
+      budget,
+    ) => {
+      let currentFrames = frames;
+      let currentGated = gatedByError;
+      let currentInEmpty = inEmptyBranch;
+      while (currentFrames.length > 0) {
+        const frame = currentFrames[0];
+        const tail = currentFrames.slice(1);
+        if (frame.kind === "set_ctx") {
+          currentFrames = tail;
+          currentGated = frame.gatedByError;
+          currentInEmpty = frame.inEmptyBranch;
+          continue;
+        }
+        const stmt = frame.stmt;
+        if (!stmt || isFunctionLike(stmt)) {
+          currentFrames = tail;
+          continue;
+        }
+        if (ts.isReturnStatement(stmt)) {
+          const res = evalExprConcrete(
+            stmt.expression,
+            new Set(),
+            currentGated,
+            currentInEmpty,
+            assignment,
+          );
+          if (res.kind === "need_atom")
+            return splitAtom(res.atom, assignment, budget, (next) =>
+              execRest(
+                currentFrames,
+                currentGated,
+                currentInEmpty,
+                next,
+                budget,
+              ),
+            );
+          if (res.rendersError) return { ok: true, sawError: true };
+          if (res.rendersEmptyFallback) return { ok: false, sawError: false };
+          return { ok: true, sawError: false };
+        }
+        if (ts.isBlock(stmt)) {
+          currentFrames = [
+            ...stmt.statements.map((s) => ({ kind: "stmt", stmt: s })),
+            ...tail,
+          ];
+          continue;
+        }
+        if (ts.isIfStatement(stmt)) {
+          const c = evalConcrete(stmt.expression, assignment);
+          if (c.kind === "need_atom")
+            return splitAtom(c.atom, assignment, budget, (next) =>
+              execRest(
+                currentFrames,
+                currentGated,
+                currentInEmpty,
+                next,
+                budget,
+              ),
+            );
+          if (c.value) {
+            const tailGated =
+              currentGated ||
+              (c.gatedTrue &&
+                Boolean(stmt.elseStatement) &&
+                alwaysReturns(stmt.elseStatement));
+            currentFrames = [
+              { kind: "stmt", stmt: stmt.thenStatement },
+              {
+                kind: "set_ctx",
+                gatedByError: tailGated,
+                inEmptyBranch: currentInEmpty,
+              },
+              ...tail,
+            ];
+            currentGated = currentGated || c.gatedTrue;
+            currentInEmpty = currentInEmpty || c.emptyGuard === "true";
+            continue;
+          }
+          const tailGated =
+            currentGated || (c.gatedFalse && alwaysReturns(stmt.thenStatement));
+          if (stmt.elseStatement) {
+            currentFrames = [
+              { kind: "stmt", stmt: stmt.elseStatement },
+              {
+                kind: "set_ctx",
+                gatedByError: tailGated,
+                inEmptyBranch: currentInEmpty,
+              },
+              ...tail,
+            ];
+            currentGated = currentGated || c.gatedFalse;
+            currentInEmpty = currentInEmpty || c.emptyGuard === "false";
+            continue;
+          }
+          currentFrames = tail;
+          currentGated = tailGated;
+          currentInEmpty =
+            currentInEmpty ||
+            (alwaysReturns(stmt.thenStatement) && c.emptyGuard === "false");
+          continue;
+        }
+        currentFrames = tail;
+      }
+      return { ok: true, sawError: false };
+    };
+
+    if (!scope.body) return false;
+    const budget = { splits: 0 };
+    if (ts.isBlock(scope.body)) {
+      const res = execRest(
+        scope.body.statements.map((s) => ({ kind: "stmt", stmt: s })),
+        false,
+        false,
+        new Map(),
+        budget,
+      );
+      return res.ok && res.sawError;
+    }
+    const runExprBody = (assignment) => {
+      const res = evalExprConcrete(
+        scope.body,
+        new Set(),
+        false,
+        false,
+        assignment,
+      );
+      if (res.kind === "need_atom")
+        return splitAtom(res.atom, assignment, budget, runExprBody);
+      if (res.rendersError) return { ok: true, sawError: true };
+      if (res.rendersEmptyFallback) return { ok: false, sawError: false };
+      return { ok: true, sawError: false };
+    };
+    const res = runExprBody(new Map());
+    return res.ok && res.sawError;
+  };
+  const isEmptyArray = (node) =>
+    ts.isArrayLiteralExpression(node) && node.elements.length === 0;
+  const hasEmptyFallback = (expression, sourceNames) => {
+    if (!expression) return false;
+    if (
+      ts.isBinaryExpression(expression) &&
+      expression.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+    )
+      return (
+        isEmptyArray(expression.right) &&
+        sourceNames.some((name) =>
+          expression.left.getText(sourceFile).includes(name),
+        )
+      );
+    if (
+      ts.isPropertyAccessExpression(expression) ||
+      ts.isElementAccessExpression(expression)
+    ) {
+      let found = false;
+      const visit = (node) => {
+        if (
+          ts.isBinaryExpression(node) &&
+          node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
+          isEmptyArray(node.right) &&
+          sourceNames.some((name) =>
+            node.left.getText(sourceFile).includes(name),
+          )
+        )
+          found = true;
+        if (!found) node.forEachChild(visit);
+      };
+      visit(expression);
+      return found;
+    }
+    return false;
+  };
+  const candidates = [];
+  const visit = (node) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      ts.isCallExpression(node.initializer)
+    ) {
+      const call = node.initializer;
+      const callee = ts.isIdentifier(call.expression)
+        ? call.expression.text
+        : undefined;
+      const isQuery =
+        callee === "useQuery" || (callee && queryImports.has(callee));
+      if (isQuery && ts.isObjectBindingPattern(node.name)) {
+        let dataName;
+        let dataFallback = false;
+        const errorBindings = [];
+        const falseBindings = new Set();
+        for (const element of node.name.elements) {
+          if (!ts.isIdentifier(element.propertyName ?? element.name)) continue;
+          const property = (element.propertyName ?? element.name).text;
+          const local = ts.isIdentifier(element.name)
+            ? element.name.text
+            : undefined;
+          if (property === "data" && local) {
+            dataName = local;
+            dataFallback = Boolean(
+              element.initializer && isEmptyArray(element.initializer),
+            );
+          }
+          if (
+            [
+              "isLoading",
+              "isPending",
+              "isInitialLoading",
+              "isRefetchError",
+              "isSuccess",
+            ].includes(property) &&
+            local
+          )
+            falseBindings.add(local);
+          if (
+            ["isError", "error", "status", "isLoadingError"].includes(
+              property,
+            ) &&
+            local
+          )
+            errorBindings.push({ local, property });
+        }
+        if (dataName)
+          candidates.push({
+            dataName,
+            dataFallback,
+            errorBindings,
+            falseBindings,
+            declaration: node,
+            scope: owningScope(node),
+          });
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(sourceFile);
+  for (const candidate of candidates) {
+    const listNames = candidate.dataFallback
+      ? new Set([candidate.dataName])
+      : new Set();
+    const countNames = new Set();
+    let directJsxFallback = false;
+    const inspectFallbacks = (node) => {
+      if (isFunctionLike(node) && node !== candidate.scope) return;
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer &&
+        hasEmptyFallback(node.initializer, [candidate.dataName])
+      )
+        listNames.add(node.name.text);
+      if (
+        ts.isVariableDeclaration(node) &&
+        (ts.isObjectBindingPattern(node.name) ||
+          ts.isArrayBindingPattern(node.name)) &&
+        node.initializer?.getText(sourceFile).includes(candidate.dataName)
+      )
+        for (const element of node.name.elements)
+          if (
+            ts.isIdentifier(element.name) &&
+            element.initializer &&
+            isEmptyArray(element.initializer)
+          )
+            listNames.add(element.name.text);
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer
+      ) {
+        const initializer = node.initializer.getText(sourceFile);
+        if (
+          [...listNames].some(
+            (name) =>
+              initializer.includes(`${name}.length`) ||
+              initializer.includes(`${name}?.length`),
+          )
+        )
+          countNames.add(node.name.text);
+        if (
+          [...listNames].some((name) =>
+            new RegExp(`\\b${name}\\b`).test(initializer),
+          ) &&
+          /\.(?:filter|map|slice|concat|flatMap)\s*\(/u.test(initializer)
+        )
+          listNames.add(node.name.text);
+        if (
+          ts.isCallExpression(node.initializer) &&
+          ts.isIdentifier(node.initializer.expression) &&
+          node.initializer.expression.text === "useMemo" &&
+          [...listNames].some((name) => initializer.includes(`${name}.length`))
+        )
+          countNames.add(node.name.text);
+      }
+      const jsxExpression = ts.isJsxAttribute(node)
+        ? node.initializer && ts.isJsxExpression(node.initializer)
+          ? node.initializer.expression
+          : undefined
+        : ts.isJsxSpreadAttribute(node) && ts.isJsxExpression(node.expression)
+          ? node.expression.expression
+          : undefined;
+      if (
+        jsxExpression &&
+        hasEmptyFallback(jsxExpression, [candidate.dataName])
+      )
+        directJsxFallback = true;
+      if (
+        (ts.isJsxAttribute(node) || ts.isJsxSpreadAttribute(node)) &&
+        node.getText(sourceFile).includes(candidate.dataName) &&
+        /\?\?\s*\[\s*\]/u.test(node.getText(sourceFile))
+      )
+        directJsxFallback = true;
+      node.forEachChild(inspectFallbacks);
+    };
+    inspectFallbacks(candidate.scope);
+    if (listNames.size === 0 && !directJsxFallback) continue;
+    const containsEmptyState = (node) => {
+      if (!node) return false;
+      if (
+        (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
+        /^(?:Empty|EmptyState|Empty[A-Z])/u.test(
+          node.tagName.getText(sourceFile),
+        )
+      )
+        return true;
+      const nodeText = node.getText(sourceFile);
+      if (
+        nodeText.includes("common:empty.") ||
+        /\.empty(?:Title|Description|Message)?["'`]/u.test(nodeText)
+      )
+        return true;
+      let found = false;
+      node.forEachChild((child) => {
+        if (!found && containsEmptyState(child)) found = true;
+      });
+      return found;
+    };
+    let rendersEmpty = directJsxFallback;
+    const visitEmpty = (node) => {
+      if (isFunctionLike(node) && node !== candidate.scope) return;
+      const text = node.getText(sourceFile);
+      const listEmptyCondition =
+        [...listNames].some((name) =>
+          new RegExp(
+            `\\b${name}\\s*(?:\\.length|\\?\\.length)(?:[^&|]*===?\\s*0)?|!\\s*${name}\\b`,
+          ).test(text),
+        ) ||
+        [...countNames].some((name) =>
+          new RegExp(`\\b${name}\\s*===?\\s*0|!\\s*${name}\\b`).test(text),
+        );
+      if (
+        listEmptyCondition &&
+        ts.isConditionalExpression(node) &&
+        (containsEmptyState(node.whenTrue) ||
+          containsEmptyState(node.whenFalse))
+      )
+        rendersEmpty = true;
+      if (
+        listEmptyCondition &&
+        ts.isBinaryExpression(node) &&
+        (containsEmptyState(node.left) || containsEmptyState(node.right))
+      )
+        rendersEmpty = true;
+      node.forEachChild(visitEmpty);
+    };
+    visitEmpty(candidate.scope);
+    if (!rendersEmpty) continue;
+    if (
+      errorHandledInRenderPath(
+        {
+          errorBindings: candidate.errorBindings,
+          falseBindings: candidate.falseBindings,
+          dataName: candidate.dataName,
+          dataFallback: candidate.dataFallback,
+          listNames,
+          countNames,
+        },
+        candidate.scope,
+        candidate.declaration,
+      )
+    )
+      continue;
+    return true;
+  }
+  return false;
 }
 
 /** Layout violations in a source string, parsed through the same TypeScript parser as the gate. */

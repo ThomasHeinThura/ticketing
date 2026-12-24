@@ -1559,7 +1559,10 @@
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
 			"reportExportTitle": "Report exports",
-			"reminderLeadTimeUnitLabel": "Unidad de tiempo del recordatorio"
+			"reminderLeadTimeUnitLabel": "Unidad de tiempo del recordatorio",
+			"sectionWhatNotifies": "Qué te notifica",
+			"sectionDelivery": "Entrega",
+			"sectionRules": "Reglas por espacio de trabajo"
 		},
 		"workspaceRoles": {
 			"pageTitle": "Roles",
@@ -2417,7 +2420,21 @@
 			"planning": "Planificación",
 			"serviceDelivery": "Prestación de servicios",
 			"workManagement": "Gestión del trabajo"
-		}
+		},
+		"sidebarGroups": {
+			"general": "Configuración general",
+			"people": "Personas y acceso",
+			"serviceDesk": "Mesa de servicio",
+			"workflowAutomation": "Flujos de trabajo y automatización",
+			"timeCost": "Tiempo y costes",
+			"health": "Estado",
+			"instance": "Instancia",
+			"identity": "Identidad y acceso",
+			"integrations": "Integraciones y datos"
+		},
+		"settingsSearchGroup": "Ajustes",
+		"filterSettings": "Filtrar ajustes",
+		"filterSettingsPlaceholder": "Buscar ajustes"
 	},
 	"navigation": {
 		"projectViews": {
@@ -2586,7 +2603,8 @@
 				"prevTask": "{{term_work_item_one}} anterior",
 				"openTask": "Abrir {{term_work_item_one}} seleccionada",
 				"quickSelectNumber": "Seleccionar opción por número",
-				"calendarView": "Switch to calendar view"
+				"calendarView": "Switch to calendar view",
+				"filterSettings": "Enfocar el filtro de ajustes (la búsqueda global está en otro sitio)"
 			}
 		},
 		"inbox": {
@@ -2618,7 +2636,10 @@
 				"watchingTitle": "You are not watching anything"
 			}
 		},
-		"openNotifications": "Abrir notificaciones"
+		"openNotifications": "Abrir notificaciones",
+		"settingsSearch": {
+			"title": "Ajustes"
+		}
 	},
 	"notifications": {
 		"title": "Notificationes",
@@ -3387,7 +3408,8 @@
 		"actions": {
 			"acceptFor": "Accept invitation to {{workspace}}",
 			"rejectFor": "Decline invitation to {{workspace}}"
-		}
+		},
+		"loadFailed": "No se pudieron cargar las invitaciones."
 	},
 	"workspace": {
 		"projects": {
@@ -3525,7 +3547,8 @@
 		"members": {
 			"pageTitle": "Miembros",
 			"inviteMember": "Invitar miembro",
-			"you": "Tú"
+			"you": "Tú",
+			"loadFailed": "No se pudieron cargar los miembros del espacio de trabajo."
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -3600,7 +3623,13 @@
 			"roleUpdateSuccess": "Rol actualizado",
 			"roleUpdateError": "Error al actualizar el rol",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "Miembros ({{count}})",
+			"invitationsCount": "Invitaciones ({{pending}} pendientes · {{expired}} caducadas)",
+			"invitationFilters": "Filtros de invitaciones",
+			"filterAll": "Todas",
+			"filterPending": "Pendientes",
+			"filterExpired": "Caducadas"
 		}
 	},
 	"publicProject": {

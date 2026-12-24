@@ -915,7 +915,10 @@
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
 			"reportExportTitle": "Report exports",
-			"reminderLeadTimeUnitLabel": "Одиниця часу нагадування"
+			"reminderLeadTimeUnitLabel": "Одиниця часу нагадування",
+			"sectionWhatNotifies": "Що надсилає вам сповіщення",
+			"sectionDelivery": "Доставка",
+			"sectionRules": "Правила для робочого простору"
 		},
 		"preferencesPage": {
 			"title": "Налаштування",
@@ -2422,7 +2425,21 @@
 			"planning": "Планування",
 			"serviceDelivery": "Надання послуг",
 			"workManagement": "Керування роботою"
-		}
+		},
+		"sidebarGroups": {
+			"general": "Загальні",
+			"people": "Люди й доступ",
+			"serviceDesk": "Служба підтримки",
+			"workflowAutomation": "Робочі процеси й автоматизація",
+			"timeCost": "Час і витрати",
+			"health": "Стан",
+			"instance": "Екземпляр",
+			"identity": "Ідентичність і доступ",
+			"integrations": "Інтеграції та дані"
+		},
+		"settingsSearchGroup": "Налаштування",
+		"filterSettings": "Фільтрувати налаштування",
+		"filterSettingsPlaceholder": "Шукати налаштування"
 	},
 	"navigation": {
 		"projectViews": {
@@ -2591,7 +2608,8 @@
 				"prevTask": "Попереднє {{term_work_item_one}}",
 				"openTask": "Відкрити обране {{term_work_item_one}}",
 				"quickSelectNumber": "Обрати варіант за номером",
-				"calendarView": "Switch to calendar view"
+				"calendarView": "Switch to calendar view",
+				"filterSettings": "Перейти до фільтра налаштувань (глобальний пошук в іншому місці)"
 			}
 		},
 		"inbox": {
@@ -2623,7 +2641,10 @@
 				"watchingTitle": "You are not watching anything"
 			}
 		},
-		"openNotifications": "Відкрити сповіщення"
+		"openNotifications": "Відкрити сповіщення",
+		"settingsSearch": {
+			"title": "Налаштування"
+		}
 	},
 	"notifications": {
 		"title": "Сповіщення",
@@ -3397,7 +3418,8 @@
 		"actions": {
 			"acceptFor": "Accept invitation to {{workspace}}",
 			"rejectFor": "Decline invitation to {{workspace}}"
-		}
+		},
+		"loadFailed": "Не вдалося завантажити запрошення."
 	},
 	"workspace": {
 		"projects": {
@@ -3536,7 +3558,8 @@
 		"members": {
 			"pageTitle": "Учасники",
 			"inviteMember": "Запросити учасника",
-			"you": "Ви"
+			"you": "Ви",
+			"loadFailed": "Не вдалося завантажити учасників робочого простору."
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -3611,7 +3634,13 @@
 			"roleUpdateSuccess": "Роль оновлено",
 			"roleUpdateError": "Не вдалося оновити роль",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "Учасники ({{count}})",
+			"invitationsCount": "Запрошення (очікують {{pending}} · прострочені {{expired}})",
+			"invitationFilters": "Фільтри запрошень",
+			"filterAll": "Усі",
+			"filterPending": "Очікують",
+			"filterExpired": "Прострочені"
 		}
 	},
 	"publicProject": {

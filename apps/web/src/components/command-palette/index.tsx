@@ -37,11 +37,13 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import NamespaceBoundary from "@/components/common/namespace-boundary";
 import { openPaletteEntry } from "@/components/search-command-menu/open-search-entry";
 import { pushRecentItem } from "@/components/search-command-menu/recent-items";
 import {
@@ -54,6 +56,7 @@ import WorkItemCreateDialogHost from "@/components/work-item/work-item-create-di
 import { isWorkItemCreateDialogOpen } from "@/components/work-item/work-item-create-dialog-open";
 import { shortcuts } from "@/constants/shortcuts";
 import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
+import useGetProject from "@/hooks/queries/project/use-get-project";
 import useGlobalSearch from "@/hooks/queries/search/use-global-search";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import useGetWorkspaces from "@/hooks/queries/workspace/use-get-workspaces";
@@ -64,6 +67,10 @@ import { authClient } from "@/lib/auth-client";
 import { routes } from "@/lib/routes";
 import { getActiveOrganizationId } from "@/lib/session-active-organization-id";
 import { useUserPreferencesStore } from "@/store/user-preferences";
+import {
+  type CommandPaletteSettingsItem,
+  CommandPaletteSettingsItems,
+} from "./command-palette-settings-items";
 
 const SearchCommandMenu = lazy(
   () => import("@/components/search-command-menu"),
@@ -173,9 +180,22 @@ export function CommandPalette({
         ? params.projectKey
         : undefined,
   });
+  const projectId = useParams({
+    strict: false,
+    select: (params) =>
+      "projectId" in params && typeof params.projectId === "string"
+        ? params.projectId
+        : undefined,
+  });
   const inProject = Boolean(projectKey);
   const { project: routeProject, isLoading: isRouteProjectLoading } =
     useProjectByKey(projectKey ?? "", inProject);
+  const { data: settingsProject } = useGetProject(
+    { id: projectId ?? "", workspaceId: workspace?.id ?? "" },
+    undefined,
+    open && Boolean(projectId),
+  );
+  const activeRouteProject = routeProject ?? settingsProject;
   const createProject =
     inProject && routeProject?.archivedAt == null ? routeProject : undefined;
   const { canCreateTasks, isCheckingPermissions } = useWorkspacePermission(
@@ -183,6 +203,36 @@ export function CommandPalette({
     createProject?.id,
     { enabled: Boolean(createProject) },
   );
+  const projectSettingsPermission = useWorkspacePermission(
+    activeRouteProject?.workspaceId,
+    activeRouteProject?.id,
+    { enabled: open && Boolean(activeRouteProject) },
+  );
+  const canManageProjectSettings =
+    Boolean(activeRouteProject) &&
+    !projectSettingsPermission.isCheckingPermissions &&
+    (projectSettingsPermission.canManageProjectSettings?.() ?? false);
+  const visibleSettings = {
+    "account.self": true,
+    "project.settings": canManageProjectSettings,
+    "project.budget":
+      Boolean(activeRouteProject) &&
+      !projectSettingsPermission.isCheckingPermissions &&
+      (projectSettingsPermission.canReadBudgets() ||
+        projectSettingsPermission.canLogTime()),
+    "project.read": Boolean(activeRouteProject),
+    "project.estimates": Boolean(activeRouteProject),
+    "instance.admin": canCreateWorkspace,
+  };
+  const [settingsPaletteItems, setSettingsPaletteItems] = useState<
+    CommandPaletteSettingsItem[]
+  >([]);
+  useLayoutEffect(() => {
+    if (!open) {
+      setSettingsPaletteItems([]);
+      return;
+    }
+  }, [open]);
   const canCreateWorkItem = Boolean(createProject) && canCreateTasks();
   // One create dialog at a time: the Overview and the work route mount their own, which this
   // component cannot see, so the shortcut and the palette item check the shared open flag.
@@ -413,6 +463,18 @@ export function CommandPalette({
         ],
       },
       {
+        value: "settings",
+        label: t("navigation:settingsSearch.title"),
+        items: (open ? settingsPaletteItems : []).map((item) => ({
+          value: `settings:${item.id}`,
+          label: item.label,
+          onRun: () => {
+            navigatedRef.current = true;
+            navigate({ href: item.href });
+          },
+        })),
+      },
+      {
         value: "commands",
         label: t("navigation:commandPalette.commands"),
         items: [
@@ -461,6 +523,8 @@ export function CommandPalette({
       setTheme,
       t,
       canCreateWorkspace,
+      open,
+      settingsPaletteItems,
       canCreateProject,
       canCreateWorkItem,
       openCreateWorkItem,
@@ -567,6 +631,17 @@ export function CommandPalette({
 
   return (
     <>
+      {open ? (
+        <NamespaceBoundary fallback={null}>
+          <CommandPaletteSettingsItems
+            key={`${workspace?.id ?? ""}:${activeRouteProject?.id ?? ""}`}
+            workspaceId={workspace?.id}
+            visibleSettings={visibleSettings}
+            activeProjectId={activeRouteProject?.id}
+            onItemsChange={setSettingsPaletteItems}
+          />
+        </NamespaceBoundary>
+      ) : null}
       <CommandDialog open={open} onOpenChange={onOpenChange}>
         <CommandDialogPopup
           instant

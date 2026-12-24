@@ -40,8 +40,8 @@ function useShortcutCategories(): ShortcutCategory[] {
             ),
           },
           {
-            keys: [shortcuts.search.prefix],
-            description: t("navigation:keyboardShortcuts.items.globalSearch"),
+            keys: [shortcuts.settings.filter],
+            description: t("navigation:keyboardShortcuts.items.filterSettings"),
           },
           {
             keys: [shortcuts.sidebar.prefix, shortcuts.sidebar.toggle],

@@ -43,6 +43,7 @@ vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
 vi.mock("@/components/SettingsSidebar", () => ({
+  useSettingsSidebarFilter: () => "",
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 // P4R2-M1: the SLA areas follow the workspace's resolved `feature.sla`.
@@ -112,15 +113,15 @@ describe("WorkspaceSettingsFrame", () => {
       .map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual([
       "/dashboard/settings/workspace/general",
-      "/dashboard/settings/workspace/roles",
       "/dashboard/settings/workspace/labels",
-      "/dashboard/settings/workspace/calendars",
-      "/dashboard/settings/workspace/sla-policies",
-      "/dashboard/settings/workspace/workflows",
+      "/dashboard/settings/workspace/custom-fields",
       "/dashboard/settings/workspace/members",
       "/dashboard/settings/workspace/teams",
+      "/dashboard/settings/workspace/roles",
+      "/dashboard/settings/workspace/sla-policies",
+      "/dashboard/settings/workspace/calendars",
+      "/dashboard/settings/workspace/workflows",
       "/dashboard/settings/workspace/time-activities",
-      "/dashboard/settings/workspace/custom-fields",
     ]);
   });
 

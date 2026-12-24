@@ -702,8 +702,388 @@ describe("check:ui — layoutViolationsIn L6 fallback route headers", () => {
   });
 });
 
+describe("check:ui — layoutViolationsIn L5 empty-on-error", () => {
+  it("flags a query-backed empty fallback without an error-state check", () => {
+    const source =
+      'import { useQuery } from "@tanstack/react-query"; export function X(){ const { data = [] } = useQuery({ queryKey: ["x"], queryFn: getItems }); return data.length ? <List /> : <EmptyState />; }';
+    assert.deepEqual(
+      layoutViolationsIn(source, "apps/web/src/components/example.tsx").map(
+        ({ rule }) => rule,
+      ),
+      ["L5"],
+    );
+  });
+
+  it("allows an explicit error state", () => {
+    const source =
+      'import { useQuery } from "@tanstack/react-query"; export function X(){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); return isError ? <Alert /> : data.length ? <List /> : <EmptyState />; }';
+    assert.deepEqual(
+      layoutViolationsIn(source, "apps/web/src/components/example.tsx").map(
+        ({ rule }) => rule,
+      ),
+      [],
+    );
+  });
+
+  const flagsL5 = (source) =>
+    layoutViolationsIn(source, "apps/web/src/components/example.tsx").some(
+      ({ rule }) => rule === "L5",
+    );
+
+  it("flags aliased query data and nested optional list fallbacks", () => {
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function X(){ const { data: items = [] } = useQuery({ queryKey:["x"], queryFn:getItems }); return items.length === 0 ? <Empty /> : <List />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useGetMembers } from "@/hooks/queries/workspace/use-get-members"; function X(){ const { data } = useGetMembers(); const members = data?.members ?? []; return members.length === 0 ? <Empty /> : <List />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { usePendingInvitations } from "@/hooks/queries/invitation/use-pending-invitations"; function X(){ const { data: invitations = [] } = usePendingInvitations(); return invitations.length === 0 ? <Empty /> : <List />; }',
+      ),
+      true,
+    );
+  });
+
+  it("does not accept unrelated status, comments, or unused error bindings", () => {
+    for (const source of [
+      'import { useQuery } from "@tanstack/react-query"; function X(){ const { data = [] } = useQuery({ queryKey:["x"], queryFn:getItems }); return data.length === 0 ? <Empty status="active" /> : <List />; }',
+      'import { useQuery } from "@tanstack/react-query"; function X(){ const { data = [] } = useQuery({ queryKey:["x"], queryFn:getItems }); /* isError and error are handled */ return data.length === 0 ? <Empty /> : <List />; }',
+      'import { useQuery } from "@tanstack/react-query"; function X(){ const { data = [], isError } = useQuery({ queryKey:["x"], queryFn:getItems }); return data.length === 0 ? <Empty /> : <List />; }',
+    ])
+      assert.equal(flagsL5(source), true);
+  });
+
+  it("accepts handling the same query error before the empty state", () => {
+    assert.equal(
+      flagsL5(
+        'import { usePendingInvitations } from "@/hooks/queries/invitation/use-pending-invitations"; function X(){ const { data: invitations = [], isError, refetch } = usePendingInvitations(); return isError ? <Alert><button onClick={refetch}>Retry</button></Alert> : invitations.length === 0 ? <Empty /> : <List />; }',
+      ),
+      false,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useGetMembers } from "@/hooks/queries/workspace/use-get-members"; function X(){ const { data, isError, refetch } = useGetMembers(); const members = data?.members ?? []; return isError ? <Alert><button onClick={refetch}>Retry</button></Alert> : members.length === 0 ? <Empty /> : <List />; }',
+      ),
+      false,
+    );
+  });
+
+  it("flags the workspace members child prop fallback", () => {
+    assert.equal(
+      flagsL5(
+        'import { useGetFullWorkspace } from "@/hooks/queries/workspace/use-get-full-workspace"; function WorkspaceMembersContent(){ const { data: workspace } = useGetFullWorkspace(); return <MembersTable users={workspace?.members ?? []} invitations={workspace?.pendingInvitations ?? []} />; }',
+      ),
+      true,
+    );
+  });
+
+  it("tracks derived task lists and counts", () => {
+    assert.equal(
+      flagsL5(
+        'import useGetTaskRelations from "@/hooks/queries/task-relation/use-get-task-relations"; function TaskRelations(){ const { data: relations = [] } = useGetTaskRelations(); const nonSubtaskRelations = relations.filter((rel) => rel.relationType !== "subtask"); const totalCount = nonSubtaskRelations.length; return totalCount === 0 && <p>{t("tasksExtra:relations.empty")}</p>; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import useGetTaskRelations from "@/hooks/queries/task-relation/use-get-task-relations"; function TaskSubtasks(){ const { data: relations = [] } = useGetTaskRelations(); const subtasks = relations.filter((rel) => rel.relationType === "subtask").map((rel) => rel.task).filter(Boolean); const totalCount = subtasks.length; return totalCount === 0 && <p>{t("tasksExtra:subtasks.empty")}</p>; }',
+      ),
+      true,
+    );
+  });
+
+  it("isolates same-name bindings from sibling components", () => {
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data = [] } = useQuery({ queryKey: ["x"], queryFn: getItems }); return data.length === 0 ? <Empty /> : <List />; } function Child({ isError }) { return isError ? <Alert /> : null; }',
+      ),
+      true,
+    );
+  });
+
+  it("ignores query error names shadowed by a block binding", () => {
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); { const isError = false; isError; } return data.length === 0 ? <Empty /> : <List />; }',
+      ),
+      true,
+    );
+  });
+
+  it("uses every destructured error binding instead of the last status binding", () => {
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data = [], isError, status } = useQuery({ queryKey: ["x"], queryFn: getItems }); return isError ? <Alert /> : data.length === 0 ? <Empty /> : <List />; }',
+      ),
+      false,
+    );
+  });
+
+  it("flags an unrelated alert when query error is only read for a metric", () => {
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ mutationError }){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const metric = isError ? 1 : 0; return <>{mutationError ? <Alert>{metric}</Alert> : null}{data.length === 0 ? <Empty /> : <List />}</>; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ mutationError }){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); return <>{mutationError ? <Alert /> : null}{isError ? <Alert /> : data.length === 0 ? <Empty /> : <List />}</>; }',
+      ),
+      false,
+    );
+  });
+
+  it("flags dropped error banners and success-only compound alerts", () => {
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const errorBanner = isError ? <Alert /> : null; return data.length === 0 ? <Empty /> : <List />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; return invitations.length === 0 ? (isError ? loadError : <Empty />) : <>{loadError}<Table /></>; }',
+      ),
+      false,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ mutationError }){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); return !isError && mutationError ? <Alert /> : data.length === 0 ? <Empty /> : <List />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ mutationError }){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const ok = !isError; return ok && mutationError ? <Alert /> : data.length === 0 ? <Empty /> : <List />; }',
+      ),
+      true,
+    );
+  });
+
+  it("flags success-branch banners, nested dead alerts, and early error returns", () => {
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; return !isError ? loadError : data.length === 0 ? <Empty /> : <List />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ isLoading }){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); return !isError && isLoading ? (isError ? <Alert /> : <Skeleton />) : data.length === 0 ? <Empty /> : <List />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); if (isError) return data.length === 0 ? <Empty /> : <List />; return isError ? <Alert /> : <List />; }',
+      ),
+      true,
+    );
+  });
+
+  it("flags unreachable alerts after conditional early returns and refresh-only alerts", () => {
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: workspace, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); if (isError && !workspace) return <MembersTable users={workspace?.members ?? []} />; return isError && !workspace ? <Alert /> : <MembersTable users={workspace?.members ?? []} />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ flag }){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); if (isError && flag) return data.length === 0 ? <Empty /> : <List />; return isError && flag ? <Alert /> : data.length === 0 ? <Empty /> : <List />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ flag }){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); if (isError && flag) return data.length === 0 ? <Empty /> : <List />; return flag && isError ? <Alert /> : data.length === 0 ? <Empty /> : <List />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; return invitations.length === 0 ? <Empty /> : <>{loadError}<Table /></>; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; return invitations.length > 0 ? <>{loadError}<Table /></> : <Empty />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; const hasItems = invitations.length > 0; return !hasItems ? <Empty /> : <>{loadError}<Table /></>; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; if (invitations.length === 0) return <Empty />; return invitations.length === 0 ? <>{loadError}<Empty /></> : <>{loadError}<Table /></>; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); return invitations.length === 0 ? <Alert>{t("common:empty.title")}</Alert> : <Table />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ placeholderVisible }){ const { data: workspace, isLoading, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); return !isError && (isLoading || (placeholderVisible && workspace)) ? <Skeleton /> : isError ? <Alert /> : <MembersTable users={workspace?.members ?? []} />; }',
+      ),
+      false,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; return invitations.length === 0 ? (isError ? loadError : <Empty />) : <>{loadError}<Table /></>; }',
+      ),
+      false,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); if (!isError) return data.length === 0 ? <Empty /> : <List />; return <Alert />; }',
+      ),
+      false,
+    );
+  });
+
+  it("splits on leaf atoms for nested/flat early returns and treats isRefetchError as false initially", () => {
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ isInviteOpen, placeholderVisible }){ const { data: workspace, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); if (isInviteOpen) { if (isError && placeholderVisible) return <MembersTable users={workspace?.members ?? []} />; } return isError && isInviteOpen && placeholderVisible ? <Alert /> : <MembersTable users={workspace?.members ?? []} />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ isInviteOpen, placeholderVisible }){ const { data: workspace, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); if (isInviteOpen && isError && placeholderVisible) return <MembersTable users={workspace?.members ?? []} />; return isError && isInviteOpen && placeholderVisible ? <Alert /> : <MembersTable users={workspace?.members ?? []} />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ isInviteOpen, placeholderVisible }){ const { data: workspace, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const a = !isInviteOpen; if (!(a || !placeholderVisible)) return <MembersTable users={workspace?.members ?? []} />; return isError && placeholderVisible && isInviteOpen ? <Alert /> : <MembersTable users={workspace?.members ?? []} />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isRefetchError: isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; return invitations.length === 0 ? (isError ? loadError : <Empty />) : <>{loadError}<Table /></>; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isError, isRefetchError } = useQuery({ queryKey: ["x"], queryFn: getItems }); return invitations.length === 0 ? (isRefetchError ? <Alert /> : <Empty />) : <>{isError ? <Alert /> : null}<Table /></>; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); if (isError) { log(); } return invitations.length === 0 ? <Alert>{t("common:empty.title")}</Alert> : <Table />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isLoadingError: isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; return invitations.length === 0 ? (isError ? loadError : <Empty />) : <>{loadError}<Table /></>; }',
+      ),
+      false,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ placeholderVisible }){ const { data: workspace, isLoading, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); return !isError && (isLoading || (placeholderVisible && workspace)) ? <Skeleton /> : isError ? <Alert /> : <MembersTable users={workspace?.members ?? []} />; }',
+      ),
+      false,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: invitations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; return invitations.length === 0 ? (isError ? loadError : <Empty />) : <>{loadError}<Table /></>; }',
+      ),
+      false,
+    );
+  });
+
+  it("rejects partial alert coverage when another reachable branch renders a silent empty fallback", () => {
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ isInviteOpen, placeholderVisible }){ const { data: workspace, isLoading, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const showLoadError = isInviteOpen ? false : isError; return !isError && (isLoading || (placeholderVisible && workspace)) ? <Skeleton /> : showLoadError ? <Alert /> : <MembersTable users={workspace?.members ?? []} invitations={workspace?.pendingInvitations ?? []} />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ isInviteOpen, placeholderVisible }){ const { data: workspace, isLoading, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const showLoadError = isInviteOpen ? false : isError; return (isLoading || (placeholderVisible && workspace)) ? <Skeleton /> : showLoadError ? <Alert /> : <MembersTable users={workspace?.members ?? []} invitations={workspace?.pendingInvitations ?? []} />; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ someFlag }){ const { data: invitations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; const showLoadError = someFlag ? false : isError; return invitations.length === 0 ? (showLoadError ? loadError : <Empty />) : <>{loadError}<Table /></>; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ isAdding }){ const { data: relations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const totalCount = relations.length; return <>{!isAdding && isError ? <Alert /> : totalCount === 0 ? <p>{t("tasksExtra:subtasks.empty")}</p> : null}</>; }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ isInviteOpen, placeholderVisible }){ const { data: workspace, isLoading, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const showLoadError = isInviteOpen ? isError : isError; return !isError && (isLoading || (placeholderVisible && workspace)) ? <Skeleton /> : showLoadError ? <Alert /> : <MembersTable users={workspace?.members ?? []} invitations={workspace?.pendingInvitations ?? []} />; }',
+      ),
+      false,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ isAdding }){ const { data: relations = [], isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const totalCount = relations.length; return <>{!isAdding && isError ? <Alert /> : !isAdding && totalCount === 0 ? <p>{t("tasksExtra:subtasks.empty")}</p> : null}</>; }',
+      ),
+      false,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ placeholderVisible }){ const { data: invitations = [], isLoading, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; return isLoading || placeholderVisible ? <LoadingStatus visible={placeholderVisible} label={t("common:empty.loading")} /> : invitations.length === 0 ? (isError ? loadError : <Empty />) : <>{loadError}<Table /></>; }',
+      ),
+      false,
+    );
+  });
+
+  it("short-circuits nullish JSX operands and treats LoadingStatus inside zero-row branches as loading", () => {
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ isInviteOpen }){ const { data: workspace, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); return (isInviteOpen ? <MembersTable users={workspace?.members ?? []} /> : null) ?? (isError ? <Alert /> : <MembersTable users={workspace?.members ?? []} />); }',
+      ),
+      true,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView(){ const { data: workspace, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); return (isError ? <Alert /> : null) ?? <MembersTable users={workspace?.members ?? []} />; }',
+      ),
+      false,
+    );
+    assert.equal(
+      flagsL5(
+        'import { useQuery } from "@tanstack/react-query"; function QueryView({ placeholderVisible }){ const { data: invitations = [], isLoading, isError } = useQuery({ queryKey: ["x"], queryFn: getItems }); const loadError = isError ? <Alert /> : null; return invitations.length === 0 ? (isLoading || placeholderVisible ? <LoadingStatus visible={placeholderVisible} label={t("common:empty.loading")}><Skeleton /></LoadingStatus> : isError ? loadError : <Empty />) : isLoading || placeholderVisible ? <LoadingStatus visible={placeholderVisible} label={t("common:empty.loading")}><Skeleton /></LoadingStatus> : <Table scrollLabel="Invitations" />; }',
+      ),
+      false,
+    );
+  });
+});
+
 describe("check:ui — checkLayoutAgainstBaseline", () => {
-  const empty = { L1: {}, L2: {}, L3: {}, L4: {}, L6: {} };
+  const empty = { L1: {}, L2: {}, L3: {}, L4: {}, L5: {}, L6: {} };
 
   it("passes an exact baseline count", () => {
     const result = checkLayoutAgainstBaseline(
@@ -743,7 +1123,7 @@ describe("check:ui — checkLayoutAgainstBaseline", () => {
 });
 
 describe("check:ui — checkLayoutBaselineRatchet", () => {
-  const empty = { L1: {}, L2: {}, L3: {}, L4: {}, L6: {} };
+  const empty = { L1: {}, L2: {}, L3: {}, L4: {}, L5: {}, L6: {} };
 
   it("fails when a branch raises a baseline to match equally raised actual violations", () => {
     const actual = { ...empty, L4: { "apps/web/src/a.tsx": 2 } };

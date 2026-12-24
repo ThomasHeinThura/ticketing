@@ -25,6 +25,9 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Tabs,
+  TabsList,
+  TabsTrigger,
 } from "@taskdesk/ui";
 import {
   CopyIcon,
@@ -114,6 +117,7 @@ function capitalize(value: string): string {
 
 function MembersTable({ workspaceId, invitations, users }: Props) {
   const { t } = useTranslation();
+  const [invitationFilter, setInvitationFilter] = useState("all");
   const [history, setHistory] = useState<{
     id: string;
     targetUserId: string;
@@ -172,6 +176,20 @@ function MembersTable({ workspaceId, invitations, users }: Props) {
   const pendingInvitations = invitations.filter(
     (inv) => inv.status !== "accepted" && inv.status !== "canceled",
   );
+  const expiredCount = pendingInvitations.filter(
+    (inv) => inv.expiresAt && new Date(inv.expiresAt).getTime() < Date.now(),
+  ).length;
+  const activePendingCount = pendingInvitations.length - expiredCount;
+  const visibleInvitations = pendingInvitations.filter((invitation) => {
+    const expired = Boolean(
+      invitation.expiresAt &&
+        new Date(invitation.expiresAt).getTime() < Date.now(),
+    );
+    return (
+      invitationFilter === "all" ||
+      (invitationFilter === "expired" ? expired : !expired)
+    );
+  });
 
   // S5 (issue #6, retrofit plan §3) shipped the userId-keyed native route --
   // PATCH /api/workspace/{workspaceId}/members/{userId}/role
@@ -441,6 +459,13 @@ function MembersTable({ workspaceId, invitations, users }: Props) {
           </TableRow>
         </TableHeader>
         <TableBody>
+          <TableRow>
+            <TableCell colSpan={4} className="bg-muted/30 font-semibold">
+              {t("team:membersTable.membersCount", {
+                count: sortedUsers.length,
+              })}
+            </TableCell>
+          </TableRow>
           {sortedUsers.map((member) => {
             const isSelf = currentUser?.id === member.id;
             const showRoleSelect =
@@ -551,7 +576,32 @@ function MembersTable({ workspaceId, invitations, users }: Props) {
             );
           })}
 
-          {pendingInvitations.map((invitation) => {
+          <TableRow>
+            <TableCell colSpan={4} className="bg-muted/30 font-semibold">
+              {t("team:membersTable.invitationsCount", {
+                pending: activePendingCount,
+                expired: expiredCount,
+              })}
+              <Tabs
+                value={invitationFilter}
+                onValueChange={setInvitationFilter}
+                className="mt-2"
+              >
+                <TabsList aria-label={t("team:membersTable.invitationFilters")}>
+                  <TabsTrigger value="all">
+                    {t("team:membersTable.filterAll")}
+                  </TabsTrigger>
+                  <TabsTrigger value="pending">
+                    {t("team:membersTable.filterPending")}
+                  </TabsTrigger>
+                  <TabsTrigger value="expired">
+                    {t("team:membersTable.filterExpired")}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </TableCell>
+          </TableRow>
+          {visibleInvitations.map((invitation) => {
             // The native GET /{workspaceId}/invitations route now surfaces every
             // status="pending" row regardless of expiry (issue #160): an
             // expired-but-uncanceled invitation used to be visible only through
@@ -564,7 +614,10 @@ function MembersTable({ workspaceId, invitations, users }: Props) {
               ? new Date(invitation.expiresAt).getTime() < Date.now()
               : false;
             const invitationRole = (
-              <Badge variant="outline" size="sm" className="capitalize">
+              <Badge
+                variant={isExpired ? "warning" : "outline"}
+                className="capitalize"
+              >
                 {t(`team:roles.${invitation.role ?? ""}`, {
                   defaultValue: capitalize(invitation.role ?? ""),
                 })}
@@ -587,9 +640,8 @@ function MembersTable({ workspaceId, invitations, users }: Props) {
                           {invitation.email}
                         </span>
                         <Badge
-                          variant="outline"
-                          size="sm"
-                          className="shrink-0 font-mono text-[9px] uppercase tracking-wider"
+                          variant={isExpired ? "warning" : "outline"}
+                          className="shrink-0 font-mono uppercase tracking-wider"
                         >
                           {isExpired
                             ? t("team:invitations.expiredBadge", {

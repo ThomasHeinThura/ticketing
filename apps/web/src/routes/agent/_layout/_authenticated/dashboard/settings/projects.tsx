@@ -22,13 +22,19 @@ import { useEffect, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import ProjectNotFound from "@/components/project/project-not-found";
-import SettingsSidebar from "@/components/SettingsSidebar";
+import SettingsSidebar, {
+  useSettingsSidebarFilter,
+} from "@/components/SettingsSidebar";
 import { SETTINGS_CONTENT_ID } from "@/components/settings/settings-content-id";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
 import { getInitials } from "@/lib/get-initials";
 import { getProjectSettingsMenuItems } from "@/lib/project-settings-navigation";
+import {
+  isSettingsDestinationVisible,
+  settingsRegistry,
+} from "@/lib/settings-registry";
 
 export const Route = createFileRoute(
   "/_layout/_authenticated/dashboard/settings/projects",
@@ -96,6 +102,18 @@ function RouteComponent() {
     canLogTime: canLogTime(),
     canReadEstimates: Boolean(knownProjectId),
   });
+  const sidebarFilter = useSettingsSidebarFilter();
+  const visibleMenuItems = menuItems.filter((item) => {
+    const entry = settingsRegistry.find(
+      (candidate) => candidate.path === item.path,
+    );
+    return Boolean(
+      entry &&
+        isSettingsDestinationVisible(entry, { [entry.requires]: true }) &&
+        (!sidebarFilter ||
+          item.title.toLocaleLowerCase().includes(sidebarFilter)),
+    );
+  });
 
   const workspaceInitials = getInitials(workspace?.name, "WS");
 
@@ -155,14 +173,21 @@ function RouteComponent() {
               <Select
                 value={selectedProjectId}
                 onValueChange={(projectId) => {
+                  if (!projectId) return;
                   const nextSegment = menuItems.some(
                     (item) => item.segment === selectedSegment,
                   )
                     ? selectedSegment
                     : "general";
+                  const nextPath = menuItems.find(
+                    (item) => item.segment === nextSegment,
+                  )?.path;
 
                   void navigate({
-                    to: `/dashboard/settings/projects/${projectId}/${nextSegment}`,
+                    to: (
+                      nextPath ??
+                      `/dashboard/settings/projects/$projectId/${nextSegment}`
+                    ).replace("$projectId", projectId),
                   });
                 }}
               >
@@ -200,16 +225,16 @@ function RouteComponent() {
             </SidebarGroupContent>
           </SidebarGroup>
 
-          {projectNotFound ? null : (
+          {projectNotFound || visibleMenuItems.length === 0 ? null : (
             <SidebarGroup className="gap-1 p-1">
               <SidebarGroupLabel className="h-7 px-2 text-xs uppercase tracking-wide text-sidebar-foreground">
                 {t("navigation:page.settingsTitle")}
               </SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu className="gap-0.5">
-                  {menuItems.map((item) => {
+                  {visibleMenuItems.map((item) => {
                     const toUrl = activeProject
-                      ? `/dashboard/settings/projects/${activeProject.id}/${item.segment}`
+                      ? item.path.replace("$projectId", activeProject.id)
                       : "/dashboard/settings/projects";
                     const isActive = selectedSegment === item.segment;
 

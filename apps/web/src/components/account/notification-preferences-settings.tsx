@@ -880,553 +880,569 @@ export function NotificationPreferencesSettings() {
           </SaveButton>
         </div>
       </div>
+      <section id="where-delivered" className="space-y-4">
+        <h2 className="text-lg font-semibold">
+          {t("settings:notificationsPage.sectionDelivery")}
+        </h2>
 
-      <ReportExportEmailPreference />
-
-      <ChannelCard
-        actions={
-          <div className="flex gap-2">
-            <SaveButton
-              disabled={
-                (isSavingPreferences && activeSave !== "email") ||
-                !preferences?.emailAddress
-              }
-              pending={isSavingPreferences && activeSave === "email"}
-              success={completedSave === "email"}
-              savedLabel={t("common:actions.saved")}
-              workingLabel={t("common:actions.saving")}
-              announceSuccess={false}
-              onClick={async () => {
-                setActiveSave("email");
-                setCompletedSave(null);
-                await updatePreferences({
-                  emailEnabled: globalPrefs.emailEnabled,
-                });
-                setCompletedSave("email");
-              }}
-              type="button"
-            >
-              {t("settings:notificationsPage.saveChanges")}
-            </SaveButton>
-          </div>
-        }
-        channel="email"
-        description={t("settings:notificationsPage.emailDescription")}
-        headerRight={
-          <div className="flex items-center gap-3">
-            {preferences?.emailEnabled ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <CheckCircle className="size-4 text-green-600" />
-                <span>{t("settings:notificationsPage.statusConnected")}</span>
-              </div>
-            ) : null}
-            <Switch
-              aria-label={t("settings:notificationsPage.emailTitle")}
-              checked={globalPrefs.emailEnabled}
-              disabled={isSavingPreferences || !preferences?.emailAddress}
-              onCheckedChange={(checked) =>
-                setGlobalPrefs((prev) => ({ ...prev, emailEnabled: checked }))
-              }
-            />
-          </div>
-        }
-        title={t("settings:notificationsPage.emailTitle")}
-      >
-        <div className="space-y-1">
-          <Label
-            className="text-sm font-medium"
-            htmlFor="account-notifications-email"
-          >
-            {t("settings:notificationsPage.accountEmailLabel")}
-          </Label>
-          <Input
-            id="account-notifications-email"
-            disabled
-            readOnly
-            value={
-              preferences?.emailAddress ??
-              t("settings:notificationsPage.accountEmailNoAddress")
-            }
-          />
-          <p className="text-xs text-muted-foreground">
-            {t("settings:notificationsPage.accountEmailHint")}
-          </p>
-        </div>
-      </ChannelCard>
-
-      <ChannelCard
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <SaveButton
-              disabled={isSavingPreferences && activeSave !== "gotify"}
-              pending={isSavingPreferences && activeSave === "gotify"}
-              success={completedSave === "gotify"}
-              savedLabel={t("common:actions.saved")}
-              workingLabel={t("common:actions.saving")}
-              announceSuccess={false}
-              onClick={async () => {
-                setActiveSave("gotify");
-                setCompletedSave(null);
-                await updatePreferences({
-                  gotifyEnabled: globalPrefs.gotify.enabled,
-                  gotifyServerUrl: globalPrefs.gotify.serverUrl,
-                  gotifyToken: globalPrefs.gotify.token.trim()
-                    ? globalPrefs.gotify.token
-                    : undefined,
-                });
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  gotify: { ...prev.gotify, token: "" },
-                }));
-                setCompletedSave("gotify");
-              }}
-              type="button"
-            >
-              {preferences?.gotifyConfigured
-                ? t("settings:notificationsPage.saveChanges")
-                : t("settings:notificationsPage.connectGotify")}
-            </SaveButton>
-            {preferences?.gotifyConfigured ? (
-              <Button
-                disabled={isSavingPreferences}
+        <ChannelCard
+          actions={
+            <div className="flex gap-2">
+              <SaveButton
+                disabled={
+                  (isSavingPreferences && activeSave !== "email") ||
+                  !preferences?.emailAddress
+                }
+                pending={isSavingPreferences && activeSave === "email"}
+                success={completedSave === "email"}
+                savedLabel={t("common:actions.saved")}
+                workingLabel={t("common:actions.saving")}
+                announceSuccess={false}
                 onClick={async () => {
-                  setActiveSave(null);
+                  setActiveSave("email");
                   setCompletedSave(null);
                   await updatePreferences({
-                    gotifyEnabled: false,
-                    gotifyServerUrl: null,
-                    gotifyToken: null,
+                    emailEnabled: globalPrefs.emailEnabled,
                   });
-                  setGlobalPrefs((prev) => ({
-                    ...prev,
-                    gotify: {
-                      enabled: false,
-                      serverUrl: "",
-                      token: "",
-                    },
-                  }));
+                  setCompletedSave("email");
                 }}
                 type="button"
-                variant="outline"
               >
-                <Trash2 className="size-4" />
-                {t("settings:notificationsPage.disconnect")}
-              </Button>
-            ) : null}
-          </div>
-        }
-        channel="gotify"
-        description={t("settings:notificationsPage.gotifyDescription")}
-        headerRight={
-          <div className="flex items-center gap-3">
-            {preferences?.gotifyConfigured ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <CheckCircle className="size-4 text-green-600" />
-                <span>
-                  {preferences.gotifyEnabled
-                    ? t("settings:notificationsPage.statusConnected")
-                    : t("settings:notificationsPage.statusPaused")}
-                </span>
-              </div>
-            ) : null}
-            <Switch
-              aria-label={t("settings:notificationsPage.gotifyTitle")}
-              checked={globalPrefs.gotify.enabled}
-              disabled={isSavingPreferences}
-              onCheckedChange={(checked) =>
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  gotify: { ...prev.gotify, enabled: checked },
-                }))
-              }
-            />
-          </div>
-        }
-        title={t("settings:notificationsPage.gotifyTitle")}
-      >
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <Label className="text-sm font-medium">
-              {t("settings:notificationsPage.serverUrl")}
-            </Label>
-            <Input
-              autoComplete="off"
-              placeholder={t(
-                "settings:notificationsPage.gotifyServerPlaceholder",
-              )}
-              value={globalPrefs.gotify.serverUrl}
-              onChange={(event) =>
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  gotify: { ...prev.gotify, serverUrl: event.target.value },
-                }))
-              }
-            />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-sm font-medium">
-              {t("settings:notificationsPage.gotifyTokenLabel")}
-            </Label>
-            <Input
-              autoComplete="off"
-              placeholder={t(
-                "settings:notificationsPage.gotifyTokenPlaceholder",
-              )}
-              type="password"
-              value={globalPrefs.gotify.token}
-              onChange={(event) =>
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  gotify: { ...prev.gotify, token: event.target.value },
-                }))
-              }
-            />
-            <p className="text-xs text-muted-foreground">
-              {preferences?.gotifyTokenConfigured
-                ? t("settings:notificationsPage.gotifyTokenHintConfigured", {
-                    masked: preferences.maskedGotifyToken ?? "••••",
-                  })
-                : t("settings:notificationsPage.gotifyTokenHintRequired")}
-            </p>
-          </div>
-        </div>
-      </ChannelCard>
-
-      <ChannelCard
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <SaveButton
-              disabled={isSavingPreferences && activeSave !== "ntfy"}
-              pending={isSavingPreferences && activeSave === "ntfy"}
-              success={completedSave === "ntfy"}
-              savedLabel={t("common:actions.saved")}
-              workingLabel={t("common:actions.saving")}
-              announceSuccess={false}
-              onClick={async () => {
-                setActiveSave("ntfy");
-                setCompletedSave(null);
-                await updatePreferences({
-                  ntfyEnabled: globalPrefs.ntfy.enabled,
-                  ntfyServerUrl: globalPrefs.ntfy.serverUrl,
-                  ntfyTopic: globalPrefs.ntfy.topic,
-                  ntfyToken: globalPrefs.ntfy.token.trim()
-                    ? globalPrefs.ntfy.token
-                    : undefined,
-                });
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  ntfy: { ...prev.ntfy, token: "" },
-                }));
-                setCompletedSave("ntfy");
-              }}
-              type="button"
-            >
-              {preferences?.ntfyConfigured
-                ? t("settings:notificationsPage.saveChanges")
-                : t("settings:notificationsPage.connectNtfy")}
-            </SaveButton>
-            {preferences?.ntfyConfigured ? (
-              <Button
-                disabled={isSavingPreferences}
-                onClick={async () => {
-                  setActiveSave(null);
-                  setCompletedSave(null);
-                  await updatePreferences({
-                    ntfyEnabled: false,
-                    ntfyServerUrl: null,
-                    ntfyTopic: null,
-                    ntfyToken: null,
-                  });
-                  setGlobalPrefs((prev) => ({
-                    ...prev,
-                    ntfy: {
-                      enabled: false,
-                      serverUrl: "",
-                      topic: "",
-                      token: "",
-                    },
-                  }));
-                }}
-                type="button"
-                variant="outline"
-              >
-                <Trash2 className="size-4" />
-                {t("settings:notificationsPage.disconnect")}
-              </Button>
-            ) : null}
-          </div>
-        }
-        channel="ntfy"
-        description={t("settings:notificationsPage.ntfyDescription")}
-        headerRight={
-          <div className="flex items-center gap-3">
-            {preferences?.ntfyConfigured ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <CheckCircle className="size-4 text-green-600" />
-                <span>
-                  {preferences.ntfyEnabled
-                    ? t("settings:notificationsPage.statusConnected")
-                    : t("settings:notificationsPage.statusPaused")}
-                </span>
-              </div>
-            ) : null}
-            <Switch
-              aria-label={t("settings:notificationsPage.ntfyTitle")}
-              checked={globalPrefs.ntfy.enabled}
-              disabled={isSavingPreferences}
-              onCheckedChange={(checked) =>
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  ntfy: { ...prev.ntfy, enabled: checked },
-                }))
-              }
-            />
-          </div>
-        }
-        title={t("settings:notificationsPage.ntfyTitle")}
-      >
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <Label className="text-sm font-medium">
-              {t("settings:notificationsPage.serverUrl")}
-            </Label>
-            <Input
-              autoComplete="off"
-              placeholder={t(
-                "settings:notificationsPage.ntfyServerPlaceholder",
-              )}
-              value={globalPrefs.ntfy.serverUrl}
-              onChange={(event) =>
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  ntfy: { ...prev.ntfy, serverUrl: event.target.value },
-                }))
-              }
-            />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-sm font-medium">
-              {t("settings:notificationsPage.topic")}
-            </Label>
-            <Input
-              autoComplete="off"
-              placeholder={t("settings:notificationsPage.ntfyTopicPlaceholder")}
-              value={globalPrefs.ntfy.topic}
-              onChange={(event) =>
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  ntfy: { ...prev.ntfy, topic: event.target.value },
-                }))
-              }
-            />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-sm font-medium">
-              {t("settings:notificationsPage.token")}
-            </Label>
-            <Input
-              autoComplete="off"
-              placeholder={t("settings:notificationsPage.ntfyTokenPlaceholder")}
-              type="password"
-              value={globalPrefs.ntfy.token}
-              onChange={(event) =>
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  ntfy: { ...prev.ntfy, token: event.target.value },
-                }))
-              }
-            />
-            <p className="text-xs text-muted-foreground">
-              {preferences?.ntfyTokenConfigured
-                ? t("settings:notificationsPage.ntfyTokenHintConfigured", {
-                    masked: preferences.maskedNtfyToken ?? "••••",
-                  })
-                : t("settings:notificationsPage.ntfyTokenHintOptional")}
-            </p>
-          </div>
-        </div>
-      </ChannelCard>
-
-      <ChannelCard
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <SaveButton
-              disabled={isSavingPreferences && activeSave !== "webhook"}
-              pending={isSavingPreferences && activeSave === "webhook"}
-              success={completedSave === "webhook"}
-              savedLabel={t("common:actions.saved")}
-              workingLabel={t("common:actions.saving")}
-              announceSuccess={false}
-              onClick={async () => {
-                setActiveSave("webhook");
-                setCompletedSave(null);
-                await updatePreferences({
-                  webhookEnabled: globalPrefs.webhook.enabled,
-                  webhookUrl: globalPrefs.webhook.url,
-                  webhookSecret: globalPrefs.webhook.secret.trim()
-                    ? globalPrefs.webhook.secret
-                    : undefined,
-                });
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  webhook: { ...prev.webhook, secret: "" },
-                }));
-                setCompletedSave("webhook");
-              }}
-              type="button"
-            >
-              {preferences?.webhookConfigured
-                ? t("settings:notificationsPage.saveChanges")
-                : t("settings:notificationsPage.connectWebhook")}
-            </SaveButton>
-            {preferences?.webhookConfigured ? (
-              <Button
-                disabled={isSavingPreferences}
-                onClick={async () => {
-                  setActiveSave(null);
-                  setCompletedSave(null);
-                  await updatePreferences({
-                    webhookEnabled: false,
-                    webhookUrl: null,
-                    webhookSecret: null,
-                  });
-                  setGlobalPrefs((prev) => ({
-                    ...prev,
-                    webhook: {
-                      enabled: false,
-                      url: "",
-                      secret: "",
-                    },
-                  }));
-                }}
-                type="button"
-                variant="outline"
-              >
-                <Trash2 className="size-4" />
-                {t("settings:notificationsPage.disconnect")}
-              </Button>
-            ) : null}
-          </div>
-        }
-        channel="webhook"
-        description={t("settings:notificationsPage.webhookDescription")}
-        headerRight={
-          <div className="flex items-center gap-3">
-            {preferences?.webhookConfigured ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <CheckCircle className="size-4 text-green-600" />
-                <span>
-                  {preferences.webhookEnabled
-                    ? t("settings:notificationsPage.statusConnected")
-                    : t("settings:notificationsPage.statusPaused")}
-                </span>
-              </div>
-            ) : null}
-            <Switch
-              aria-label={t("settings:notificationsPage.webhookTitle")}
-              checked={globalPrefs.webhook.enabled}
-              disabled={isSavingPreferences}
-              onCheckedChange={(checked) =>
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  webhook: { ...prev.webhook, enabled: checked },
-                }))
-              }
-            />
-          </div>
-        }
-        title={t("settings:notificationsPage.webhookTitle")}
-      >
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <Label className="text-sm font-medium">
-              {t("settings:notificationsPage.endpointUrl")}
-            </Label>
-            <Input
-              autoComplete="off"
-              placeholder={t(
-                "settings:notificationsPage.webhookUrlPlaceholder",
-              )}
-              type="url"
-              value={globalPrefs.webhook.url}
-              onChange={(event) =>
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  webhook: { ...prev.webhook, url: event.target.value },
-                }))
-              }
-            />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-sm font-medium">
-              {t("settings:notificationsPage.signingSecret")}
-            </Label>
-            <Input
-              autoComplete="off"
-              placeholder={t(
-                "settings:notificationsPage.webhookSecretPlaceholder",
-              )}
-              type="password"
-              value={globalPrefs.webhook.secret}
-              onChange={(event) =>
-                setGlobalPrefs((prev) => ({
-                  ...prev,
-                  webhook: { ...prev.webhook, secret: event.target.value },
-                }))
-              }
-            />
-            <p className="text-xs text-muted-foreground">
-              {preferences?.webhookSecretConfigured
-                ? t("settings:notificationsPage.webhookSecretHintConfigured", {
-                    masked: preferences.maskedWebhookSecret ?? "••••",
-                  })
-                : t("settings:notificationsPage.webhookSecretHintOptional")}
-            </p>
-          </div>
-        </div>
-      </ChannelCard>
-
-      <div className="space-y-4">
-        <div className="space-y-1">
-          <h3 className="font-medium">
-            {t("settings:notificationsPage.workspaceRulesTitle")}
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            {t("settings:notificationsPage.workspaceRulesDescription")}
-          </p>
-        </div>
-
-        <div className="space-y-4">
-          {workspaces.map((workspace) => {
-            const rule = workspaceRuleMap.get(workspace.id);
-
-            return (
-              <WorkspaceRuleCard
-                key={workspace.id}
-                hasEmailChannel={Boolean(preferences?.emailEnabled)}
-                hasGotifyChannel={Boolean(
-                  preferences?.gotifyEnabled && preferences?.gotifyConfigured,
-                )}
-                hasNtfyChannel={Boolean(
-                  preferences?.ntfyEnabled && preferences?.ntfyConfigured,
-                )}
-                hasWebhookChannel={Boolean(
-                  preferences?.webhookEnabled && preferences?.webhookConfigured,
-                )}
-                onDelete={deleteWorkspaceRule}
-                onSave={async (workspaceId, nextRule) => {
-                  await upsertWorkspaceRule({
-                    workspaceId,
-                    json: nextRule,
-                  });
-                }}
-                rule={rule}
-                workspace={workspace}
+                {t("settings:notificationsPage.saveChanges")}
+              </SaveButton>
+            </div>
+          }
+          channel="email"
+          description={t("settings:notificationsPage.emailDescription")}
+          headerRight={
+            <div className="flex items-center gap-3">
+              {preferences?.emailEnabled ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <CheckCircle className="size-4 text-green-600" />
+                  <span>{t("settings:notificationsPage.statusConnected")}</span>
+                </div>
+              ) : null}
+              <Switch
+                aria-label={t("settings:notificationsPage.emailTitle")}
+                checked={globalPrefs.emailEnabled}
+                disabled={isSavingPreferences || !preferences?.emailAddress}
+                onCheckedChange={(checked) =>
+                  setGlobalPrefs((prev) => ({ ...prev, emailEnabled: checked }))
+                }
               />
-            );
-          })}
+            </div>
+          }
+          title={t("settings:notificationsPage.emailTitle")}
+        >
+          <div className="space-y-1">
+            <Label
+              className="text-sm font-medium"
+              htmlFor="account-notifications-email"
+            >
+              {t("settings:notificationsPage.accountEmailLabel")}
+            </Label>
+            <Input
+              id="account-notifications-email"
+              disabled
+              readOnly
+              value={
+                preferences?.emailAddress ??
+                t("settings:notificationsPage.accountEmailNoAddress")
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              {t("settings:notificationsPage.accountEmailHint")}
+            </p>
+          </div>
+        </ChannelCard>
+
+        <ChannelCard
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <SaveButton
+                disabled={isSavingPreferences && activeSave !== "gotify"}
+                pending={isSavingPreferences && activeSave === "gotify"}
+                success={completedSave === "gotify"}
+                savedLabel={t("common:actions.saved")}
+                workingLabel={t("common:actions.saving")}
+                announceSuccess={false}
+                onClick={async () => {
+                  setActiveSave("gotify");
+                  setCompletedSave(null);
+                  await updatePreferences({
+                    gotifyEnabled: globalPrefs.gotify.enabled,
+                    gotifyServerUrl: globalPrefs.gotify.serverUrl,
+                    gotifyToken: globalPrefs.gotify.token.trim()
+                      ? globalPrefs.gotify.token
+                      : undefined,
+                  });
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    gotify: { ...prev.gotify, token: "" },
+                  }));
+                  setCompletedSave("gotify");
+                }}
+                type="button"
+              >
+                {preferences?.gotifyConfigured
+                  ? t("settings:notificationsPage.saveChanges")
+                  : t("settings:notificationsPage.connectGotify")}
+              </SaveButton>
+              {preferences?.gotifyConfigured ? (
+                <Button
+                  disabled={isSavingPreferences}
+                  onClick={async () => {
+                    setActiveSave(null);
+                    setCompletedSave(null);
+                    await updatePreferences({
+                      gotifyEnabled: false,
+                      gotifyServerUrl: null,
+                      gotifyToken: null,
+                    });
+                    setGlobalPrefs((prev) => ({
+                      ...prev,
+                      gotify: {
+                        enabled: false,
+                        serverUrl: "",
+                        token: "",
+                      },
+                    }));
+                  }}
+                  type="button"
+                  variant="outline"
+                >
+                  <Trash2 className="size-4" />
+                  {t("settings:notificationsPage.disconnect")}
+                </Button>
+              ) : null}
+            </div>
+          }
+          channel="gotify"
+          description={t("settings:notificationsPage.gotifyDescription")}
+          headerRight={
+            <div className="flex items-center gap-3">
+              {preferences?.gotifyConfigured ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <CheckCircle className="size-4 text-green-600" />
+                  <span>
+                    {preferences.gotifyEnabled
+                      ? t("settings:notificationsPage.statusConnected")
+                      : t("settings:notificationsPage.statusPaused")}
+                  </span>
+                </div>
+              ) : null}
+              <Switch
+                aria-label={t("settings:notificationsPage.gotifyTitle")}
+                checked={globalPrefs.gotify.enabled}
+                disabled={isSavingPreferences}
+                onCheckedChange={(checked) =>
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    gotify: { ...prev.gotify, enabled: checked },
+                  }))
+                }
+              />
+            </div>
+          }
+          title={t("settings:notificationsPage.gotifyTitle")}
+        >
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <Label className="text-sm font-medium">
+                {t("settings:notificationsPage.serverUrl")}
+              </Label>
+              <Input
+                autoComplete="off"
+                placeholder={t(
+                  "settings:notificationsPage.gotifyServerPlaceholder",
+                )}
+                value={globalPrefs.gotify.serverUrl}
+                onChange={(event) =>
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    gotify: { ...prev.gotify, serverUrl: event.target.value },
+                  }))
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-sm font-medium">
+                {t("settings:notificationsPage.gotifyTokenLabel")}
+              </Label>
+              <Input
+                autoComplete="off"
+                placeholder={t(
+                  "settings:notificationsPage.gotifyTokenPlaceholder",
+                )}
+                type="password"
+                value={globalPrefs.gotify.token}
+                onChange={(event) =>
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    gotify: { ...prev.gotify, token: event.target.value },
+                  }))
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                {preferences?.gotifyTokenConfigured
+                  ? t("settings:notificationsPage.gotifyTokenHintConfigured", {
+                      masked: preferences.maskedGotifyToken ?? "••••",
+                    })
+                  : t("settings:notificationsPage.gotifyTokenHintRequired")}
+              </p>
+            </div>
+          </div>
+        </ChannelCard>
+
+        <ChannelCard
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <SaveButton
+                disabled={isSavingPreferences && activeSave !== "ntfy"}
+                pending={isSavingPreferences && activeSave === "ntfy"}
+                success={completedSave === "ntfy"}
+                savedLabel={t("common:actions.saved")}
+                workingLabel={t("common:actions.saving")}
+                announceSuccess={false}
+                onClick={async () => {
+                  setActiveSave("ntfy");
+                  setCompletedSave(null);
+                  await updatePreferences({
+                    ntfyEnabled: globalPrefs.ntfy.enabled,
+                    ntfyServerUrl: globalPrefs.ntfy.serverUrl,
+                    ntfyTopic: globalPrefs.ntfy.topic,
+                    ntfyToken: globalPrefs.ntfy.token.trim()
+                      ? globalPrefs.ntfy.token
+                      : undefined,
+                  });
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    ntfy: { ...prev.ntfy, token: "" },
+                  }));
+                  setCompletedSave("ntfy");
+                }}
+                type="button"
+              >
+                {preferences?.ntfyConfigured
+                  ? t("settings:notificationsPage.saveChanges")
+                  : t("settings:notificationsPage.connectNtfy")}
+              </SaveButton>
+              {preferences?.ntfyConfigured ? (
+                <Button
+                  disabled={isSavingPreferences}
+                  onClick={async () => {
+                    setActiveSave(null);
+                    setCompletedSave(null);
+                    await updatePreferences({
+                      ntfyEnabled: false,
+                      ntfyServerUrl: null,
+                      ntfyTopic: null,
+                      ntfyToken: null,
+                    });
+                    setGlobalPrefs((prev) => ({
+                      ...prev,
+                      ntfy: {
+                        enabled: false,
+                        serverUrl: "",
+                        topic: "",
+                        token: "",
+                      },
+                    }));
+                  }}
+                  type="button"
+                  variant="outline"
+                >
+                  <Trash2 className="size-4" />
+                  {t("settings:notificationsPage.disconnect")}
+                </Button>
+              ) : null}
+            </div>
+          }
+          channel="ntfy"
+          description={t("settings:notificationsPage.ntfyDescription")}
+          headerRight={
+            <div className="flex items-center gap-3">
+              {preferences?.ntfyConfigured ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <CheckCircle className="size-4 text-green-600" />
+                  <span>
+                    {preferences.ntfyEnabled
+                      ? t("settings:notificationsPage.statusConnected")
+                      : t("settings:notificationsPage.statusPaused")}
+                  </span>
+                </div>
+              ) : null}
+              <Switch
+                aria-label={t("settings:notificationsPage.ntfyTitle")}
+                checked={globalPrefs.ntfy.enabled}
+                disabled={isSavingPreferences}
+                onCheckedChange={(checked) =>
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    ntfy: { ...prev.ntfy, enabled: checked },
+                  }))
+                }
+              />
+            </div>
+          }
+          title={t("settings:notificationsPage.ntfyTitle")}
+        >
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <Label className="text-sm font-medium">
+                {t("settings:notificationsPage.serverUrl")}
+              </Label>
+              <Input
+                autoComplete="off"
+                placeholder={t(
+                  "settings:notificationsPage.ntfyServerPlaceholder",
+                )}
+                value={globalPrefs.ntfy.serverUrl}
+                onChange={(event) =>
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    ntfy: { ...prev.ntfy, serverUrl: event.target.value },
+                  }))
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-sm font-medium">
+                {t("settings:notificationsPage.topic")}
+              </Label>
+              <Input
+                autoComplete="off"
+                placeholder={t(
+                  "settings:notificationsPage.ntfyTopicPlaceholder",
+                )}
+                value={globalPrefs.ntfy.topic}
+                onChange={(event) =>
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    ntfy: { ...prev.ntfy, topic: event.target.value },
+                  }))
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-sm font-medium">
+                {t("settings:notificationsPage.token")}
+              </Label>
+              <Input
+                autoComplete="off"
+                placeholder={t(
+                  "settings:notificationsPage.ntfyTokenPlaceholder",
+                )}
+                type="password"
+                value={globalPrefs.ntfy.token}
+                onChange={(event) =>
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    ntfy: { ...prev.ntfy, token: event.target.value },
+                  }))
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                {preferences?.ntfyTokenConfigured
+                  ? t("settings:notificationsPage.ntfyTokenHintConfigured", {
+                      masked: preferences.maskedNtfyToken ?? "••••",
+                    })
+                  : t("settings:notificationsPage.ntfyTokenHintOptional")}
+              </p>
+            </div>
+          </div>
+        </ChannelCard>
+
+        <ChannelCard
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <SaveButton
+                disabled={isSavingPreferences && activeSave !== "webhook"}
+                pending={isSavingPreferences && activeSave === "webhook"}
+                success={completedSave === "webhook"}
+                savedLabel={t("common:actions.saved")}
+                workingLabel={t("common:actions.saving")}
+                announceSuccess={false}
+                onClick={async () => {
+                  setActiveSave("webhook");
+                  setCompletedSave(null);
+                  await updatePreferences({
+                    webhookEnabled: globalPrefs.webhook.enabled,
+                    webhookUrl: globalPrefs.webhook.url,
+                    webhookSecret: globalPrefs.webhook.secret.trim()
+                      ? globalPrefs.webhook.secret
+                      : undefined,
+                  });
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    webhook: { ...prev.webhook, secret: "" },
+                  }));
+                  setCompletedSave("webhook");
+                }}
+                type="button"
+              >
+                {preferences?.webhookConfigured
+                  ? t("settings:notificationsPage.saveChanges")
+                  : t("settings:notificationsPage.connectWebhook")}
+              </SaveButton>
+              {preferences?.webhookConfigured ? (
+                <Button
+                  disabled={isSavingPreferences}
+                  onClick={async () => {
+                    setActiveSave(null);
+                    setCompletedSave(null);
+                    await updatePreferences({
+                      webhookEnabled: false,
+                      webhookUrl: null,
+                      webhookSecret: null,
+                    });
+                    setGlobalPrefs((prev) => ({
+                      ...prev,
+                      webhook: {
+                        enabled: false,
+                        url: "",
+                        secret: "",
+                      },
+                    }));
+                  }}
+                  type="button"
+                  variant="outline"
+                >
+                  <Trash2 className="size-4" />
+                  {t("settings:notificationsPage.disconnect")}
+                </Button>
+              ) : null}
+            </div>
+          }
+          channel="webhook"
+          description={t("settings:notificationsPage.webhookDescription")}
+          headerRight={
+            <div className="flex items-center gap-3">
+              {preferences?.webhookConfigured ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <CheckCircle className="size-4 text-green-600" />
+                  <span>
+                    {preferences.webhookEnabled
+                      ? t("settings:notificationsPage.statusConnected")
+                      : t("settings:notificationsPage.statusPaused")}
+                  </span>
+                </div>
+              ) : null}
+              <Switch
+                aria-label={t("settings:notificationsPage.webhookTitle")}
+                checked={globalPrefs.webhook.enabled}
+                disabled={isSavingPreferences}
+                onCheckedChange={(checked) =>
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    webhook: { ...prev.webhook, enabled: checked },
+                  }))
+                }
+              />
+            </div>
+          }
+          title={t("settings:notificationsPage.webhookTitle")}
+        >
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <Label className="text-sm font-medium">
+                {t("settings:notificationsPage.endpointUrl")}
+              </Label>
+              <Input
+                autoComplete="off"
+                placeholder={t(
+                  "settings:notificationsPage.webhookUrlPlaceholder",
+                )}
+                type="url"
+                value={globalPrefs.webhook.url}
+                onChange={(event) =>
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    webhook: { ...prev.webhook, url: event.target.value },
+                  }))
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-sm font-medium">
+                {t("settings:notificationsPage.signingSecret")}
+              </Label>
+              <Input
+                autoComplete="off"
+                placeholder={t(
+                  "settings:notificationsPage.webhookSecretPlaceholder",
+                )}
+                type="password"
+                value={globalPrefs.webhook.secret}
+                onChange={(event) =>
+                  setGlobalPrefs((prev) => ({
+                    ...prev,
+                    webhook: { ...prev.webhook, secret: event.target.value },
+                  }))
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                {preferences?.webhookSecretConfigured
+                  ? t(
+                      "settings:notificationsPage.webhookSecretHintConfigured",
+                      {
+                        masked: preferences.maskedWebhookSecret ?? "••••",
+                      },
+                    )
+                  : t("settings:notificationsPage.webhookSecretHintOptional")}
+              </p>
+            </div>
+          </div>
+        </ChannelCard>
+      </section>
+      <section id="workspace-rules" className="space-y-4">
+        <h2 className="text-lg font-semibold">
+          {t("settings:notificationsPage.sectionRules")}
+        </h2>
+        <ReportExportEmailPreference />
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <h3 className="font-medium">
+              {t("settings:notificationsPage.workspaceRulesTitle")}
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              {t("settings:notificationsPage.workspaceRulesDescription")}
+            </p>
+          </div>
+
+          <div className="space-y-4">
+            {workspaces.map((workspace) => {
+              const rule = workspaceRuleMap.get(workspace.id);
+
+              return (
+                <WorkspaceRuleCard
+                  key={workspace.id}
+                  hasEmailChannel={Boolean(preferences?.emailEnabled)}
+                  hasGotifyChannel={Boolean(
+                    preferences?.gotifyEnabled && preferences?.gotifyConfigured,
+                  )}
+                  hasNtfyChannel={Boolean(
+                    preferences?.ntfyEnabled && preferences?.ntfyConfigured,
+                  )}
+                  hasWebhookChannel={Boolean(
+                    preferences?.webhookEnabled &&
+                      preferences?.webhookConfigured,
+                  )}
+                  onDelete={deleteWorkspaceRule}
+                  onSave={async (workspaceId, nextRule) => {
+                    await upsertWorkspaceRule({
+                      workspaceId,
+                      json: nextRule,
+                    });
+                  }}
+                  rule={rule}
+                  workspace={workspace}
+                />
+              );
+            })}
+          </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

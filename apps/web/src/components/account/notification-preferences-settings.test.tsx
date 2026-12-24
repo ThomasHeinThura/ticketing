@@ -160,6 +160,23 @@ describe("NotificationPreferencesSettings", () => {
     expect(updatePreferences).not.toHaveBeenCalled();
   });
 
+  it("owns only the delivery and workspace rule anchors", () => {
+    const { container } = renderSettings();
+    expect(container.querySelector("#where-delivered")).toBeInTheDocument();
+    expect(container.querySelector("#workspace-rules")).toBeInTheDocument();
+    expect(container.querySelectorAll("#what-notifies-you")).toHaveLength(0);
+    expect(
+      screen.queryByRole("heading", {
+        name: "settings:notificationsPage.sectionWhatNotifies",
+      }),
+    ).toBeNull();
+    const ids = Array.from(
+      container.querySelectorAll("[id]"),
+      (node) => node.id,
+    );
+    expect(ids.length).toBe(new Set(ids).size);
+  });
+
   it("saves event preferences and a configurable reminder lead time", async () => {
     renderSettings();
 

@@ -33,6 +33,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { SettingsRow } from "@/components/settings/settings-row";
 import { TerminologyEditor } from "@/components/settings/terminology-editor";
 import {
   getInstanceSettings,
@@ -372,8 +373,11 @@ function SettingsFields({
     max?: number,
   ) {
     return (
-      <div className="space-y-2">
-        <Label htmlFor={`setting-${key}`}>{t(`fields.${key}.label`)}</Label>
+      <SettingsRow
+        label={t(`fields.${key}.label`)}
+        description={t(`fields.${key}.help`)}
+        htmlFor={`setting-${key}`}
+      >
         <Input
           id={`setting-${key}`}
           type="number"
@@ -383,16 +387,13 @@ function SettingsFields({
           disabled={save.isPending}
           onChange={(event) => set(key, event.target.value)}
         />
-        <p className="text-muted-foreground text-xs">
-          {t(`fields.${key}.help`)}
-        </p>
-      </div>
+      </SettingsRow>
     );
   }
 
   return (
     <form
-      className="space-y-6"
+      className="space-y-6 xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-6 xl:space-y-0"
       onSubmit={(event) => {
         event.preventDefault();
         if (dirty && !capInvalid && !save.isPending) {
@@ -401,266 +402,295 @@ function SettingsFields({
         }
       }}
     >
-      {conflict ? (
-        <Alert variant="warning" role="alert">
-          <AlertTitle>{t("conflictTitle")}</AlertTitle>
-          <AlertDescription>{t("conflict")}</AlertDescription>
-        </Alert>
-      ) : save.isError ? (
-        <Alert variant="error" role="alert">
-          <AlertDescription>{t("saveFailed")}</AlertDescription>
-        </Alert>
-      ) : null}
+      <nav aria-label={t("general.title")} className="hidden xl:block">
+        <ul className="sticky top-4 space-y-2 text-sm">
+          {[
+            ["locale", "general.title"],
+            ["security", "contentSecurityPolicy.title"],
+            ["access", "anonymousRateLimit.title"],
+            ["invitations", "invitationLimits.title"],
+            ["organisations", "workspaceOrganisations.title"],
+            ["integrations", "mcpRateLimit.title"],
+            ["windows", "windows.title"],
+            ["attachments", "attachments.title"],
+          ].map(([id, key]) => (
+            <li key={id}>
+              <a
+                className="text-muted-foreground hover:text-foreground"
+                href={`#${id}`}
+              >
+                {t(key)}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="min-w-0 space-y-6">
+        {conflict ? (
+          <Alert variant="warning" role="alert">
+            <AlertTitle>{t("conflictTitle")}</AlertTitle>
+            <AlertDescription>{t("conflict")}</AlertDescription>
+          </Alert>
+        ) : save.isError ? (
+          <Alert variant="error" role="alert">
+            <AlertDescription>{t("saveFailed")}</AlertDescription>
+          </Alert>
+        ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("general.title")}</CardTitle>
-          <CardDescription>{t("general.description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="setting-timezone">
-              {t("fields.timezone.label")}
-            </Label>
-            <Select
-              value={draft.timezone}
-              onValueChange={(value) => value && set("timezone", value)}
-              disabled={save.isPending}
-            >
-              <SelectTrigger id="setting-timezone">
-                <SelectValue>{draft.timezone}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {zones.map((zone) => (
-                  <SelectItem key={zone} value={zone}>
-                    {zone}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-muted-foreground text-xs">
-              {t("fields.timezone.help")}
-            </p>
-          </div>
-          {numberField("notificationRetentionDays", 1)}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("contentSecurityPolicy.title")}</CardTitle>
-          <CardDescription>
-            {t("contentSecurityPolicy.description")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="max-w-xl space-y-2">
-            <Label htmlFor="setting-cspMode">{t("fields.cspMode.label")}</Label>
-            <Select
-              items={cspModeOptions}
-              value={draft.cspMode}
-              onValueChange={(value) => {
-                if (value === "report_only" || value === "enforce")
-                  set("cspMode", value);
-              }}
-              disabled={save.isPending}
-            >
-              <SelectTrigger id="setting-cspMode">
-                <SelectValue>
-                  {t(
-                    draft.cspMode === "report_only"
-                      ? "cspModeOptions.reportOnly"
-                      : "cspModeOptions.enforce",
-                  )}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="report_only">
-                  {t("cspModeOptions.reportOnly")}
-                </SelectItem>
-                <SelectItem value="enforce">
-                  {t("cspModeOptions.enforce")}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-muted-foreground text-xs">
-              {t("fields.cspMode.help")}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("anonymousRateLimit.title")}</CardTitle>
-          <CardDescription>
-            {t("anonymousRateLimit.description")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="setting-anonymousRateLimitWindowMinutes">
-              {t("fields.anonymousRateLimitWindowMinutes.label")}
-            </Label>
-            <Input
-              id="setting-anonymousRateLimitWindowMinutes"
-              type="number"
-              min={1}
-              max={1440}
-              step={1}
-              value={draft.anonymousRateLimitWindowMinutes}
-              disabled={save.isPending}
-              onChange={(event) =>
-                set("anonymousRateLimitWindowMinutes", event.target.value)
-              }
-            />
-            <p className="text-muted-foreground text-xs">
-              {t("fields.anonymousRateLimitWindowMinutes.help")}
-            </p>
-          </div>
-          {numberField("anonymousRateLimitMax", 1, 10_000)}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("invitationLimits.title")}</CardTitle>
-          <CardDescription>{t("invitationLimits.description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          {numberField("invitationLifetimeHours", 1, 720)}
-          {numberField("customerInvitationCreateWindowMinutes", 1, 1440)}
-          {numberField("customerInvitationPerInviterLimit", 1, 10_000)}
-          {numberField("customerInvitationPerOrganisationLimit", 1, 10_000)}
-          {numberField("customerInvitationResendCooldownSeconds", 1, 86_400)}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("workspaceOrganisations.title")}</CardTitle>
-          <CardDescription>
-            {t("workspaceOrganisations.description")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <div className="flex items-center gap-3">
-              <Switch
-                id="setting-workspaceManagersMayCreateOrganisations"
-                checked={draft.workspaceManagersMayCreateOrganisations}
+        <Card id="locale">
+          <CardHeader>
+            <CardTitle>{t("general.title")}</CardTitle>
+            <CardDescription>{t("general.description")}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="setting-timezone">
+                {t("fields.timezone.label")}
+              </Label>
+              <Select
+                value={draft.timezone}
+                onValueChange={(value) => value && set("timezone", value)}
                 disabled={save.isPending}
-                onCheckedChange={(checked) =>
-                  set("workspaceManagersMayCreateOrganisations", checked)
+              >
+                <SelectTrigger id="setting-timezone">
+                  <SelectValue>{draft.timezone}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {zones.map((zone) => (
+                    <SelectItem key={zone} value={zone}>
+                      {zone}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-muted-foreground text-xs">
+                {t("fields.timezone.help")}
+              </p>
+            </div>
+            {numberField("notificationRetentionDays", 1)}
+          </CardContent>
+        </Card>
+
+        <Card id="security">
+          <CardHeader>
+            <CardTitle>{t("contentSecurityPolicy.title")}</CardTitle>
+            <CardDescription>
+              {t("contentSecurityPolicy.description")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="max-w-xl space-y-2">
+              <Label htmlFor="setting-cspMode">
+                {t("fields.cspMode.label")}
+              </Label>
+              <Select
+                items={cspModeOptions}
+                value={draft.cspMode}
+                onValueChange={(value) => {
+                  if (value === "report_only" || value === "enforce")
+                    set("cspMode", value);
+                }}
+                disabled={save.isPending}
+              >
+                <SelectTrigger id="setting-cspMode">
+                  <SelectValue>
+                    {t(
+                      draft.cspMode === "report_only"
+                        ? "cspModeOptions.reportOnly"
+                        : "cspModeOptions.enforce",
+                    )}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="report_only">
+                    {t("cspModeOptions.reportOnly")}
+                  </SelectItem>
+                  <SelectItem value="enforce">
+                    {t("cspModeOptions.enforce")}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-muted-foreground text-xs">
+                {t("fields.cspMode.help")}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card id="access">
+          <CardHeader>
+            <CardTitle>{t("anonymousRateLimit.title")}</CardTitle>
+            <CardDescription>
+              {t("anonymousRateLimit.description")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="setting-anonymousRateLimitWindowMinutes">
+                {t("fields.anonymousRateLimitWindowMinutes.label")}
+              </Label>
+              <Input
+                id="setting-anonymousRateLimitWindowMinutes"
+                type="number"
+                min={1}
+                max={1440}
+                step={1}
+                value={draft.anonymousRateLimitWindowMinutes}
+                disabled={save.isPending}
+                onChange={(event) =>
+                  set("anonymousRateLimitWindowMinutes", event.target.value)
                 }
               />
-              <Label htmlFor="setting-workspaceManagersMayCreateOrganisations">
-                {t("fields.workspaceManagersMayCreateOrganisations.label")}
-              </Label>
+              <p className="text-muted-foreground text-xs">
+                {t("fields.anonymousRateLimitWindowMinutes.help")}
+              </p>
             </div>
-            <p className="text-muted-foreground text-xs">
-              {t("fields.workspaceManagersMayCreateOrganisations.help")}
-            </p>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="setting-workspaceOrganisationCap">
-              {t("fields.workspaceOrganisationCap.label")}
-            </Label>
-            <Input
-              id="setting-workspaceOrganisationCap"
-              type="number"
-              min={1}
-              max={1000}
-              value={draft.workspaceOrganisationCap}
-              aria-invalid={capInvalid}
-              disabled={save.isPending}
-              onChange={(event) =>
-                set("workspaceOrganisationCap", event.target.value)
-              }
-            />
-            <p
-              className={
-                capInvalid
-                  ? "text-destructive text-xs"
-                  : "text-muted-foreground text-xs"
-              }
-            >
-              {t(
-                capInvalid
-                  ? "fields.workspaceOrganisationCap.invalid"
-                  : "fields.workspaceOrganisationCap.help",
-              )}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+            {numberField("anonymousRateLimitMax", 1, 10_000)}
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("mcpRateLimit.title")}</CardTitle>
-          <CardDescription>{t("mcpRateLimit.description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          {numberField("mcpWriteCeilingPerMinute", 1, 100)}
-          {numberField("apiKeyBurstThreshold", 1, 100_000)}
-        </CardContent>
-      </Card>
+        <Card id="invitations">
+          <CardHeader>
+            <CardTitle>{t("invitationLimits.title")}</CardTitle>
+            <CardDescription>
+              {t("invitationLimits.description")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            {numberField("invitationLifetimeHours", 1, 720)}
+            {numberField("customerInvitationCreateWindowMinutes", 1, 1440)}
+            {numberField("customerInvitationPerInviterLimit", 1, 10_000)}
+            {numberField("customerInvitationPerOrganisationLimit", 1, 10_000)}
+            {numberField("customerInvitationResendCooldownSeconds", 1, 86_400)}
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("windows.title")}</CardTitle>
-          <CardDescription>{t("windows.description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-3">
-          {numberField("approvalDefaultExpiryDays", 1)}
-          {numberField("clarificationWindowDays", 1)}
-          {numberField("reopenWindowDays", 1)}
-          {numberField("portalSubmissionDailyCap", 1, 1000)}
-        </CardContent>
-      </Card>
+        <Card id="organisations">
+          <CardHeader>
+            <CardTitle>{t("workspaceOrganisations.title")}</CardTitle>
+            <CardDescription>
+              {t("workspaceOrganisations.description")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <div className="flex items-center gap-3">
+                <Switch
+                  id="setting-workspaceManagersMayCreateOrganisations"
+                  checked={draft.workspaceManagersMayCreateOrganisations}
+                  disabled={save.isPending}
+                  onCheckedChange={(checked) =>
+                    set("workspaceManagersMayCreateOrganisations", checked)
+                  }
+                />
+                <Label htmlFor="setting-workspaceManagersMayCreateOrganisations">
+                  {t("fields.workspaceManagersMayCreateOrganisations.label")}
+                </Label>
+              </div>
+              <p className="text-muted-foreground text-xs">
+                {t("fields.workspaceManagersMayCreateOrganisations.help")}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="setting-workspaceOrganisationCap">
+                {t("fields.workspaceOrganisationCap.label")}
+              </Label>
+              <Input
+                id="setting-workspaceOrganisationCap"
+                type="number"
+                min={1}
+                max={1000}
+                value={draft.workspaceOrganisationCap}
+                aria-invalid={capInvalid}
+                disabled={save.isPending}
+                onChange={(event) =>
+                  set("workspaceOrganisationCap", event.target.value)
+                }
+              />
+              <p
+                className={
+                  capInvalid
+                    ? "text-destructive text-xs"
+                    : "text-muted-foreground text-xs"
+                }
+              >
+                {t(
+                  capInvalid
+                    ? "fields.workspaceOrganisationCap.invalid"
+                    : "fields.workspaceOrganisationCap.help",
+                )}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("attachments.title")}</CardTitle>
-          <CardDescription>{t("attachments.description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          {numberField("attachmentMaxBytes", 1024)}
-          {numberField("attachmentMaxPerItem", 1)}
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="setting-extensions">
-              {t("fields.attachmentAllowedExtensions.label")}
-            </Label>
-            <Input
-              id="setting-extensions"
-              value={draft.attachmentAllowedExtensions}
-              disabled={save.isPending}
-              onChange={(event) =>
-                set("attachmentAllowedExtensions", event.target.value)
-              }
-            />
-            <p className="text-muted-foreground text-xs">
-              {t("fields.attachmentAllowedExtensions.help")}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+        <Card id="integrations">
+          <CardHeader>
+            <CardTitle>{t("mcpRateLimit.title")}</CardTitle>
+            <CardDescription>{t("mcpRateLimit.description")}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            {numberField("mcpWriteCeilingPerMinute", 1, 100)}
+            {numberField("apiKeyBurstThreshold", 1, 100_000)}
+          </CardContent>
+        </Card>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <SaveButton
-          type="submit"
-          disabled={(!dirty || capInvalid) && !save.isPending}
-          pending={save.isPending}
-          success={completed}
-          retainedSuccess
-          savedLabel={t("common:actions.saved")}
-          workingLabel={t("common:actions.saving")}
-        >
-          {t("save")}
-        </SaveButton>
-        <p className="text-muted-foreground text-xs">
-          {t("lastChanged", { when: formatDateTime(loaded.updatedAt) })}
-        </p>
+        <Card id="windows">
+          <CardHeader>
+            <CardTitle>{t("windows.title")}</CardTitle>
+            <CardDescription>{t("windows.description")}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-3">
+            {numberField("approvalDefaultExpiryDays", 1)}
+            {numberField("clarificationWindowDays", 1)}
+            {numberField("reopenWindowDays", 1)}
+            {numberField("portalSubmissionDailyCap", 1, 1000)}
+          </CardContent>
+        </Card>
+
+        <Card id="attachments">
+          <CardHeader>
+            <CardTitle>{t("attachments.title")}</CardTitle>
+            <CardDescription>{t("attachments.description")}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            {numberField("attachmentMaxBytes", 1024)}
+            {numberField("attachmentMaxPerItem", 1)}
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="setting-extensions">
+                {t("fields.attachmentAllowedExtensions.label")}
+              </Label>
+              <Input
+                id="setting-extensions"
+                value={draft.attachmentAllowedExtensions}
+                disabled={save.isPending}
+                onChange={(event) =>
+                  set("attachmentAllowedExtensions", event.target.value)
+                }
+              />
+              <p className="text-muted-foreground text-xs">
+                {t("fields.attachmentAllowedExtensions.help")}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <SaveButton
+            type="submit"
+            disabled={(!dirty || capInvalid) && !save.isPending}
+            pending={save.isPending}
+            success={completed}
+            retainedSuccess
+            savedLabel={t("common:actions.saved")}
+            workingLabel={t("common:actions.saving")}
+          >
+            {t("save")}
+          </SaveButton>
+          <p className="text-muted-foreground text-xs">
+            {t("lastChanged", { when: formatDateTime(loaded.updatedAt) })}
+          </p>
+        </div>
       </div>
     </form>
   );

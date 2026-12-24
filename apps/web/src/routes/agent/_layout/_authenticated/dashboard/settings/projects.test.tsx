@@ -6,6 +6,7 @@ import { translate } from "@/test/en-translation";
 const state = vi.hoisted(() => ({
   pathname: "/dashboard/settings/projects/p1/general",
   logTime: false,
+  filter: "",
   projects: [] as Array<{ id: string; name: string }> | undefined,
   archived: [] as Array<{ id: string; name: string }> | undefined,
   listCalls: [] as Array<{ includeArchived?: boolean; enabled: boolean }>,
@@ -32,6 +33,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 vi.mock("@/components/SettingsSidebar", () => ({
+  useSettingsSidebarFilter: () => state.filter,
   default: ({ children }: { children: ReactNode }) => (
     <nav data-testid="settings-sidebar">{children}</nav>
   ),
@@ -72,6 +74,7 @@ const NOT_FOUND = "This Project does not exist or is out of reach.";
 beforeEach(() => {
   state.pathname = "/dashboard/settings/projects/p1/general";
   state.logTime = false;
+  state.filter = "";
   state.projects = [{ id: "p1", name: "Help desk" }];
   state.archived = [
     { id: "p1", name: "Help desk" },
@@ -111,6 +114,14 @@ describe("project settings layout", () => {
         name: translate("timeTracking:budget.navTitle"),
       }),
     ).toBeInTheDocument();
+  });
+
+  it("filters every project destination while keeping the project selector visible", () => {
+    state.filter = "no matching destination";
+    renderLayout();
+    const sidebar = screen.getByTestId("settings-sidebar");
+    expect(within(sidebar).queryByRole("link")).toBeNull();
+    expect(within(sidebar).getByRole("combobox")).toBeVisible();
   });
 
   it("denies a project id that is neither listed nor archived, without the settings form or nav", () => {

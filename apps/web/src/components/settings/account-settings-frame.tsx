@@ -20,44 +20,52 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
-import SettingsSidebar from "@/components/SettingsSidebar";
+import SettingsSidebar, {
+  useSettingsSidebarFilter,
+} from "@/components/SettingsSidebar";
 import { SETTINGS_CONTENT_ID } from "@/components/settings/settings-content-id";
 import { cn } from "@/lib/cn";
 import { getInitials } from "@/lib/get-initials";
+import {
+  isSettingsDestinationVisible,
+  settingsRegistry,
+} from "@/lib/settings-registry";
 
 export function AccountSettingsFrame({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const location = useLocation();
+  const sidebarFilter = useSettingsSidebarFilter();
   const isActivePath = (path: string) =>
     location.pathname === path || location.pathname.startsWith(`${path}/`);
-  const menuItems = [
-    {
-      title: t("settings:information"),
-      url: "/dashboard/settings/account/information",
-      icon: User,
-    },
-    {
-      title: t("settings:notifications"),
-      url: "/dashboard/settings/account/notifications",
-      icon: Bell,
-    },
-    {
-      title: t("settings:preferences"),
-      url: "/dashboard/settings/account/preferences",
-      icon: Settings,
-    },
-    {
-      title: t("settings:security"),
-      url: "/dashboard/settings/account/security",
-      icon: ShieldCheck,
-    },
-    {
-      title: t("navigation:sidebar.pendingActions"),
-      url: "/dashboard/settings/account/pending-actions",
-      icon: ClipboardCheck,
-    },
-  ];
+  const icons = {
+    "account-information": User,
+    "account-notifications": Bell,
+    "account-preferences": Settings,
+    "account-security": ShieldCheck,
+    "account-pending-actions": ClipboardCheck,
+    "account-developer": Code,
+  };
+  const accountEntries = settingsRegistry.filter(
+    (entry) =>
+      entry.scope === "account" &&
+      isSettingsDestinationVisible(entry, { "account.self": true }),
+  );
+  const menuItems = accountEntries
+    .filter((entry) => entry.id !== "account-developer")
+    .map((entry) => ({
+      title: t(entry.titleKey),
+      url: entry.path,
+      icon: icons[entry.id as keyof typeof icons],
+    }))
+    .filter(
+      (item) =>
+        !sidebarFilter ||
+        item.title.toLocaleLowerCase().includes(sidebarFilter),
+    );
+  const developerEntry = accountEntries.find(
+    (entry) => entry.id === "account-developer",
+  );
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[1248px] gap-6 lg:gap-8">
@@ -81,71 +89,86 @@ export function AccountSettingsFrame({ children }: { children: ReactNode }) {
           </div>
 
           <nav aria-label={t("settings:account")}>
-            <SidebarGroup className="gap-1 p-1">
-              <SidebarGroupLabel className="h-7 px-2 text-xs uppercase tracking-wide text-sidebar-foreground">
-                {t("settings:account")}
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-0.5">
-                  {menuItems.map((item) => {
-                    const active = isActivePath(item.url);
-                    return (
-                      <SidebarMenuItem key={item.title}>
-                        <Button
-                          render={<Link to={item.url} />}
-                          variant="ghost"
-                          size="sm"
-                          aria-current={active ? "page" : undefined}
-                          className={cn(
-                            "h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-sm font-normal text-sidebar-foreground",
-                            active &&
-                              "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
-                          )}
-                        >
-                          <item.icon className="h-4 w-4" aria-hidden="true" />
-                          <span>{item.title}</span>
-                        </Button>
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-
-            <SidebarGroup className="gap-1 p-1">
-              <SidebarGroupLabel className="h-7 px-2 text-xs uppercase tracking-wide text-sidebar-foreground">
-                {t("settings:developer")}
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-0.5">
-                  <SidebarMenuItem>
-                    {(() => {
-                      const active = isActivePath(
-                        "/dashboard/settings/account/developer",
-                      );
+            {menuItems.length > 0 ? (
+              <SidebarGroup className="gap-1 p-1">
+                <SidebarGroupLabel className="h-7 px-2 text-xs uppercase tracking-wide text-sidebar-foreground">
+                  {t("settings:account")}
+                </SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu className="gap-0.5">
+                    {menuItems.map((item) => {
+                      const active = isActivePath(item.url);
                       return (
-                        <Button
-                          render={
-                            <Link to="/dashboard/settings/account/developer" />
-                          }
-                          variant="ghost"
-                          size="sm"
-                          aria-current={active ? "page" : undefined}
-                          className={cn(
-                            "h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-sm font-normal text-sidebar-foreground",
-                            active &&
-                              "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
-                          )}
-                        >
-                          <Code className="h-4 w-4" aria-hidden="true" />
-                          <span>{t("settings:apiKeys")}</span>
-                        </Button>
+                        <SidebarMenuItem key={item.title}>
+                          <Button
+                            render={<Link to={item.url} />}
+                            variant="ghost"
+                            size="sm"
+                            aria-current={active ? "page" : undefined}
+                            className={cn(
+                              "h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-sm font-normal text-sidebar-foreground",
+                              active &&
+                                "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                            )}
+                          >
+                            <item.icon className="h-4 w-4" aria-hidden="true" />
+                            <span>{item.title}</span>
+                          </Button>
+                        </SidebarMenuItem>
                       );
-                    })()}
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ) : null}
+
+            {developerEntry &&
+            (!sidebarFilter ||
+              t(developerEntry.titleKey)
+                .toLocaleLowerCase()
+                .includes(sidebarFilter)) ? (
+              <SidebarGroup className="gap-1 p-1">
+                <SidebarGroupLabel className="h-7 px-2 text-xs uppercase tracking-wide text-sidebar-foreground">
+                  {t("settings:developer")}
+                </SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu className="gap-0.5">
+                    <SidebarMenuItem>
+                      {(() => {
+                        const active = isActivePath(developerEntry?.path ?? "");
+                        return (
+                          <Button
+                            render={
+                              <Link
+                                to={
+                                  developerEntry?.path ??
+                                  "/dashboard/settings/account/developer"
+                                }
+                              />
+                            }
+                            variant="ghost"
+                            size="sm"
+                            aria-current={active ? "page" : undefined}
+                            className={cn(
+                              "h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-sm font-normal text-sidebar-foreground",
+                              active &&
+                                "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                            )}
+                          >
+                            <Code className="h-4 w-4" aria-hidden="true" />
+                            <span>
+                              {t(
+                                developerEntry?.titleKey ?? "settings:apiKeys",
+                              )}
+                            </span>
+                          </Button>
+                        );
+                      })()}
+                    </SidebarMenuItem>
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ) : null}
           </nav>
         </div>
       </SettingsSidebar>

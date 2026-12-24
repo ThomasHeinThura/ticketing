@@ -13,6 +13,7 @@ export const pendingInvitationSchema = z
       description:
         "Always `pending` here; expired and accepted ones are filtered out.",
     }),
+    role: z.string().nullable(),
   })
   .openapi("PendingInvitation");
 

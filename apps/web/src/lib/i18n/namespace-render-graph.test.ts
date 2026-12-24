@@ -92,6 +92,11 @@ const SURFACES = [
     importer: "components/shared/modals/create-workspace-modal-gate.tsx",
     surface: "components/shared/modals/create-workspace-modal.tsx",
   },
+  {
+    name: "command palette settings destinations",
+    importer: "components/command-palette/index.tsx",
+    surface: "components/command-palette/command-palette-settings-items.tsx",
+  },
 ] as const;
 
 describe("work route render graph guard", () => {

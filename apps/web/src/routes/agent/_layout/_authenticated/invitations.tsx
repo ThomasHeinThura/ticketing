@@ -1,6 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Badge,
   Button,
   LoadingStatus,
@@ -12,7 +15,7 @@ import {
   TableRow,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { CheckCircle, Loader2, Mail, X } from "lucide-react";
+import { CheckCircle, Loader2, Mail, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import PageTitle from "@/components/page-title";
@@ -37,6 +40,8 @@ function InvitationsPage() {
     data: invitations = [],
     isLoading,
     isSuccess,
+    isError,
+    refetch,
   } = usePendingInvitations();
   const placeholderVisible = useDelayedPending(isLoading, {
     releaseNow: isSuccess && invitations.length === 0,
@@ -138,6 +143,22 @@ function InvitationsPage() {
       isUrgent: false,
     };
   };
+  const loadError = isError ? (
+    <Alert variant="error">
+      <AlertTitle>{t("invitations:loadFailed")}</AlertTitle>
+      <AlertDescription>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void refetch()}
+        >
+          <RefreshCw aria-hidden="true" />
+          {t("common:actions.retry")}
+        </Button>
+      </AlertDescription>
+    </Alert>
+  ) : null;
 
   return (
     <>
@@ -174,22 +195,27 @@ function InvitationsPage() {
               </div>
             </LoadingStatus>
           ) : invitations.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted/50 mb-4">
-                <Mail className="h-8 w-8 text-muted-foreground" />
+            isError ? (
+              loadError
+            ) : (
+              <div className="flex flex-col items-center justify-center py-20 text-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted/50 mb-4">
+                  <Mail className="h-8 w-8 text-muted-foreground" />
+                </div>
+                <h2 className="text-base font-semibold mb-2">
+                  {t("invitations:noPendingTitle")}
+                </h2>
+                <p className="text-sm text-muted-foreground max-w-md mb-6">
+                  {t("invitations:noPendingDescription")}
+                </p>
+                <Button onClick={handleSkip} variant="default">
+                  {t("invitations:continueToSetup")}
+                </Button>
               </div>
-              <h2 className="text-base font-semibold mb-2">
-                {t("invitations:noPendingTitle")}
-              </h2>
-              <p className="text-sm text-muted-foreground max-w-md mb-6">
-                {t("invitations:noPendingDescription")}
-              </p>
-              <Button onClick={handleSkip} variant="default">
-                {t("invitations:continueToSetup")}
-              </Button>
-            </div>
+            )
           ) : (
             <div className="space-y-6">
+              {loadError}
               <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs/5">
                 <Table
                   scrollLabel={t("invitations:pendingInvitations")}

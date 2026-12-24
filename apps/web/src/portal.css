@@ -83,6 +83,9 @@
 @source not "./components/settings/teams";
 @source not "./components/settings/terminology-editor.tsx";
 @source not "./components/settings/workspace-feature-gate.tsx";
+@source not "./components/settings/settings-row.tsx";
+@source not "./components/SettingsSidebar.tsx";
+@source not "./lib/settings-registry.ts";
 @source not "./components/settings/workspace-project-defaults-panel.tsx";
 @source not "./components/settings/workspace-settings-frame.tsx";
 @source not "./components/settings/workspace-state-templates-panel.tsx";

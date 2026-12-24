@@ -25,14 +25,21 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import SettingsSidebar from "@/components/SettingsSidebar";
+import SettingsSidebar, {
+  useSettingsSidebarFilter,
+} from "@/components/SettingsSidebar";
 import { SETTINGS_CONTENT_ID } from "@/components/settings/settings-content-id";
 import { cn } from "@/lib/cn";
 import { routes } from "@/lib/routes";
+import {
+  isSettingsDestinationVisible,
+  settingsRegistry,
+} from "@/lib/settings-registry";
 export function InstanceSettingsFrame({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
-  const items = [
+  const sidebarFilter = useSettingsSidebarFilter();
+  const configuredItems = [
     {
       title: t("godModeHealth:title"),
       path: routes.godModeHealth.path,
@@ -121,44 +128,75 @@ export function InstanceSettingsFrame({ children }: { children: ReactNode }) {
       icon: FileClock,
     },
   ];
+  const registryItems = settingsRegistry
+    .filter((entry) => entry.scope === "instance")
+    .flatMap((entry) => {
+      const item = configuredItems.find(
+        (candidate) => candidate.path === entry.path,
+      );
+      return isSettingsDestinationVisible(entry, {
+        [entry.requires]: Boolean(item),
+      }) && item
+        ? [{ ...item, title: t(entry.titleKey), group: entry.group }]
+        : [];
+    });
+  const groups = [
+    ...new Set(
+      settingsRegistry
+        .filter((entry) => entry.scope === "instance")
+        .map((entry) => entry.group),
+    ),
+  ].map((title) => ({
+    title,
+    items: registryItems.filter(
+      (item) =>
+        item.group === title &&
+        (!sidebarFilter ||
+          item.title.toLocaleLowerCase().includes(sidebarFilter)),
+    ),
+  }));
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[1440px] gap-6 lg:gap-8">
       <SettingsSidebar>
         <nav aria-label={t("navigation:sidebar.godMode")}>
-          <SidebarGroup className="gap-1 p-1">
-            <SidebarGroupLabel className="h-7 px-2 text-xs uppercase tracking-wide text-sidebar-foreground">
-              {t("navigation:sidebar.godMode")}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu className="gap-0.5">
-                {items.map((item) => {
-                  const active =
-                    pathname === item.path ||
-                    pathname === `${item.path}/` ||
-                    (!("exact" in item) &&
-                      pathname.startsWith(`${item.path}/`));
-                  return (
-                    <SidebarMenuItem key={item.path}>
-                      <Button
-                        render={<Link to={item.path} />}
-                        variant="ghost"
-                        size="sm"
-                        aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "h-auto min-h-9 w-full justify-start gap-2.5 whitespace-normal rounded-lg px-2.5 py-2 text-start text-sm font-normal text-sidebar-foreground",
-                          active &&
-                            "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
-                        )}
-                      >
-                        <item.icon aria-hidden="true" className="h-4 w-4" />
-                        <span>{item.title}</span>
-                      </Button>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+          {groups
+            .filter((group) => group.items.length > 0)
+            .map((group) => (
+              <SidebarGroup key={group.title} className="gap-1 p-1">
+                <SidebarGroupLabel className="h-7 px-2 text-xs uppercase tracking-wide text-sidebar-foreground">
+                  {t(`settings:sidebarGroups.${group.title}`)}
+                </SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu className="gap-0.5">
+                    {group.items.map((item) => {
+                      const active =
+                        pathname === item.path ||
+                        pathname === `${item.path}/` ||
+                        (!("exact" in item) &&
+                          pathname.startsWith(`${item.path}/`));
+                      return (
+                        <SidebarMenuItem key={item.path}>
+                          <Button
+                            render={<Link to={item.path} />}
+                            variant="ghost"
+                            size="sm"
+                            aria-current={active ? "page" : undefined}
+                            className={cn(
+                              "h-auto min-h-9 w-full justify-start gap-2.5 whitespace-normal rounded-lg px-2.5 py-2 text-start text-sm font-normal text-sidebar-foreground",
+                              active &&
+                                "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                            )}
+                          >
+                            <item.icon aria-hidden="true" className="h-4 w-4" />
+                            <span>{item.title}</span>
+                          </Button>
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ))}
         </nav>
       </SettingsSidebar>
       {/* Keyboard-reachable scroll region (axe scrollable-region-focusable). */}

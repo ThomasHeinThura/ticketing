@@ -11,12 +11,15 @@ const mocks = vi.hoisted(() => ({
   invitations: [] as Array<{
     id: string;
     organizationId: string;
+    workspaceId: string;
     workspaceName: string;
     inviterName: string;
     expiresAt: string;
   }>,
   isLoading: false,
   isSuccess: true,
+  isError: false,
+  refetch: vi.fn(),
   navigate: vi.fn(),
   accept: vi.fn(),
   reject: vi.fn(),
@@ -60,6 +63,8 @@ vi.mock("@/hooks/queries/invitation/use-pending-invitations", () => ({
     data: mocks.invitations,
     isLoading: mocks.isLoading,
     isSuccess: mocks.isSuccess,
+    isError: mocks.isError,
+    refetch: mocks.refetch,
   }),
 }));
 vi.mock("@/hooks/mutations/workspace-user/use-accept-invitation", () => ({
@@ -105,6 +110,8 @@ beforeEach(() => {
   mocks.invitations = [];
   mocks.isLoading = false;
   mocks.isSuccess = true;
+  mocks.isError = false;
+  mocks.refetch.mockReset();
 });
 afterEach(cleanup);
 
@@ -137,6 +144,7 @@ describe("invitations routes accessibility", () => {
         {
           id: "inv-1",
           organizationId: "ws-1",
+          workspaceId: "ws-1",
           workspaceName: "Acme Support",
           inviterName: "Sam",
           expiresAt: "2030-01-01T00:00:00.000Z",
@@ -161,4 +169,55 @@ describe("invitations routes accessibility", () => {
       await expectNoA11yViolations(container);
     },
   );
+
+  it("shows a retry alert and hides the empty state after an initial error", () => {
+    mocks.isError = true;
+    renderWithQuery(<StandaloneInvitations />);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("invitations:noPendingTitle"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps cached invitation rows visible on refetch failure and retries", () => {
+    mocks.isError = true;
+    mocks.invitations = [
+      {
+        id: "inv-1",
+        organizationId: "ws-1",
+        workspaceId: "ws-1",
+        workspaceName: "Acme Support",
+        inviterName: "Sam",
+        expiresAt: "2030-01-01T00:00:00.000Z",
+      },
+    ];
+    const view = renderWithQuery(<StandaloneInvitations />);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText("Acme Support")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "invitations:actions.acceptFor(Acme Support)",
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", {
+        name: "invitations:actions.rejectFor(Acme Support)",
+      }),
+    ).toBeEnabled();
+    screen.getByRole("button", { name: "common:actions.retry" }).click();
+    expect(mocks.refetch).toHaveBeenCalledOnce();
+    mocks.isError = false;
+    view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <SidebarProvider>
+          <StandaloneInvitations />
+        </SidebarProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("Acme Support")).toBeInTheDocument();
+  });
 });

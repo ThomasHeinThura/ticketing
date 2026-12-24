@@ -2,9 +2,11 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountSettingsFrame } from "./account-settings-frame";
 
-const location = vi.hoisted(() => ({
+const state = vi.hoisted(() => ({
   pathname: "/dashboard/settings/account/information",
+  filter: "",
 }));
+const location = state;
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -23,6 +25,7 @@ vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
 vi.mock("@/components/SettingsSidebar", () => ({
+  useSettingsSidebarFilter: () => state.filter.toLocaleLowerCase(),
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 vi.mock("@/components/providers/auth-provider/hooks/use-auth", () => ({
@@ -34,6 +37,7 @@ vi.mock("@/components/providers/auth-provider/hooks/use-auth", () => ({
 afterEach(() => {
   cleanup();
   location.pathname = "/dashboard/settings/account/information";
+  state.filter = "";
 });
 
 describe("AccountSettingsFrame (L-03)", () => {
@@ -56,6 +60,13 @@ describe("AccountSettingsFrame (L-03)", () => {
     ]);
   });
 
+  it("filters the API keys item and hides the Developer heading when it does not match", () => {
+    state.filter = "no-match";
+    render(<AccountSettingsFrame>content</AccountSettingsFrame>);
+    expect(screen.queryByRole("link", { name: "settings:apiKeys" })).toBeNull();
+    expect(screen.queryByText("settings:developer")).toBeNull();
+  });
+
   it("makes the scrolling content a focusable, named region", () => {
     render(<AccountSettingsFrame>content</AccountSettingsFrame>);
     const region = screen.getByRole("region", { name: "settings:account" });
@@ -69,10 +80,14 @@ describe("AccountSettingsFrame (L-03)", () => {
     render(<AccountSettingsFrame>content</AccountSettingsFrame>);
 
     expect(
-      screen.getByRole("link", { name: "settings:security" }).className,
+      screen.getByRole("link", {
+        name: "settings:security",
+      }).className,
     ).toContain("bg-sidebar-accent");
     expect(
-      screen.getByRole("link", { name: "settings:information" }).className,
+      screen.getByRole("link", {
+        name: "settings:information",
+      }).className,
     ).not.toContain("bg-sidebar-accent");
   });
 

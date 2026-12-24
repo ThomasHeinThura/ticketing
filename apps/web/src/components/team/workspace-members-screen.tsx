@@ -1,4 +1,10 @@
-import { Button, Skeleton, useDelayedPending } from "@taskdesk/ui";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Skeleton,
+  useDelayedPending,
+} from "@taskdesk/ui";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,6 +46,7 @@ export function WorkspaceMembersContent({
     data: workspace,
     isLoading,
     isError,
+    refetch,
   } = useGetFullWorkspace({ workspaceId });
   const placeholderVisible = useDelayedPending(isLoading, {
     releaseNow:
@@ -60,6 +67,13 @@ export function WorkspaceMembersContent({
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-10 w-full" />
         </div>
+      ) : isError ? (
+        <Alert variant="error" role="alert">
+          <AlertDescription>{t("team:members.loadFailed")}</AlertDescription>
+          <Button variant="outline" onClick={() => void refetch()}>
+            {t("common:actions.retry")}
+          </Button>
+        </Alert>
       ) : (
         <MembersTable
           workspaceId={workspaceId}
