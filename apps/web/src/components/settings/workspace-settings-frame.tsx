@@ -217,6 +217,21 @@ export function WorkspaceSettingsFrame({ children }: { children: ReactNode }) {
           item.title.toLocaleLowerCase().includes(sidebarFilter)),
     ),
   }));
+  const visibleGroups = groups.filter((group) => group.items.length > 0);
+  const displayGroups =
+    visibleGroups.length > 0
+      ? visibleGroups.map((group) => ({
+          key: group.title,
+          label: t(`settings:sidebarGroups.${group.title}`),
+          items: group.items,
+        }))
+      : [
+          {
+            key: "workspace",
+            label: t("navigation:page.settingsWorkspaceTab"),
+            items: [],
+          },
+        ];
   const isActivePath = (path: string) =>
     location.pathname === path || location.pathname.startsWith(`${path}/`);
   const workspaceInitials = getInitials(workspace?.name, "WS");
@@ -246,43 +261,38 @@ export function WorkspaceSettingsFrame({ children }: { children: ReactNode }) {
           </div>
 
           <nav aria-label={t("navigation:page.settingsWorkspaceTab")}>
-            {groups
-              .filter((group) => group.items.length > 0)
-              .map((group) => (
-                <SidebarGroup key={group.title} className="gap-1 p-1">
-                  <SidebarGroupLabel className="h-7 px-2 text-xs uppercase tracking-wide text-sidebar-foreground">
-                    {t(`settings:sidebarGroups.${group.title}`)}
-                  </SidebarGroupLabel>
-                  <SidebarGroupContent>
-                    <SidebarMenu className="gap-0.5">
-                      {group.items.map((item) => {
-                        const active = isActivePath(item.url);
-                        return (
-                          <SidebarMenuItem key={item.title}>
-                            <Button
-                              render={<Link to={item.url} />}
-                              variant="ghost"
-                              size="sm"
-                              aria-current={active ? "page" : undefined}
-                              className={cn(
-                                "h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-sm font-normal text-sidebar-foreground",
-                                active &&
-                                  "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
-                              )}
-                            >
-                              <item.icon
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                              <span>{item.title}</span>
-                            </Button>
-                          </SidebarMenuItem>
-                        );
-                      })}
-                    </SidebarMenu>
-                  </SidebarGroupContent>
-                </SidebarGroup>
-              ))}
+            {displayGroups.map((group) => (
+              <SidebarGroup key={group.key} className="gap-1 p-1">
+                <SidebarGroupLabel className="h-7 px-2 text-xs uppercase tracking-wide text-sidebar-foreground">
+                  {group.label}
+                </SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu className="gap-0.5">
+                    {group.items.map((item) => {
+                      const active = isActivePath(item.url);
+                      return (
+                        <SidebarMenuItem key={item.title}>
+                          <Button
+                            render={<Link to={item.url} />}
+                            variant="ghost"
+                            size="sm"
+                            aria-current={active ? "page" : undefined}
+                            className={cn(
+                              "h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-sm font-normal text-sidebar-foreground",
+                              active &&
+                                "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                            )}
+                          >
+                            <item.icon className="h-4 w-4" aria-hidden="true" />
+                            <span>{item.title}</span>
+                          </Button>
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ))}
           </nav>
         </div>
       </SettingsSidebar>

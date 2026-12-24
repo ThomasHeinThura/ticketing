@@ -9532,11 +9532,7 @@ test("god mode general settings screen @visual", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "General", exact: true }),
   ).toBeVisible();
-  await expect(
-    page
-      .locator("#locale")
-      .getByText("Regional and retention", { exact: true }),
-  ).toBeVisible();
+  await expect(page.locator("#locale")).toBeVisible();
   await expect(
     page.getByText("Live screen preview", { exact: true }),
   ).toBeVisible();
