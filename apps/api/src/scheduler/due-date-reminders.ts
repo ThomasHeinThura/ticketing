@@ -1,7 +1,10 @@
 import { isPastDue } from "@taskdesk/domain";
 import db from "../database";
 import { publishEvent } from "../events";
-import { findInstanceTimezone } from "../instance/settings/repository";
+import {
+  findInstanceTimezone,
+  shareInstanceTimezone,
+} from "../instance/settings/repository";
 import createNotification from "../notification/controllers/create-notification";
 import {
   assertJobExecutionOwned,
@@ -65,7 +68,6 @@ async function processReminder(
   reminderType: ReminderType,
   notificationType: "due_date_reminder" | "task_overdue",
   now: Date,
-  timeZone: string,
 ) {
   if (!task.userId) return;
   const userId = task.userId;
@@ -74,6 +76,8 @@ async function processReminder(
   // marker rolls both back, so the next run retries; a committed marker always has its
   // notification (or a deliberate preference/reach skip). The realtime publish follows commit.
   const notification = await db.transaction(async (tx) => {
+    const timeZone =
+      reminderType === "overdue" ? await shareInstanceTimezone(tx) : "UTC";
     const current = await lockReminderTask(task.id, tx);
     if (
       !current ||
@@ -145,7 +149,6 @@ export async function checkDueDateReminders(): Promise<{ degraded: boolean }> {
                 window.type,
                 window.notificationType,
                 now,
-                timeZone,
               );
             } catch (error) {
               if (error instanceof JobExecutionReservationLostError)

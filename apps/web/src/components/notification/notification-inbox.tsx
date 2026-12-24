@@ -76,9 +76,17 @@ export default function NotificationInbox({
       !isLoading &&
       selectedId !== null &&
       !visible.some((item) => item.id === selectedId)
-    )
+    ) {
       setSelectedId(null);
-  }, [isLoading, selectedId, visible]);
+      // The row and the preview went together, so keyboard focus has nothing to return to.
+      requestAnimationFrame(() => {
+        if (!document.activeElement || document.activeElement === document.body)
+          tabListRef.current
+            ?.querySelector<HTMLElement>(`[data-filter="${filter}"]`)
+            ?.focus();
+      });
+    }
+  }, [filter, isLoading, selectedId, visible]);
   const placeholderVisible = useDelayedPending(isLoading, {
     releaseNow:
       !isLoading && !isError && Boolean(notifications) && visible.length === 0,
@@ -226,7 +234,7 @@ export default function NotificationInbox({
                   ) : null}
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  {selected.type} · {formatRelativeTime(selected.createdAt)}
+                  {formatRelativeTime(selected.createdAt)}
                 </p>
                 <p className="mt-4 whitespace-pre-wrap text-sm">
                   {getNotificationContent(selected, t) ||

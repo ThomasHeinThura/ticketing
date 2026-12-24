@@ -3405,7 +3405,12 @@ export function createNodeServer(
   port = 0,
   options: NodeServerShutdownOptions = {},
 ) {
-  const websocketServer = new WebSocketServer({ noServer: true });
+  const websocketServer = new WebSocketServer({
+    noServer: true,
+    // Clients only send subscriptions (8 KiB at most, checked per route) and pings; the
+    // library default would buffer 100 MiB before any route sees the frame.
+    maxPayload: 16 * 1024,
+  });
   const server = serve({
     fetch: app.fetch,
     port,

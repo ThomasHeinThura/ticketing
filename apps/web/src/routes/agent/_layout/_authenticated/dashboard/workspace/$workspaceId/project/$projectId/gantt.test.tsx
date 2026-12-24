@@ -98,6 +98,7 @@ const agile = vi.hoisted(() => ({
     targetKey: string;
   }>,
   queryKeys: [] as unknown[][],
+  milestones: { data: [] } as Record<string, unknown>,
 }));
 vi.mock("@/hooks/queries/agile/use-agile-features", () => ({
   default: () => ({
@@ -115,12 +116,16 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
       if (options.queryKey[1] === "modules")
         return { data: { data: agile.moduleList } };
       if (options.queryKey[1] === "dependencies") return { data: agile.edges };
+      if (options.queryKey.includes("milestones")) return agile.milestones;
       return { data: undefined };
     },
   };
 });
 
 const useGetTasks = vi.fn();
+vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
+  default: () => "UTC",
+}));
 vi.mock("@/hooks/queries/work-item/use-schedule-project", () => ({
   useScheduleProject: (projectId: string) => useGetTasks(projectId),
 }));
@@ -578,6 +583,29 @@ describe("Gantt loading, error, empty and filter states (VW-7, VW-34)", () => {
     expect(screen.queryByTestId("gantt-empty")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a failed milestone request instead of an empty schedule", () => {
+    const refetch = vi.fn();
+    agile.milestones = { data: undefined, isError: true, refetch };
+    try {
+      useGetTasks.mockReturnValue({
+        data: {
+          id: "project-1",
+          name: "Roadmap",
+          slug: "RM",
+          columns: [],
+          plannedTasks: [],
+          archivedTasks: [],
+        },
+      });
+      render(<GanttRoute />);
+      expect(screen.queryByTestId("gantt-empty")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(refetch).toHaveBeenCalledTimes(1);
+    } finally {
+      agile.milestones = { data: [] };
+    }
   });
 
   it("shows the plain empty state for a project with nothing scheduled", () => {

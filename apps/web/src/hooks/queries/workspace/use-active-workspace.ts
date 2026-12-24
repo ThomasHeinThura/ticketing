@@ -64,6 +64,7 @@ function useActiveWorkspace() {
     error: combinedError,
     isLoading,
     isError: !!combinedError,
+    refetch: workspaceQuery.refetch,
   };
 }
 

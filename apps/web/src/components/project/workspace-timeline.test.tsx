@@ -16,6 +16,9 @@ const state = vi.hoisted(() => ({
   featuresError: false,
   workspace: { id: "workspace-1" } as { id: string } | undefined,
   workspaceLoading: false,
+  workspaceFailed: false,
+  refetchWorkspace: vi.fn(),
+  timeZone: "UTC",
 }));
 vi.mock("@tanstack/react-query", () => ({
   useInfiniteQuery: (options: { enabled: boolean; queryKey: string[] }) => {
@@ -53,7 +56,15 @@ vi.mock("@/hooks/queries/feature-flag/use-workspace-features", () => ({
   }),
 }));
 vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
-  default: () => ({ data: state.workspace, isLoading: state.workspaceLoading }),
+  default: () => ({
+    data: state.workspace,
+    isLoading: state.workspaceLoading,
+    isError: state.workspaceFailed,
+    refetch: state.refetchWorkspace,
+  }),
+}));
+vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
+  default: () => state.timeZone,
 }));
 vi.mock("@/fetchers/work-item/get-workspace-timeline", () => ({
   getWorkspaceTimeline: vi.fn(),
@@ -123,6 +134,8 @@ beforeEach(() => {
   state.featuresError = false;
   state.workspace = { id: "workspace-1" };
   state.workspaceLoading = false;
+  state.workspaceFailed = false;
+  state.timeZone = "UTC";
   state.query = query([page([item])]);
 });
 afterEach(() => {
@@ -263,6 +276,52 @@ describe("workspace timeline", () => {
     render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByText("common:pageLoading")).toBeInTheDocument();
+  });
+  it("offers a workspace retry when the workspace itself cannot load", () => {
+    state.workspace = undefined;
+    state.workspaceFailed = true;
+    state.featuresHasData = false;
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(
+      screen.queryByTestId("workspace-timeline-empty"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    );
+    expect(state.refetchWorkspace).toHaveBeenCalled();
+  });
+  it("shows the due day of the instance time zone", () => {
+    state.timeZone = "Asia/Yangon";
+    state.query = query([
+      page([{ ...item, startDate: null, dueDate: "2026-12-01T22:00:00.000Z" }]),
+    ]);
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(
+      screen.getByRole("link", {
+        name: "ENG-1 · Plan, Dec 2, tasksExtra:calendar.stateOpen",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      getWorkspaceTimelineBarPosition(
+        null,
+        "2026-12-01T22:00:00.000Z",
+        "2026-12-02",
+        "2026-12-31",
+        "Asia/Yangon",
+      ),
+    ).toMatchObject({ left: "0%" });
+  });
+  it("gives milestones on the same day separate lines", () => {
+    state.query = query([
+      {
+        ...page([item]),
+        milestones: [milestone, { ...milestone, id: "m2", name: "Freeze" }],
+      },
+    ]);
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(screen.getByText("◆ Launch · Jan 15").style.top).not.toBe(
+      screen.getByText("◆ Freeze · Jan 15").style.top,
+    );
   });
   it("disables the query and shows feature-off when timeline is off", () => {
     state.featureOn = false;

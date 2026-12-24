@@ -1,27 +1,37 @@
 import { dueCalendarDate } from "@taskdesk/domain/due-date";
 
-/** Calendar-day edits retain an existing UTC time; new dates use UTC midnight. */
+/**
+ * The stored instant for a picked calendar day. An existing value keeps its UTC time of day; a
+ * new date uses UTC midnight. With a time zone, a timed value lands on the UTC date whose instant
+ * reads back as the picked day in that zone.
+ */
 export function dayToIso(
   day: Date | undefined,
   original: string | null,
   timeZone?: string,
 ) {
   if (!day) return null;
-  const y = day.getFullYear();
-  const m = String(day.getMonth() + 1).padStart(2, "0");
-  const d = String(day.getDate()).padStart(2, "0");
-  if (original !== null) {
-    const existing = isoToDay(original, timeZone);
-    if (
-      existing?.getFullYear() === y &&
-      existing.getMonth() + 1 === Number(m) &&
-      existing.getDate() === Number(d)
-    )
-      return original;
-  }
-  if (timeZone !== undefined) return `${y}-${m}-${d}T00:00:00.000Z`;
+  if (
+    original !== null &&
+    isoToDay(original, timeZone)?.getTime() === startOfDay(day, 0).getTime()
+  )
+    return original;
   const timeOfDay = original?.slice(10) || "T00:00:00.000Z";
-  return `${y}-${m}-${d}${timeOfDay}`;
+  const isoOn = (shift: number) => {
+    const date = startOfDay(day, shift);
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${date.getFullYear()}-${m}-${d}${timeOfDay}`;
+  };
+  const picked = startOfDay(day, 0).getTime();
+  const shift = [0, -1, 1].find(
+    (candidate) => isoToDay(isoOn(candidate), timeZone)?.getTime() === picked,
+  );
+  return isoOn(shift ?? 0);
+}
+
+function startOfDay(day: Date, shift: number) {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + shift);
 }
 
 export function isStartDateOptionDisabled(
@@ -66,7 +76,7 @@ export function isoToDay(value: string | null, timeZone?: string) {
 }
 
 /** Whether a day picked on a schedule differs from the stored calendar day. */
-export function dayMoved(day: Date, stored: string | null) {
-  const before = isoToDay(stored);
+export function dayMoved(day: Date, stored: string | null, timeZone?: string) {
+  const before = isoToDay(stored, timeZone);
   return !before || before.getTime() !== day.getTime();
 }

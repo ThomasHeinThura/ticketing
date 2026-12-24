@@ -48,6 +48,7 @@ interface TestSocket {
     event: "close",
     listener: (code: number, reason: Buffer) => void,
   ): TestSocket;
+  send(data: string): void;
   close(code?: number, reason?: string): void;
 }
 
@@ -220,6 +221,15 @@ describe("WebSocket upgrade contract", () => {
     );
     const closed = await closeCode(socket);
     expect(closed).toEqual({ code: 1008, reason: "connection limit" });
+  });
+
+  it("closes a socket that sends far more than any route accepts", async () => {
+    const nodeServer = await startContractServer();
+    const socket = await openContractSocket(
+      websocketUrl(nodeServer.server, "/ws-contract/open"),
+    );
+    socket.send("x".repeat(64 * 1024));
+    expect((await closeCode(socket)).code).toBe(1009);
   });
 
   it("counts a host mismatch on a real socket endpoint without logging headers", async () => {

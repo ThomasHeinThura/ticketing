@@ -95,7 +95,7 @@ describe("TaskDueDatePopover timezone dates", () => {
     );
   });
 
-  it("saves UTC midnight when a UTC due date moves to another day", async () => {
+  it("keeps the time of day when a UTC due date moves to another day", async () => {
     mocks.timeZone = "UTC";
     mocks.selectedDay = 6;
     const utcTask = {
@@ -115,7 +115,7 @@ describe("TaskDueDatePopover timezone dates", () => {
     await waitFor(() =>
       expect(mocks.update).toHaveBeenCalledWith({
         ...utcTask,
-        dueDate: "2026-12-06T00:00:00.000Z",
+        dueDate: "2026-12-06T22:00:00.000Z",
       }),
     );
   });

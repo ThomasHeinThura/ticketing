@@ -122,7 +122,7 @@ type NativeInboxCredential = {
   apiKey?: AuthenticatedApiKey;
   impersonatedBy?: string | null;
 };
-type InboxExecutor = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type InboxExecutor = Executor;
 
 export type NotificationInboxCursor = { createdAt: Date; id: string };
 type Cursor = NotificationInboxCursor;
@@ -1135,30 +1135,25 @@ function currentOwnerRowsGuard(
   executor: InboxExecutor,
   credentialCanReadTask = true,
 ) {
-  const taskRows = rows.filter((row) => row.resourceType === "task");
-  const otherRows = rows.filter((row) => row.resourceType !== "task");
-  const clauses = otherRows.map((row) =>
+  // Each owner predicate reads `notification.*` and depends only on the resource type, so the
+  // rows of one type share it. One predicate per row made planning take most of a second and
+  // could pass PostgreSQL's 65,535 bind-parameter limit on a large page.
+  const rowByType = new Map(rows.map((row) => [row.resourceType, row]));
+  const clauses = [...rowByType].map(([resourceType, representative]) =>
     and(
-      bindSameRow(row),
-      currentOwnerPredicate(row, identity, executor, credentialCanReadTask),
+      or(
+        ...rows
+          .filter((row) => row.resourceType === resourceType)
+          .map(bindSameRow),
+      ),
+      currentOwnerPredicate(
+        representative,
+        identity,
+        executor,
+        credentialCanReadTask,
+      ),
     ),
   );
-  const firstTaskRow = taskRows[0];
-  if (firstTaskRow) {
-    // Task reach is row-invariant on `notification.*`, so share one predicate across all task rows
-    // to stay well below PostgreSQL's 65,535 bind-parameter wire limit on large candidate pages.
-    clauses.push(
-      and(
-        or(...taskRows.map(bindSameRow)),
-        currentOwnerPredicate(
-          firstTaskRow,
-          identity,
-          executor,
-          credentialCanReadTask,
-        ),
-      ),
-    );
-  }
   return or(...clauses);
 }
 
@@ -1273,6 +1268,26 @@ async function bulkMutation(
             .set({ isRead: true, readAt: readAtOnRead() })
             .where(and(eq(notificationTable.userId, userId), rowGuard));
         } else {
+          // The mail text lives on the inbox row, so mail not sent yet can never go out once
+          // the row is gone. End it here instead of leaving it pending for good.
+          await tx.execute(sql`
+            UPDATE notification_delivery d
+               SET state = 'suppressed',
+                   last_error = 'inbox_cleared',
+                   updated_at = clock_timestamp() AT TIME ZONE 'UTC'
+              FROM notification n
+             WHERE n.id = ANY(${sql.param(allowed.map(({ id }) => id))}::text[])
+               AND n.user_id = ${userId}
+               AND d.event_id = n.event_id
+               AND d.recipient_person_id = n.person_id
+               AND d.state = 'pending'
+               AND d.digest_id IS NULL
+               AND NOT EXISTS (
+                 SELECT 1 FROM outbox_dedupe_reservation r
+                  WHERE r.owner_delivery_id = d.id
+                    AND r.lease_expires_at > clock_timestamp() AT TIME ZONE 'UTC'
+               )
+          `);
           await tx
             .delete(notificationTable)
             .where(and(eq(notificationTable.userId, userId), rowGuard));
@@ -1523,7 +1538,7 @@ export async function listVisibleNotificationInbox(params: {
     cursor: requestedCursor,
     admit,
   } = params;
-  return inboxTransaction(async (tx) => {
+  const read = async (tx: InboxExecutor) => {
     const identity = await resolveInboxIdentity(tx, userId, credential);
     if (!identity) return { rows: [], unreadCount: 0, nextCursor: null };
     const locale = await recipientLocale(tx, userId);
@@ -1617,7 +1632,11 @@ export async function listVisibleNotificationInbox(params: {
             })
           : null,
     };
-  });
+  };
+  // `admit` reads on its own connection. Holding a transaction open around it let ten
+  // simultaneous inbox reads take the whole pool and then wait on each other. Every query
+  // here re-checks ownership and reach, so the snapshot is only a consistency nicety.
+  return admit ? read(db) : inboxTransaction(read);
 }
 
 export async function findNotificationPreferenceRow(

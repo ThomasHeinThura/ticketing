@@ -21,7 +21,7 @@ describe("migration database pool lock_timeout (DO-5)", () => {
 
     expect(resolved.searchParams.get("sslmode")).toBe("require");
     expect(resolved.searchParams.get("options")).toBe(
-      `-c statement_timeout=30000 -c TimeZone=UTC -c lock_timeout=${MIGRATION_LOCK_TIMEOUT_MS}`,
+      `-c jit=off -c statement_timeout=30000 -c TimeZone=UTC -c lock_timeout=${MIGRATION_LOCK_TIMEOUT_MS}`,
     );
   });
 

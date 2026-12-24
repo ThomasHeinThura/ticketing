@@ -671,18 +671,22 @@ describe("ProjectsPage archived view", () => {
     expect(onViewChange).toHaveBeenCalledWith("archived");
   });
 
-  it("shows ErrorDisplay with retry when archived projects fail to load", () => {
-    mocks.projectsError = true;
-    render(<ProjectsPage workspaceId="workspace-1" view="archived" />);
-    expect(
-      screen.queryByText(translate("workspace:projects.archivedEmptyTitle")),
-    ).toBeNull();
-    const retry = screen.getByRole("button", {
-      name: /try again/i,
-    });
-    fireEvent.click(retry);
-    expect(mocks.refetch).toHaveBeenCalledTimes(1);
-  });
+  it.each([
+    ["archived", "workspace:projects.archivedEmptyTitle"],
+    ["deleted", "workspace:projects.deletedEmptyTitle"],
+  ] as const)(
+    "shows ErrorDisplay with retry when %s projects fail to load",
+    (view, emptyTitle) => {
+      mocks.projectsError = true;
+      render(<ProjectsPage workspaceId="workspace-1" view={view} />);
+      expect(screen.queryByText(translate(emptyTitle))).toBeNull();
+      const retry = screen.getByRole("button", {
+        name: /try again/i,
+      });
+      fireEvent.click(retry);
+      expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("filters archived rows using visibleProjects when kindFilter is set", () => {
     mocks.projects = [

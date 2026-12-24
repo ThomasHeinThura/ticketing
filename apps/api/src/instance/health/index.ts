@@ -75,42 +75,26 @@ async function deliveryCheck(): Promise<HealthCheck> {
       (SELECT count(*) FROM outbox WHERE state = 'dead')::int AS "outboxDead",
       (SELECT count(*) FROM outbox WHERE state = 'pending')::int AS "outboxPending",
       (SELECT count(*) FROM notification_delivery WHERE state = 'dead')::int AS "deliveriesDead",
-      (SELECT count(*) FROM notification_delivery WHERE state = 'pending')::int AS "deliveriesPending",
-      (SELECT count(*) FROM notification_delivery
-        WHERE state = 'pending' AND digest_id IS NULL
-          AND created_at <= (clock_timestamp() AT TIME ZONE 'UTC') - interval '15 minutes'
-          AND (last_error IS NULL OR last_error <> 'quiet_hours'
-            OR next_attempt_at <= clock_timestamp() AT TIME ZONE 'UTC'))::int AS "agedDeliveriesPending",
-      (SELECT floor(extract(epoch FROM (clock_timestamp() AT TIME ZONE 'UTC') - min(created_at)))::int
-         FROM notification_delivery
-        WHERE state = 'pending' AND digest_id IS NULL
-          AND created_at <= (clock_timestamp() AT TIME ZONE 'UTC') - interval '15 minutes'
-          AND (last_error IS NULL OR last_error <> 'quiet_hours'
-            OR next_attempt_at <= clock_timestamp() AT TIME ZONE 'UTC')) AS "oldestPendingAgeSeconds",
-      (SELECT count(*) FROM notification_delivery
-        WHERE state = 'pending' AND digest_id IS NULL
-          AND last_error = 'destination_unresolved')::int AS "destinationUnresolvedCount"
+      (SELECT count(*) FROM notification_delivery WHERE state = 'pending')::int AS "deliveriesPending"
   `);
   const row = result.rows[0] as Record<string, number | string | null>;
-  const persistedRuns = await createOperatorAnomalyStore()
+  const store = createOperatorAnomalyStore();
+  const aged = await store.readImmediateDeliverySignals(new Date());
+  const persistedRuns = await store
     .readOutboxDrainRunSignals()
     .catch(() => null);
   const drainSignals =
     persistedRuns !== null && persistedRuns.length > 0
       ? signalsFromPersistedOutboxDrainRuns(persistedRuns, Date.now())
       : readOutboxDrainSignals(Date.now());
-  const oldestPendingAgeSeconds =
-    row.oldestPendingAgeSeconds === null
-      ? null
-      : Number(row.oldestPendingAgeSeconds);
   return classifyDeliveries({
     outboxDead: Number(row.outboxDead),
     outboxPending: Number(row.outboxPending),
     deliveriesDead: Number(row.deliveriesDead),
     deliveriesPending: Number(row.deliveriesPending),
-    agedDeliveriesPending: Number(row.agedDeliveriesPending),
-    oldestPendingAgeSeconds,
-    destinationUnresolvedCount: Number(row.destinationUnresolvedCount),
+    agedDeliveriesPending: aged.pendingCount,
+    oldestPendingAgeSeconds: aged.oldestAgeSeconds,
+    destinationUnresolvedCount: aged.destinationUnresolvedCount,
     consecutiveDegradedDrainRuns: drainSignals.consecutiveDegraded,
   });
 }

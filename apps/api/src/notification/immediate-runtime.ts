@@ -10,10 +10,8 @@ import { NotificationProviderOutcomeAmbiguous } from "./delivery-errors";
 import {
   isImmediateEmailResourceEvent,
   isInAppOnlyResourceEvent,
-  NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS,
 } from "./email-event-contract";
 import { configuredMentionChannels } from "./fanout.repository";
-import { isHistoricalImmediateEmailDelivery } from "./immediate-runtime.repository";
 import { legacyTaskNotificationRuntime } from "./legacy-task-runtime";
 import type {
   NotificationEligibility,
@@ -51,15 +49,6 @@ async function current(
     !isImmediateEmailResourceEvent(delivery.resourceType, delivery.eventKind)
   )
     return { kind: "suppress", reason: "unsupported_immediate_email_event" };
-  if (
-    NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS.has(delivery.eventKind) &&
-    (await isHistoricalImmediateEmailDelivery(tx, delivery.id))
-  )
-    return {
-      kind: "defer",
-      until: new Date(Date.now() + 60_000),
-      reason: "historical_backlog_held",
-    };
   if (!(await configuredMentionChannels(tx)).includes("notify.email"))
     return {
       kind: "defer",

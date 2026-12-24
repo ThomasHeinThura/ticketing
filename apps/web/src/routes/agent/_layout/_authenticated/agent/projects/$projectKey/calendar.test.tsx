@@ -77,6 +77,9 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
     canUpdateTasks: () => reschedule.canUpdate,
   }),
 }));
+vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
+  default: () => "UTC",
+}));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: { useSession: () => ({ data: { user: { id: "user-1" } } }) },

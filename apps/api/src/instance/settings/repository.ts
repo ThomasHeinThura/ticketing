@@ -15,6 +15,22 @@ export async function findInstanceTimezone(
   return row?.timezone ?? "UTC";
 }
 
+/**
+ * The current timezone, held until the transaction ends: a timezone change waits for it, so an
+ * overdue decision cannot commit under a zone that has already been replaced. Take it before any
+ * item lock, as the settings write does.
+ */
+export async function shareInstanceTimezone(
+  executor: Executor,
+): Promise<string> {
+  const [row] = await executor
+    .select({ timezone: instanceSettingTable.timezone })
+    .from(instanceSettingTable)
+    .where(eq(instanceSettingTable.id, "singleton"))
+    .for("share");
+  return row?.timezone ?? "UTC";
+}
+
 /** Reads the current timezone while serializing a settings write on the singleton row. */
 export async function lockInstanceTimezone(
   executor: Executor,

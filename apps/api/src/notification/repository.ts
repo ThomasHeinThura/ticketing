@@ -2,6 +2,7 @@ import { formatSubmissionReference } from "@taskdesk/domain";
 import type { ResolvedIdentity } from "@taskdesk/permissions";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { schema } from "../database";
+import type { Executor } from "../database/executor";
 import {
   currentProjectReachPredicate,
   currentWorkspaceReachPredicate,
@@ -80,7 +81,7 @@ export function notificationBudgetResourceKey(
 /** Batch-load current native inbox resource facts: one item query, one comment query,
  * and one participant query per candidate page, not one lookup per notification. */
 export async function findCurrentNotificationResources(
-  tx: DbTransaction,
+  tx: Executor,
   identity: ResolvedIdentity,
   requests: readonly NativeNotificationResourceRequest[],
 ): Promise<Map<string, CurrentNotificationResource>> {
@@ -690,7 +691,7 @@ export async function findApiKeyAutoDisableOwner(
 
 /** Only current, active staff owners can read their personal MCP-key alert. */
 export async function findCurrentOwnedApiKeyAutoDisableIds(
-  tx: DbTransaction,
+  tx: Executor,
   identity: ResolvedIdentity,
   apiKeyIds: readonly string[],
 ): Promise<Set<string>> {

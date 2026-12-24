@@ -954,7 +954,11 @@ export default function ProjectsPage({
         headerActions={recoveryHeaderActions}
       >
         {recoveryFilterControls}
-        {!visibleProjects || visibleProjects.length === 0 ? (
+        {isError ? (
+          <div className="mx-auto max-w-2xl py-8">
+            <ErrorDisplay error={error} onRetry={() => void refetch()} />
+          </div>
+        ) : !visibleProjects || visibleProjects.length === 0 ? (
           <Empty className="min-h-[60vh]">
             <EmptyHeader>
               <EmptyMedia variant="icon">

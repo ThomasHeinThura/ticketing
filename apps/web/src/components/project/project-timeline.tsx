@@ -48,6 +48,7 @@ import { getDependencies, getModules } from "@/fetchers/agile";
 import { listMilestones } from "@/fetchers/project/overview";
 import { projectOverviewKeys } from "@/fetchers/project/overview-read";
 import useAgileFeatures from "@/hooks/queries/agile/use-agile-features";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useScheduleProject } from "@/hooks/queries/work-item/use-schedule-project";
 import { cn } from "@/lib/cn";
 import { filterProjectTasks } from "@/lib/filter-project-tasks";
@@ -105,6 +106,7 @@ export default function ProjectTimeline({
   const searchQuery = search.q ?? "";
   const filters = projectViewFiltersFromSearch(search);
   const isMobile = useIsMobile();
+  const timeZone = useInstanceTimezone();
   const [isTaskRailOpen, setIsTaskRailOpen] = useState(false);
 
   // Wider day columns on small screens so dragging and reading dates is easier.
@@ -153,9 +155,11 @@ export default function ProjectTimeline({
     return allTasks
       .map((task) => {
         const parsedStart =
-          parseTaskDate(task.startDate) ?? parseTaskDate(task.dueDate);
+          parseTaskDate(task.startDate) ??
+          parseTaskDate(task.dueDate, timeZone);
         const parsedEnd =
-          parseTaskDate(task.dueDate) ?? parseTaskDate(task.startDate);
+          parseTaskDate(task.dueDate, timeZone) ??
+          parseTaskDate(task.startDate);
 
         if (!parsedStart || !parsedEnd) return null;
 
@@ -173,7 +177,7 @@ export default function ProjectTimeline({
         (left, right) =>
           left.scheduleStart.getTime() - right.scheduleStart.getTime(),
       );
-  }, [allTasks]);
+  }, [allTasks, timeZone]);
 
   const scheduledTasks = useMemo(
     () =>
@@ -565,6 +569,22 @@ export default function ProjectTimeline({
           onChange={(patch) => updateViewState(patch)}
         />
 
+        {milestonesQuery.isError && parsedTasks.length > 0 ? (
+          <div
+            role="alert"
+            className="flex items-center gap-2 border-b border-border px-4 py-1.5 text-xs text-muted-foreground"
+          >
+            {t("projectOverview:milestones.loadFailed")}
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => void milestonesQuery.refetch()}
+            >
+              {t("common:actions.retry")}
+            </Button>
+          </div>
+        ) : null}
+
         {loadStatus === "loading" || loadStatus === "error" ? (
           <ScheduleViewState
             layout="gantt"
@@ -572,6 +592,15 @@ export default function ProjectTimeline({
             status={loadStatus}
             isFiltered={false}
             onRetry={() => void refetch()}
+          />
+        ) : parsedTasks.length === 0 &&
+          !showGrid &&
+          (milestonesQuery.isPending || milestonesQuery.isError) ? (
+          <ScheduleViewState
+            layout="gantt"
+            status={milestonesQuery.isError ? "error" : "loading"}
+            isFiltered={false}
+            onRetry={() => void milestonesQuery.refetch()}
           />
         ) : !timeline || (parsedTasks.length === 0 && !showGrid) ? (
           <ScheduleViewState

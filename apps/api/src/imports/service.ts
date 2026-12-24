@@ -18,6 +18,8 @@ import { enqueueOutboxEvent, eventScope } from "../events/outbox";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
 import { lockInstanceAdminSerialization } from "../instance/users/repository";
+import { idempotentWriteReservation } from "../middleware/idempotency";
+import { completeIdempotentWrite } from "../middleware/idempotency.repository";
 import { z } from "../openapi";
 import { lockPendingActionLifecycle } from "../pending-action/lifecycle-invalidation";
 import { isUniqueViolation } from "../utils/is-unique-violation";
@@ -859,7 +861,11 @@ export async function classifyImportRecords(
       record.item.dueDate !== undefined
         ? record.item.dueDate
         : current.row.dueDate;
-    if (workItemDatePairIsInvalid(mergedStartDate, mergedDueDate)) {
+    if (
+      (record.item.startDate !== undefined ||
+        record.item.dueDate !== undefined) &&
+      workItemDatePairIsInvalid(mergedStartDate, mergedDueDate)
+    ) {
       rows.push({ ...base, outcome: "reject", code: "invalid_date_pair" });
       continue;
     }
@@ -1773,13 +1779,15 @@ export async function finishRecordsImportRun(
         ...(origin ? { origin } : {}),
       },
     });
-    return { run: finished, auditFailure };
+    const receipt = safeRun(finished);
+    await completeIdempotentWrite(tx, idempotentWriteReservation(c), receipt);
+    return { receipt, auditFailure };
   });
   await reportImportAuditWriteFailure(
     outcome.auditFailure,
     `import-finish:${runId}:${input.expectedVersion}`,
   );
-  return safeRun(outcome.run);
+  return outcome.receipt;
 }
 
 const finishRunReceiptSchema = z

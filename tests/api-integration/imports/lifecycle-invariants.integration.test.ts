@@ -11,7 +11,7 @@
  * `completed` sets resolved_at while `cancelled` keeps it NULL.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPersonalApiKey } from "../../../apps/api/src/api-key/service";
@@ -199,6 +199,27 @@ describe("work-item date pair validation (startDate <= dueDate)", () => {
       const response = await createItem(app, project.id, type.id, extra);
       expect(response.status, await response.clone().text()).toBeLessThan(300);
     }
+  });
+
+  it("still edits other fields of an item whose dates were stored reversed", async () => {
+    const { app, project, type } = await world();
+    const created = await createItem(app, project.id, type.id);
+    const item = (await created.json()) as { key: string; version: number };
+    await db
+      .update(schema.workItemTable)
+      .set({ startDate: new Date(DUE), dueDate: new Date(START) })
+      .where(eq(schema.workItemTable.key, item.key));
+    const patch = (body: Record<string, unknown>, version: number) =>
+      app.request(`/api/work-items/${item.key}`, {
+        method: "PATCH",
+        headers: { ...jsonHeaders, "if-match": `"${version}"` },
+        body: JSON.stringify(body),
+      });
+    const renamed = await patch({ title: "Renamed" }, item.version);
+    expect(renamed.status, await renamed.clone().text()).toBe(200);
+    const { version } = (await renamed.json()) as { version: number };
+    expect((await patch({ startDate: DUE }, version)).status).toBe(422);
+    expect((await patch({ dueDate: DUE }, version)).status).toBe(200);
   });
 
   it("validates the merged pair under lock on update and distinguishes omitted vs cleared null", async () => {
@@ -663,6 +684,38 @@ describe("records import lifecycle", () => {
       post({ expectedVersion: finished.version }),
     );
     expect(refinish.status).toBe(409);
+  });
+
+  it("rolls the finish back when its retry receipt cannot be stored", async () => {
+    const w = await runFixture();
+    const committed = await commitRecords(w, "receipt-chunk", [
+      importRecord(w.type.id, "receipt-row"),
+    ]);
+    const finishKey = randomUUID();
+    const finish = () =>
+      apiKeyRequest(
+        w.app,
+        w.key.key,
+        `/api/imports/${w.run.id}/finish`,
+        post({ expectedVersion: committed.runVersion }, finishKey),
+      );
+    await db.execute(sql`
+      CREATE FUNCTION refuse_receipt() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN RAISE EXCEPTION 'receipt storage failed'; END $$`);
+    await db.execute(sql`
+      CREATE TRIGGER refuse_receipt BEFORE UPDATE ON idempotency_key
+      FOR EACH ROW WHEN (NEW.state = 'done') EXECUTE FUNCTION refuse_receipt()`);
+    try {
+      expect((await finish()).status).toBeGreaterThanOrEqual(500);
+    } finally {
+      await db.execute(sql`DROP TRIGGER refuse_receipt ON idempotency_key`);
+      await db.execute(sql`DROP FUNCTION refuse_receipt()`);
+    }
+    const [run] = await db
+      .select({ state: schema.importRunTable.state })
+      .from(schema.importRunTable)
+      .where(eq(schema.importRunTable.id, w.run.id));
+    expect(run?.state).toBe("running");
   });
 
   it("finishing one concurrent run leaves a sibling run's deferred provenance and losses untouched", async () => {

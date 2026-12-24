@@ -8,6 +8,7 @@ import {
   writeWorkItemResponse,
 } from "@/components/work-item/work-item-save";
 import updateWorkItem from "@/fetchers/work-item/update-work-item";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { dayMoved, dayToIso } from "@/lib/work-item-date";
 
@@ -18,12 +19,17 @@ export function CanonicalGanttTaskBar(
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const permission = useWorkspacePermission(workspaceId, task.projectId);
+  const timeZone = useInstanceTimezone();
   const save = useMutation({
     scope: workItemMutationScope(task.id),
     mutationFn: async ({ start, end }: { start: Date; end: Date }) => {
       // Send only an endpoint whose day moved; the untouched one is never rewritten.
-      const startMoved = dayMoved(start, task.startDate ?? task.dueDate);
-      const endMoved = dayMoved(end, task.dueDate ?? task.startDate);
+      const startMoved = task.startDate
+        ? dayMoved(start, task.startDate)
+        : dayMoved(start, task.dueDate, timeZone);
+      const endMoved = task.dueDate
+        ? dayMoved(end, task.dueDate, timeZone)
+        : dayMoved(end, task.startDate);
       if (!startMoved && !endMoved) return;
       const updated = await updateWorkItem({
         key: task.id,
@@ -32,7 +38,7 @@ export function CanonicalGanttTaskBar(
           version: task.version,
         }),
         ...(startMoved ? { startDate: dayToIso(start, task.startDate) } : {}),
-        ...(endMoved ? { dueDate: dayToIso(end, task.dueDate) } : {}),
+        ...(endMoved ? { dueDate: dayToIso(end, task.dueDate, timeZone) } : {}),
       });
       writeWorkItemResponse(queryClient, task.id, updated, {
         startDate: updated.startDate,

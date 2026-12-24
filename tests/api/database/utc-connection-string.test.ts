@@ -19,7 +19,7 @@ describe("UTC database sessions", () => {
       "TaskDesk owner",
     );
     expect(resolved.searchParams.get("options")).toBe(
-      "-c statement_timeout=5000 -c TimeZone=Asia/Yangon -c TimeZone=UTC",
+      "-c jit=off -c statement_timeout=5000 -c TimeZone=Asia/Yangon -c TimeZone=UTC",
     );
   });
 });

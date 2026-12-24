@@ -249,6 +249,30 @@ describe("API integration: work item due-date reminders (#1294)", () => {
     }
   });
 
+  it("decides with the time zone in force when it sends, not when it scanned", async () => {
+    const { item } = await setup();
+    const now = new Date("2026-12-24T03:00:00Z");
+    const id = await item("Zone changed in flight", {
+      dueDate: new Date("2026-12-23T00:00:00Z"),
+    });
+    const [selected] = await listWorkItemsNeedingReminder(
+      new Date(now.getTime() - 86_400_000),
+      now,
+      "overdue",
+    );
+    if (!selected) throw new Error("expected the item to be selected");
+    await db
+      .insert(schema.instanceSettingTable)
+      .values({ id: "singleton", timezone: "America/Los_Angeles" })
+      .onConflictDoUpdate({
+        target: schema.instanceSettingTable.id,
+        set: { timezone: "America/Los_Angeles" },
+      });
+    await processWorkItemReminder(selected, "overdue", now);
+    expect(await markers(id)).toHaveLength(0);
+    expect(await notifications(id)).toHaveLength(0);
+  });
+
   it("sends nothing for an item cancelled between selection and send", async () => {
     const { item, project, workspace } = await setup();
     const id = await item("Cancelled in flight");

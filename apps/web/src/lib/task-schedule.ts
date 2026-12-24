@@ -20,11 +20,15 @@ export type ScheduleSource<TTask> = {
   plannedTasks: TTask[];
 };
 
-export function parseTaskDate(value: string | null | undefined) {
+/** Pass the instance time zone for a due date, so schedules agree with the due-date fields. */
+export function parseTaskDate(
+  value: string | null | undefined,
+  timeZone?: string,
+) {
   if (!value) return null;
   // Stored dates are UTC calendar days; local midnight of that day keeps the day
   // west of UTC, the same representation the date picker uses.
-  const parsed = isoToDay(value);
+  const parsed = isoToDay(value, timeZone);
   return !parsed || Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
@@ -35,11 +39,12 @@ export function parseTaskDate(value: string | null | undefined) {
  */
 export function toScheduledTask<TTask extends SchedulableTask>(
   task: TTask,
+  timeZone?: string,
 ): Scheduled<TTask> | null {
   const parsedStart =
-    parseTaskDate(task.startDate) ?? parseTaskDate(task.dueDate);
+    parseTaskDate(task.startDate) ?? parseTaskDate(task.dueDate, timeZone);
   const parsedEnd =
-    parseTaskDate(task.dueDate) ?? parseTaskDate(task.startDate);
+    parseTaskDate(task.dueDate, timeZone) ?? parseTaskDate(task.startDate);
 
   if (!parsedStart || !parsedEnd) return null;
 
@@ -55,6 +60,7 @@ export function toScheduledTask<TTask extends SchedulableTask>(
  */
 export function toScheduledTasks<TTask extends SchedulableTask>(
   source: ScheduleSource<TTask> | undefined | null,
+  timeZone?: string,
 ): Array<Scheduled<TTask>> {
   const tasks = [
     ...(source?.columns.flatMap((column) => column.tasks) ?? []),
@@ -62,7 +68,7 @@ export function toScheduledTasks<TTask extends SchedulableTask>(
   ];
 
   return tasks
-    .map(toScheduledTask)
+    .map((task) => toScheduledTask(task, timeZone))
     .filter((task): task is Scheduled<TTask> => task !== null)
     .sort(
       (left, right) =>
