@@ -2487,6 +2487,7 @@
 			"observability": "Набљудливост",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Временска линија",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3317,7 +3318,17 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Недели",
+				"months": "Месеци"
+			},
+			"outsideRange": "{{count}} ставки надвор од опсегот",
+			"workspaceTimeline": "Временска линија на работниот простор",
+			"workspaceTimelineEmpty": "Нема закажана работа во овој опсег на работниот простор.",
+			"workspaceTimelineLoadFailed": "Временската линија на работниот простор не може да се вчита.",
+			"milestonesTruncated": "Се прикажуваат само {{count}}-те пресвртници најблиску до денес.",
+			"outsideRangeList": "Прикажи список со задачи"
 		},
 		"delete": {
 			"title": "Избриши {{term_work_item_one}}?",
@@ -8275,6 +8286,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "Временската линија е исклучена за овој работен простор",
+				"description": "Администратор на работниот простор може да ја вклучи временската линија во поставките за функции. Ништо не се брише додека е исклучена."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

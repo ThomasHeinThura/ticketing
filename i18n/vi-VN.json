@@ -2487,6 +2487,7 @@
 			"observability": "Khả năng quan sát",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Dòng thời gian",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3317,7 +3318,17 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Tuần",
+				"months": "Tháng"
+			},
+			"outsideRange": "{{count}} mục ngoài phạm vi",
+			"workspaceTimeline": "Dòng thời gian không gian làm việc",
+			"workspaceTimelineEmpty": "Không có công việc đã lên lịch trong phạm vi không gian làm việc này.",
+			"workspaceTimelineLoadFailed": "Không thể tải dòng thời gian không gian làm việc.",
+			"milestonesTruncated": "Chỉ hiển thị {{count}} mốc gần hôm nay nhất.",
+			"outsideRangeList": "Xem danh sách công việc"
 		},
 		"delete": {
 			"title": "Xóa công việc?",
@@ -8275,6 +8286,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "Dòng thời gian đang tắt cho không gian làm việc này",
+				"description": "Quản trị viên không gian làm việc có thể bật dòng thời gian trong phần cài đặt tính năng. Không có gì bị xóa khi tính năng này tắt."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

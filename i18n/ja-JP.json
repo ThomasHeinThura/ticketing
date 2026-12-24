@@ -2482,6 +2482,7 @@
 			"observability": "オブザーバビリティ",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "タイムライン",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3333,7 +3334,17 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "週",
+				"months": "月"
+			},
+			"outsideRange": "範囲外の項目: {{count}}件",
+			"workspaceTimeline": "ワークスペースのタイムライン",
+			"workspaceTimelineEmpty": "このワークスペースの期間に予定された作業はありません。",
+			"workspaceTimelineLoadFailed": "ワークスペースのタイムラインを読み込めませんでした。",
+			"milestonesTruncated": "今日に近い{{count}}件のマイルストーンのみを表示しています。",
+			"outsideRangeList": "作業一覧を表示"
 		},
 		"delete": {
 			"title": "{{term_work_item_one}}を削除しますか？",
@@ -8227,6 +8238,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "このワークスペースではタイムラインがオフです",
+				"description": "ワークスペース管理者は、ワークスペースの機能設定でタイムラインをオンにできます。オフの間も何も削除されません。"
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

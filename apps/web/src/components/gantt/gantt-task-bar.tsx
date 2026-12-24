@@ -2,6 +2,7 @@ import { Button } from "@taskdesk/ui";
 import { addDays, differenceInCalendarDays, startOfDay } from "date-fns";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import { cn } from "@/lib/cn";
 import { TaskUpdateError } from "@/lib/task-update-error";
@@ -15,6 +16,16 @@ type ScheduledTask = Task & {
   scheduleStart: Date;
   scheduleEnd: Date;
 };
+
+export function getGanttTaskBarStateClass(
+  category: Task["stateCategory"],
+): string {
+  if (category === "completed")
+    return "border-success/35 bg-success/15 dark:bg-success/20";
+  if (category === "cancelled")
+    return "border-muted-foreground/30 bg-muted/60 dark:bg-muted/40";
+  return "border-info/35 bg-info/15 dark:bg-info/20";
+}
 
 type GanttTaskBarProps = {
   task: ScheduledTask;
@@ -291,6 +302,16 @@ export function GanttTaskBar({
     return null;
   }
 
+  // The resize handles sit inside the bar when they fit beside a usable move/open target. At the
+  // Weeks scale a short bar carries them outside its edges instead (touch handles are 44 px); at
+  // the Months scale a day is too narrow to resize by, so a short bar only opens and moves.
+  const handleWidthPx = window.matchMedia?.("(pointer: coarse)").matches
+    ? 44
+    : 8;
+  const handlesInside =
+    (lineEnd - lineStart) * pxPerDay - 8 >= 2 * handleWidthPx + 16;
+  const showHandles = handlesInside || pxPerDay >= 24;
+
   return (
     <div
       className="pointer-events-none absolute inset-0 z-[1] grid items-center"
@@ -299,28 +320,48 @@ export function GanttTaskBar({
       }}
     >
       <div
+        data-gantt-bar=""
         style={{ gridColumn: `${lineStart} / ${lineEnd}` }}
-        className="group pointer-events-auto relative mx-1 flex min-h-[44px] min-w-0 items-stretch overflow-hidden rounded-md border border-primary/25 bg-background text-left text-sm font-medium leading-none text-foreground shadow-sm transition-colors hover:border-primary/40 sm:h-11 sm:min-h-0"
+        className={cn(
+          "group pointer-events-auto relative flex min-h-8 min-w-6 items-stretch rounded-md border bg-background text-left text-sm font-medium leading-none text-foreground shadow-sm transition-colors [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+          handlesInside && "mx-1 overflow-hidden",
+          getGanttTaskBarStateClass(task.stateCategory),
+        )}
       >
-        <Button
-          variant="ghost"
-          type="button"
-          aria-label={t("tasksExtra:gantt.resizeStart")}
-          disabled={!canEditDates}
-          onPointerDown={handleResizeLeftPointerDown}
-          className={cn(
-            "relative z-20 shrink-0 cursor-ew-resize touch-none border-r border-primary/15 bg-primary/8 hover:bg-primary/18",
-            "min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-2",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-          )}
-        />
+        {showHandles ? (
+          <Button
+            variant="ghost"
+            type="button"
+            aria-label={t("tasksExtra:gantt.resizeStart")}
+            disabled={!canEditDates}
+            onPointerDown={handleResizeLeftPointerDown}
+            className={cn(
+              "relative z-20 shrink-0 cursor-ew-resize touch-none border-r border-primary/15 bg-primary/8 hover:bg-primary/18",
+              "min-h-8 w-2 min-w-2 px-0 sm:px-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+              !handlesInside &&
+                "absolute inset-y-0 right-full justify-end border-transparent bg-transparent shadow-none before:shadow-none",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+            )}
+          >
+            {handlesInside ? null : (
+              <span
+                aria-hidden="true"
+                className="mx-0.5 h-5 w-1 rounded-full bg-muted-foreground"
+              />
+            )}
+          </Button>
+        ) : null}
         <Button
           variant="ghost"
           type="button"
           aria-label={t("tasksExtra:gantt.taskAriaLabel", {
             title: task.title,
           })}
-          className="relative z-10 min-h-[44px] min-w-0 flex-1 cursor-grab touch-manipulation overflow-hidden px-2 text-left active:cursor-grabbing sm:min-h-0 sm:px-2.5"
+          className={cn(
+            "relative z-10 min-h-8 min-w-0 flex-1 cursor-grab touch-manipulation overflow-hidden px-2 text-left active:cursor-grabbing [@media(pointer:coarse)]:min-h-11 sm:px-2.5",
+            // Full padding on a one-day bar would push the end handle out of the clipped bar.
+            (lineEnd - lineStart) * pxPerDay < 64 && "px-0.5 sm:px-0.5",
+          )}
           onPointerDown={canEditDates ? handleMovePointerDown : undefined}
           onClick={canEditDates ? undefined : onOpenTask}
           onKeyDown={(e) => {
@@ -330,21 +371,47 @@ export function GanttTaskBar({
             }
           }}
         >
-          <div className="absolute inset-0 z-0 bg-primary/12 transition-colors group-hover:bg-primary/18" />
-          <span className="relative z-10 block truncate">{task.title}</span>
+          <div className="absolute inset-0 z-0 bg-current/10 transition-colors group-hover:bg-current/15" />
+          <span className="relative z-10 flex min-w-0 items-center gap-1.5">
+            {task.assigneeName ? (
+              <Avatar className="size-5 shrink-0" aria-hidden="true">
+                <AvatarImage src={task.assigneeImage ?? ""} alt="" />
+                <AvatarFallback className="text-[8px]">
+                  {task.assigneeName
+                    .split(/\s+/u)
+                    .map((part) => part[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+            ) : null}
+            <span className="block min-w-0 truncate">{task.title}</span>
+          </span>
         </Button>
-        <Button
-          variant="ghost"
-          type="button"
-          aria-label={t("tasksExtra:gantt.resizeDue")}
-          disabled={!canEditDates}
-          onPointerDown={handleResizeRightPointerDown}
-          className={cn(
-            "relative z-20 shrink-0 cursor-ew-resize touch-none border-l border-primary/15 bg-primary/8 hover:bg-primary/18",
-            "min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-2",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-          )}
-        />
+        {showHandles ? (
+          <Button
+            variant="ghost"
+            type="button"
+            aria-label={t("tasksExtra:gantt.resizeDue")}
+            disabled={!canEditDates}
+            onPointerDown={handleResizeRightPointerDown}
+            className={cn(
+              "relative z-20 shrink-0 cursor-ew-resize touch-none border-l border-primary/15 bg-primary/8 hover:bg-primary/18",
+              "min-h-8 w-2 min-w-2 px-0 sm:px-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+              !handlesInside &&
+                "absolute inset-y-0 left-full justify-start border-transparent bg-transparent shadow-none before:shadow-none",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+            )}
+          >
+            {handlesInside ? null : (
+              <span
+                aria-hidden="true"
+                className="mx-0.5 h-5 w-1 rounded-full bg-muted-foreground"
+              />
+            )}
+          </Button>
+        ) : null}
       </div>
     </div>
   );

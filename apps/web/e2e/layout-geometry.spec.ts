@@ -1650,3 +1650,283 @@ for (const viewport of VIEWPORTS) {
     expect(unmatched).toEqual([]);
   });
 }
+
+for (const viewport of [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "phone", width: 390, height: 844 },
+] as const) {
+  test(`workspace timeline scrolls inside its own frame and opens on today (${viewport.name})`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({
+      width: viewport.width,
+      height: viewport.height,
+    });
+    await installPerformanceApiFixture(page);
+    const day = (offset: number) =>
+      `${new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)}T00:00:00.000Z`;
+    const project = {
+      projectId: "project-g11",
+      projectKey: "WLP",
+      projectName: "Platform migration for Contoso managed services",
+    };
+    await page.route("**/api/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const body =
+        path === "/api/features/resolved" ||
+        path === `/api/workspaces/${WORKSPACE_ID}/features/resolved`
+          ? {
+              features: DEFAULT_RESOLVED_FEATURES.map((feature) =>
+                feature.key === "feature.timeline"
+                  ? { ...feature, enabled: true }
+                  : feature,
+              ),
+            }
+          : path === `/api/workspaces/${WORKSPACE_ID}/timeline`
+            ? {
+                items: ["started", "completed", "cancelled"].map(
+                  (stateGroup, index) => ({
+                    ...project,
+                    id: `timeline-${index}`,
+                    key: `WLP-${index + 1}`,
+                    title: `Move the production database cluster ${index + 1}`,
+                    stateId: `state-${index}`,
+                    stateGroup,
+                    stateColor: null,
+                    startDate: day(index * 10 - 14),
+                    dueDate: day(index * 10 + 7),
+                    assigneeId: null,
+                    assigneeName: null,
+                  }),
+                ),
+                milestones: [
+                  {
+                    ...project,
+                    id: "milestone-1",
+                    name: "Go-live",
+                    date: day(12),
+                  },
+                ],
+                milestonesTruncated: false,
+                nextCursor: null,
+                outsideRangeCount: 2,
+                undatedCount: 0,
+              }
+            : null;
+      return body
+        ? route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            headers: jsonHeaders,
+            body: JSON.stringify(body),
+          })
+        : route.fallback();
+    });
+
+    for (const scale of ["weeks", "months"] as const) {
+      await page.goto(`/agent/timeline?scale=${scale}`);
+      const frame = page.getByTestId("workspace-timeline-scroll");
+      await expect(frame).toBeVisible();
+      await expect(
+        page.getByTestId("workspace-timeline-today"),
+      ).toBeInViewport();
+      await expect(
+        page.getByRole("link", { name: /^WLP-1 · / }),
+      ).toBeInViewport();
+      expect(
+        await frame.evaluate(
+          (element) => element.scrollWidth > element.clientWidth,
+        ),
+      ).toBe(true);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: testInfo.outputPath(`timeline-${viewport.name}-${scale}.png`),
+      });
+    }
+  });
+}
+
+function timelineWorkItem(date: string) {
+  return {
+    id: "timeline-one-day",
+    projectId: "project-g11",
+    workspaceId: WORKSPACE_ID,
+    typeId: "type-task",
+    number: 1,
+    key: "WLP-1",
+    title: "One day task",
+    description: null,
+    stateId: "state-started",
+    stateName: "In progress",
+    stateCategory: "started",
+    priority: "medium",
+    assigneeId: null,
+    assigneeName: null,
+    requesterId: null,
+    requesterName: null,
+    parentId: null,
+    position: "1.0000000000",
+    customerVisibility: "private",
+    startDate: date,
+    dueDate: date,
+    archivedAt: null,
+    deletedAt: null,
+    version: 1,
+    createdAt: date,
+    updatedAt: date,
+  };
+}
+
+for (const pointer of ["fine", "coarse"] as const) {
+  test.describe(`project timeline with a ${pointer} pointer`, () => {
+    test.use({
+      hasTouch: pointer === "coarse",
+      isMobile: pointer === "coarse",
+    });
+
+    test("opens and resizes a one-day bar, joins arrows to it and shows later milestones", async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await installPerformanceApiFixture(page);
+      const today = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
+      const inTenDays = `${new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)}T00:00:00.000Z`;
+      const patches: Array<{ dueDate?: string }> = [];
+      const later = new Date(Date.now() + 90 * 86_400_000).toISOString();
+      await page.route("**/api/**", async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        const fulfill = (body: unknown) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            headers: jsonHeaders,
+            body: JSON.stringify(body),
+          });
+        if (path.endsWith("/features/resolved"))
+          return fulfill({
+            features: DEFAULT_RESOLVED_FEATURES.map((feature) =>
+              feature.key === "feature.timeline"
+                ? { ...feature, enabled: true }
+                : feature,
+            ),
+          });
+        if (path === "/api/projects/WLP/dependencies")
+          return fulfill({
+            data: [
+              {
+                id: "edge",
+                type: "blocks",
+                sourceKey: "WLP-1",
+                targetKey: "WLP-2",
+              },
+            ],
+          });
+        if (
+          path === "/api/work-items/WLP-1" &&
+          route.request().method() === "PATCH"
+        ) {
+          patches.push(route.request().postDataJSON());
+          return fulfill({ ...timelineWorkItem(today), version: 2 });
+        }
+        if (path === "/api/project/project-g11/milestones")
+          return fulfill([
+            {
+              id: "milestone-later",
+              projectId: "project-g11",
+              name: "Go-live",
+              date: later,
+              reachedAt: null,
+              customerVisible: true,
+            },
+          ]);
+        if (
+          path === "/api/projects/project-g11/work-items" &&
+          route.request().method() === "GET"
+        ) {
+          return fulfill({
+            data: [
+              timelineWorkItem(today),
+              {
+                ...timelineWorkItem(inTenDays),
+                id: "timeline-second",
+                number: 2,
+                key: "WLP-2",
+                title: "Second task",
+              },
+            ],
+            page: { hasMore: false, nextCursor: null },
+            meta: {},
+          });
+        }
+        return route.fallback();
+      });
+
+      for (const scale of ["weeks", "months"] as const) {
+        await page.goto(`/agent/projects/WLP/timeline?scale=${scale}&deps=1`);
+        await expect(page.getByTestId("gantt-milestone-row")).toContainText(
+          "Go-live",
+        );
+        const bar = page.getByRole("button", {
+          name: /One day task: open or drag to move/,
+        });
+        await expect(bar).toBeInViewport();
+        const box = await bar.boundingBox();
+        expect(box?.width ?? 0).toBeGreaterThanOrEqual(
+          pointer === "coarse" ? 40 : 16,
+        );
+        if (pointer === "fine" && scale === "weeks") {
+          const handle = await page
+            .getByRole("button", { name: "Resize start date" })
+            .first()
+            .boundingBox();
+          expect(handle?.width ?? 0).toBeLessThanOrEqual(9);
+        }
+        await page.screenshot({
+          path: testInfo.outputPath(`project-${pointer}-${scale}.png`),
+        });
+        const row = page.locator('[data-gantt-row="WLP-1"]');
+        const [painted, line] = await Promise.all([
+          row.locator("[data-gantt-bar]").boundingBox(),
+          page
+            .locator('[data-dependency-type="blocks"]')
+            .evaluate((element: SVGPathElement) => {
+              const start = element.getPointAtLength(0);
+              const matrix = element.getScreenCTM();
+              return matrix ? start.matrixTransform(matrix).x : Number.NaN;
+            }),
+        ]);
+        expect(
+          Math.abs(line - ((painted?.x ?? 0) + (painted?.width ?? 0))),
+        ).toBeLessThanOrEqual(1);
+
+        if (scale === "weeks") {
+          const handle = row.getByRole("button", { name: "Resize due date" });
+          await expect(handle).toBeEnabled();
+          const grip = await handle.boundingBox();
+          if (!grip) throw new Error("no resize handle");
+          expect(grip.width).toBeGreaterThanOrEqual(
+            pointer === "coarse" ? 44 : 8,
+          );
+          const x = grip.x + grip.width / 2;
+          const y = grip.y + grip.height / 2;
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.move(x + 88, y, { steps: 4 });
+          await page.mouse.up();
+          await expect.poll(() => patches.length).toBe(1);
+          expect(patches[0]?.dueDate?.slice(0, 10)).toBe(
+            new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10),
+          );
+        }
+        await bar.press("Enter");
+        await expect(page).toHaveURL(/[?&]taskId=/);
+      }
+    });
+  });
+}

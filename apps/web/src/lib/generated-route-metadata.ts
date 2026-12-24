@@ -53,6 +53,7 @@ export const generatedRouteMetadata = {
     "/agent/settings/",
     "/agent/settings/$",
     "/agent/sign-in",
+    "/agent/timeline",
     "/agent/timesheet",
     "/agent/triage",
     "/agent/views",

@@ -2487,6 +2487,7 @@
 			"observability": "Beobachtbarkeit",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Zeitleiste",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3317,7 +3318,17 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Wochen",
+				"months": "Monate"
+			},
+			"outsideRange": "{{count}} Elemente außerhalb des Bereichs",
+			"workspaceTimeline": "Workspace-Zeitleiste",
+			"workspaceTimelineEmpty": "Für diesen Workspace-Bereich sind keine geplanten Aufgaben verfügbar.",
+			"workspaceTimelineLoadFailed": "Die Workspace-Zeitleiste konnte nicht geladen werden.",
+			"milestonesTruncated": "Es werden nur die {{count}} Meilensteine angezeigt, die dem heutigen Tag am nächsten liegen.",
+			"outsideRangeList": "Arbeitsliste anzeigen"
 		},
 		"delete": {
 			"title": "{{term_work_item_one}} löschen?",
@@ -8275,6 +8286,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "Die Zeitleiste ist für diesen Workspace ausgeschaltet",
+				"description": "Ein Workspace-Admin kann die Zeitleiste in den Funktionseinstellungen des Workspace einschalten. Solange sie ausgeschaltet ist, wird nichts gelöscht."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

@@ -34,13 +34,8 @@ export function buildArrowPaths(
     const y2 = (to.top + to.bottom) / 2;
     const x1 = from.right;
     const x2 = to.left;
-    const elbow = Math.max(x1 + STUB, Math.min(x2 - STUB, x1 + STUB));
-    // The target starts to the right of the source: a straight elbow. Otherwise route around the
-    // target's left edge so the arrowhead still enters from the left.
-    const d =
-      x2 - x1 >= 2 * STUB
-        ? `M ${x1} ${y1} H ${(x1 + x2) / 2} V ${y2} H ${x2}`
-        : `M ${x1} ${y1} H ${elbow} V ${(y1 + y2) / 2} H ${x2 - STUB} V ${y2} H ${x2}`;
+    const curve = Math.max(STUB, Math.min(48, Math.abs(x2 - x1) / 2));
+    const d = `M ${x1} ${y1} C ${x1 + curve} ${y1}, ${x2 - curve} ${y2}, ${x2} ${y2}`;
     paths.push({ id: edge.id, type: edge.type, d });
   }
   return paths;

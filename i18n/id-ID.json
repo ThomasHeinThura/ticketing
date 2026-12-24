@@ -2482,6 +2482,7 @@
 			"observability": "Observabilitas",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Linimasa",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3307,7 +3308,17 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Minggu",
+				"months": "Bulan"
+			},
+			"outsideRange": "{{count}} item di luar rentang",
+			"workspaceTimeline": "Linimasa ruang kerja",
+			"workspaceTimelineEmpty": "Tidak ada pekerjaan terjadwal yang tersedia dalam rentang ruang kerja ini.",
+			"workspaceTimelineLoadFailed": "Linimasa ruang kerja tidak dapat dimuat.",
+			"milestonesTruncated": "Hanya {{count}} tonggak pencapaian terdekat dengan hari ini yang ditampilkan.",
+			"outsideRangeList": "Lihat daftar pekerjaan"
 		},
 		"delete": {
 			"title": "Hapus {{term_work_item_one}}?",
@@ -8227,6 +8238,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "Linimasa nonaktif untuk ruang kerja ini",
+				"description": "Admin ruang kerja dapat mengaktifkan linimasa di pengaturan fitur ruang kerja. Tidak ada yang dihapus selama linimasa nonaktif."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

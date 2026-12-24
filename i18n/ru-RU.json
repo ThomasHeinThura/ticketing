@@ -2505,6 +2505,7 @@
 			"observability": "Наблюдаемость",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Временная шкала",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3389,7 +3390,17 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Недели",
+				"months": "Месяцы"
+			},
+			"outsideRange": "За пределами диапазона: {{count}}",
+			"workspaceTimeline": "Временная шкала рабочего пространства",
+			"workspaceTimelineEmpty": "В этом диапазоне рабочего пространства нет запланированных задач.",
+			"workspaceTimelineLoadFailed": "Не удалось загрузить временную шкалу рабочего пространства.",
+			"milestonesTruncated": "Показаны только {{count}} вех, ближайших к сегодняшнему дню.",
+			"outsideRangeList": "Открыть список задач"
 		},
 		"delete": {
 			"title": "Удалить задачу?",
@@ -8445,6 +8456,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "Временная шкала отключена для этого рабочего пространства",
+				"description": "Администратор рабочего пространства может включить временную шкалу в настройках функций. Пока она отключена, ничего не удаляется."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

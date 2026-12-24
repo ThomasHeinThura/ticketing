@@ -2487,6 +2487,7 @@
 			"observability": "Παρατηρησιμότητα",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Χρονοδιάγραμμα",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3317,7 +3318,17 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Εβδομάδες",
+				"months": "Μήνες"
+			},
+			"outsideRange": "{{count}} στοιχεία εκτός εύρους",
+			"workspaceTimeline": "Χρονοδιάγραμμα χώρου εργασίας",
+			"workspaceTimelineEmpty": "Δεν υπάρχουν προγραμματισμένες εργασίες σε αυτό το εύρος του χώρου εργασίας.",
+			"workspaceTimelineLoadFailed": "Δεν ήταν δυνατή η φόρτωση του χρονοδιαγράμματος χώρου εργασίας.",
+			"milestonesTruncated": "Εμφανίζονται μόνο τα {{count}} ορόσημα που είναι πιο κοντά στη σημερινή ημέρα.",
+			"outsideRangeList": "Προβολή λίστας εργασιών"
 		},
 		"delete": {
 			"title": "Διαγραφή εργασίας;",
@@ -8275,6 +8286,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "Το χρονοδιάγραμμα είναι απενεργοποιημένο για αυτόν τον χώρο εργασίας",
+				"description": "Ένας διαχειριστής του χώρου εργασίας μπορεί να ενεργοποιήσει το χρονοδιάγραμμα στις ρυθμίσεις λειτουργιών του. Τίποτα δεν διαγράφεται όσο είναι απενεργοποιημένο."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

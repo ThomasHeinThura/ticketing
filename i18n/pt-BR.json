@@ -2492,6 +2492,7 @@
 			"observability": "Observabilidade",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Linha do tempo",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3327,7 +3328,17 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Semanas",
+				"months": "Meses"
+			},
+			"outsideRange": "{{count}} itens fora do intervalo",
+			"workspaceTimeline": "Linha do tempo do espaço de trabalho",
+			"workspaceTimelineEmpty": "Não há trabalho agendado disponível neste intervalo do espaço de trabalho.",
+			"workspaceTimelineLoadFailed": "Não foi possível carregar a linha do tempo do espaço de trabalho.",
+			"milestonesTruncated": "Somente os {{count}} marcos mais próximos de hoje são exibidos.",
+			"outsideRangeList": "Ver lista de tarefas"
 		},
 		"delete": {
 			"title": "Excluir {{term_work_item_one}}?",
@@ -8332,6 +8343,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "A linha do tempo está desativada neste espaço de trabalho",
+				"description": "Um administrador do espaço de trabalho pode ativar a linha do tempo nas configurações de recursos. Nada é excluído enquanto ela está desativada."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

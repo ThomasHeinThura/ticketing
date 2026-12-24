@@ -14,21 +14,20 @@ const bars = new Map([
 ]);
 
 describe("buildArrowPaths (VW-28)", () => {
-  it("draws an elbow from the source's right edge to the target's left edge", () => {
+  it("draws a cubic curve from the source's right edge to the target's left edge", () => {
     const [path] = buildArrowPaths(
       [{ id: "e1", type: "blocks", sourceKey: "A-1", targetKey: "A-2" }],
       bars,
     );
-    expect(path?.d).toBe("M 100 20 H 150 V 70 H 200");
+    expect(path?.d).toBe("M 100 20 C 148 20, 152 70, 200 70");
   });
 
-  it("routes around the target when it starts before the source ends", () => {
+  it("curves back when the target starts before the source ends", () => {
     const [path] = buildArrowPaths(
       [{ id: "e2", type: "precedes", sourceKey: "A-1", targetKey: "A-3" }],
       bars,
     );
-    expect(path?.d.startsWith("M 100 20 H 110")).toBe(true);
-    expect(path?.d.endsWith("H 50")).toBe(true);
+    expect(path?.d).toBe("M 100 20 C 125 20, 25 120, 50 120");
   });
 
   it("skips edges whose ends are not both on the chart", () => {

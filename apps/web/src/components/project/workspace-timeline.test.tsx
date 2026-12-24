@@ -1,0 +1,287 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { PropsWithChildren } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WorkspaceTimelineResponse } from "@/fetchers/work-item/get-workspace-timeline";
+import WorkspaceTimeline, {
+  getWorkspaceTimelineBarPosition,
+} from "./workspace-timeline";
+
+const state = vi.hoisted(() => ({
+  query: {} as Record<string, unknown>,
+  enabled: true,
+  queryKey: [] as string[],
+  featureOn: true,
+  featuresHasData: true,
+  featuresLoading: false,
+  featuresError: false,
+  workspace: { id: "workspace-1" } as { id: string } | undefined,
+  workspaceLoading: false,
+}));
+vi.mock("@tanstack/react-query", () => ({
+  useInfiniteQuery: (options: { enabled: boolean; queryKey: string[] }) => {
+    state.enabled = options.enabled;
+    state.queryKey = options.queryKey;
+    return state.query;
+  },
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    children,
+    to,
+    params,
+    ...props
+  }: PropsWithChildren<Record<string, unknown>>) => (
+    <a
+      {...props}
+      href={
+        params && typeof params === "object" && "key" in params
+          ? `/agent/work-items/${String(params.key)}`
+          : String(to)
+      }
+    >
+      {children}
+    </a>
+  ),
+}));
+vi.mock("@/hooks/queries/feature-flag/use-workspace-features", () => ({
+  default: () => ({
+    hasData: state.featuresHasData,
+    isLoading: state.featuresLoading,
+    isError: state.featuresError,
+    refetch: vi.fn(),
+    isOn: () => state.featureOn,
+  }),
+}));
+vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
+  default: () => ({ data: state.workspace, isLoading: state.workspaceLoading }),
+}));
+vi.mock("@/fetchers/work-item/get-workspace-timeline", () => ({
+  getWorkspaceTimeline: vi.fn(),
+}));
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-i18next")>()),
+  useTranslation: () => ({
+    t: (key: string, options?: { count?: number }) =>
+      key === "tasksExtra:gantt.outsideRange"
+        ? `${options?.count ?? 0} items outside range`
+        : key,
+  }),
+}));
+
+const item = {
+  id: "item-1",
+  key: "ENG-1",
+  title: "Plan",
+  projectId: "project-1",
+  projectKey: "ENG",
+  projectName: "Engineering",
+  stateId: "state-1",
+  stateGroup: "started",
+  stateColor: null,
+  startDate: "2026-01-01",
+  dueDate: "2026-01-02",
+  assigneeId: null,
+  assigneeName: null,
+};
+const milestone = {
+  id: "milestone-1",
+  projectId: "project-1",
+  projectKey: "ENG",
+  projectName: "Engineering",
+  name: "Launch",
+  date: "2026-01-15T00:00:00.000Z",
+};
+const page = (
+  items: WorkspaceTimelineResponse["items"],
+  nextCursor: string | null = null,
+): WorkspaceTimelineResponse => ({
+  items,
+  milestones: [milestone],
+  milestonesTruncated: false,
+  nextCursor,
+  outsideRangeCount: 2,
+  undatedCount: 0,
+});
+const query = (
+  pages: WorkspaceTimelineResponse[],
+  extra: Record<string, unknown> = {},
+) => ({
+  data: { pages },
+  isLoading: false,
+  isError: false,
+  hasNextPage: false,
+  isFetchingNextPage: false,
+  isFetchNextPageError: false,
+  refetch: vi.fn(),
+  fetchNextPage: vi.fn(),
+  ...extra,
+});
+beforeEach(() => {
+  state.featureOn = true;
+  state.featuresHasData = true;
+  state.featuresLoading = false;
+  state.featuresError = false;
+  state.workspace = { id: "workspace-1" };
+  state.workspaceLoading = false;
+  state.query = query([page([item])]);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("workspace timeline", () => {
+  it("normalizes ISO timestamps and guards malformed dates", () => {
+    expect(
+      getWorkspaceTimelineBarPosition(
+        "2026-01-11T00:00:00.000Z",
+        "2026-01-21T00:00:00.000Z",
+        "2026-01-01",
+        "2026-01-31",
+      ).left,
+    ).not.toContain("NaN");
+    expect(
+      getWorkspaceTimelineBarPosition(null, null, "bad", "bad").width,
+    ).not.toContain("NaN");
+  });
+  it("renders collapsible project lanes, milestones, links and semantic state styling", () => {
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(screen.getByText("Engineering")).toBeInTheDocument();
+    expect(screen.getByText("◆ Launch · Jan 15")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^ENG-1 · Plan/ })).toHaveAttribute(
+      "href",
+      "/agent/work-items/ENG-1",
+    );
+    expect(
+      screen.getByRole("link", { name: "tasksExtra:gantt.outsideRangeList" }),
+    ).toHaveAttribute("href", "/agent/all-tasks");
+    expect(document.querySelector(".bg-info\\/15")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Engineering/ }));
+    expect(
+      screen.queryByRole("link", { name: /^ENG-1 · Plan/ }),
+    ).not.toBeInTheDocument();
+  });
+  it("shows a dated axis with a today marker and widens the track for weeks", () => {
+    const { rerender } = render(
+      <WorkspaceTimeline scale="months" onScaleChange={vi.fn()} />,
+    );
+    const axis = () => screen.getByTestId("workspace-timeline-axis");
+    expect(axis().children.length).toBeGreaterThanOrEqual(36);
+    expect(axis().firstElementChild?.textContent).toMatch(/^\w{3} \D?\d{2}$/);
+    expect(screen.getByTestId("workspace-timeline-today")).toBeInTheDocument();
+    const monthsWidth = Number.parseFloat(axis().style.width);
+    rerender(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(axis().children.length).toBeGreaterThan(150);
+    expect(Number.parseFloat(axis().style.width)).toBeGreaterThan(monthsWidth);
+  });
+  it("names the dates and state of a row for assistive technology", () => {
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(
+      screen.getByRole("link", {
+        name: "ENG-1 · Plan, Jan 1 – Jan 2, tasksExtra:calendar.stateOpen",
+      }),
+    ).toBeInTheDocument();
+  });
+  it("never requests more than 36 months at the end of a month", () => {
+    vi.useFakeTimers({ now: new Date(2026, 7, 31, 12) });
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(state.queryKey.slice(2)).toEqual(["2025-02-28", "2028-02-28"]);
+  });
+  it("says when the milestone list was capped", () => {
+    state.query = query([{ ...page([item]), milestonesTruncated: true }]);
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(
+      screen.getByText("tasksExtra:gantt.milestonesTruncated"),
+    ).toBeInTheDocument();
+  });
+  it("keeps a lane for a project that only has milestones in range", () => {
+    state.query = query([page([])]);
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(screen.getByText("Engineering")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("workspace-timeline-empty"),
+    ).not.toBeInTheDocument();
+  });
+  it("exposes weeks and months scale changes", () => {
+    const onScaleChange = vi.fn();
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={onScaleChange} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "tasksExtra:gantt.scale.months" }),
+    );
+    expect(onScaleChange).toHaveBeenCalledWith("months");
+    cleanup();
+    render(<WorkspaceTimeline scale="months" onScaleChange={onScaleChange} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "tasksExtra:gantt.scale.weeks" }),
+    );
+    expect(onScaleChange).toHaveBeenCalledWith("weeks");
+  });
+  it("keeps loaded rows when loading another page fails and retries only that page", () => {
+    const fetchNextPage = vi.fn();
+    const refetch = vi.fn();
+    state.query = query([page([item], "next")], {
+      hasNextPage: true,
+      isError: true,
+      isFetchNextPageError: true,
+      fetchNextPage,
+      refetch,
+    });
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(
+      screen.getByRole("link", { name: /^ENG-1 · Plan/ }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    );
+    expect(fetchNextPage).toHaveBeenCalled();
+    expect(refetch).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "workItems:list.loadMore" }),
+    ).toBeInTheDocument();
+  });
+  it("deduplicates items and milestones across pages and loads more", () => {
+    const fetchNextPage = vi.fn();
+    state.query = query([page([item], "next"), page([item], null)], {
+      hasNextPage: true,
+      fetchNextPage,
+    });
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(screen.getAllByRole("link", { name: /^ENG-1 · Plan/ })).toHaveLength(
+      1,
+    );
+    expect(screen.getAllByText("◆ Launch · Jan 15")).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "workItems:list.loadMore" }),
+    );
+    expect(fetchNextPage).toHaveBeenCalled();
+  });
+  it("renders loading UI while workspace is pending instead of an error alert", () => {
+    state.workspace = undefined;
+    state.workspaceLoading = true;
+    state.featuresHasData = false;
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("common:pageLoading")).toBeInTheDocument();
+  });
+  it("disables the query and shows feature-off when timeline is off", () => {
+    state.featureOn = false;
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(state.enabled).toBe(false);
+    expect(
+      screen.getByTestId("feature-off-workspaceTimeline"),
+    ).toBeInTheDocument();
+  });
+  it("shows initial error retry and empty state", () => {
+    const refetch = vi.fn();
+    state.query = query([], { isError: true, refetch });
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    );
+    expect(refetch).toHaveBeenCalled();
+    state.query = query([{ ...page([]), milestones: [] }]);
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(screen.getByTestId("workspace-timeline-empty")).toBeInTheDocument();
+  });
+});

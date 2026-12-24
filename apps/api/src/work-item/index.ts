@@ -1,6 +1,6 @@
 import { type ResolvedIdentity, reaches } from "@taskdesk/permissions";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import type { Context, Next } from "hono";
+import type { Context, MiddlewareHandler, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { clientIpForContext } from "../api-key/enforce";
 import { appendAuditLog } from "../audit/audit-writer";
@@ -13,7 +13,10 @@ import {
   personTable,
   workItemTable,
 } from "../database/schema";
-import { requireProjectFeature } from "../feature-flag/enforce";
+import {
+  requireProjectFeature,
+  requireWorkspaceFeature,
+} from "../feature-flag/enforce";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
 import { revalidateParked200Replay } from "../middleware/replay-revalidation";
@@ -51,6 +54,10 @@ import {
 import { callerReach } from "../utils/caller-reach";
 import { hasProjectReadCapability } from "../utils/has-project-reach";
 import { isCustomerPrincipal } from "../utils/is-customer-principal";
+import {
+  listReachOf,
+  requireReachFilteredList,
+} from "../utils/reach-filtered-list";
 import { markReach } from "../utils/reach-mark";
 import { apiKeyHasCapabilityScope } from "../utils/require-api-key-permission-scope";
 import {
@@ -214,6 +221,7 @@ import {
   checklistTemplateService,
   workItemTemplateService,
 } from "./templates/service";
+import { getWorkspaceTimeline } from "./timeline.repository";
 
 /**
  * #23's first slice: minimal create + read + list for `work_item`
@@ -1948,6 +1956,86 @@ const deleteCommentRoute = createRoute({
   },
 });
 
+// Runs before the feature check, so an under-scoped key learns nothing about the switch.
+const requireTimelineKeyScope: MiddlewareHandler = async (c, next) => {
+  const apiKey = c.get("apiKey");
+  if (
+    !apiKeyHasCapabilityScope(apiKey, "work_item:read") ||
+    !apiKeyHasCapabilityScope(apiKey, "project:read")
+  )
+    throw new HTTPException(403, {
+      message: "Missing work_item:read or project:read permission",
+    });
+  await next();
+};
+
+const workspaceTimelineRoute = createRoute({
+  method: "get",
+  operationId: "getWorkspaceTimeline",
+  path: "/workspaces/{workspaceId}/timeline",
+  tags: ["Work items"],
+  summary: "List reachable work items and milestones for a workspace timeline",
+  middleware: [
+    workspaceAccess.fromParam("workspaceId"),
+    requireReachFilteredList,
+    requireTimelineKeyScope,
+    requireWorkspaceFeature("feature.timeline"),
+  ],
+  request: {
+    params: workspaceIdParam,
+    query: z.object({
+      from: z.string(),
+      to: z.string(),
+      limit: z.coerce.number().int().min(1).max(200).default(100),
+      cursor: z.string().optional(),
+      includeUndated: z.enum(["true", "false"]).optional(),
+    }),
+  },
+  responses: {
+    200: jsonResponse(
+      "A bounded page of reachable timeline items",
+      z.object({
+        items: z.array(
+          z.object({
+            id: z.string(),
+            key: z.string(),
+            title: z.string(),
+            projectId: z.string(),
+            projectKey: z.string(),
+            projectName: z.string(),
+            stateId: z.string(),
+            stateGroup: z.string(),
+            stateColor: z.string().nullable(),
+            startDate: z.date().nullable(),
+            dueDate: z.date().nullable(),
+            assigneeId: z.string().nullable(),
+            assigneeName: z.string().nullable(),
+          }),
+        ),
+        milestones: z.array(
+          z.object({
+            id: z.string(),
+            projectId: z.string(),
+            projectKey: z.string(),
+            projectName: z.string(),
+            name: z.string(),
+            date: z.date(),
+          }),
+        ),
+        milestonesTruncated: z.boolean(),
+        nextCursor: z.string().nullable(),
+        outsideRangeCount: z.number(),
+        undatedCount: z.number(),
+      }),
+    ),
+    400: errorResponse("Invalid timeline range or cursor"),
+    403: errorResponse(
+      "Not a workspace member, or missing work_item:read or project:read",
+    ),
+    404: errorResponse("The timeline feature is off"),
+  },
+});
+
 const workItem = apiRouter<
   BaseVariables & {
     workspaceId: string;
@@ -1955,6 +2043,30 @@ const workItem = apiRouter<
     projectId: string;
   }
 >()
+  .openapi(workspaceTimelineRoute, async (c) => {
+    const query = c.req.valid("query");
+    const session = c.get("session") as {
+      impersonatedBy?: string | null;
+    } | null;
+    const workspaceId = c.get("workspaceId");
+    return c.json(
+      await getWorkspaceTimeline({
+        userId: c.get("userId"),
+        apiKey: c.get("apiKey"),
+        impersonatedBy: session?.impersonatedBy,
+        workspaceId,
+        reachableProjectIds: await listReachOf(c).reachableProjectIds([
+          workspaceId,
+        ]),
+        from: query.from,
+        to: query.to,
+        limit: query.limit,
+        cursor: query.cursor,
+        includeUndated: query.includeUndated === "true",
+      }),
+      200,
+    );
+  })
   .openapi(createWorkItemRoute, async (c) => {
     const { projectId } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");

@@ -37,6 +37,7 @@ import { Route as LayoutAuthenticatedAgentKbRouteImport } from './routes/agent/_
 import { Route as LayoutAuthenticatedAgentMyWorkRouteImport } from './routes/agent/_layout/_authenticated/agent/my-work'
 import { Route as LayoutAuthenticatedAgentReportsRouteImport } from './routes/agent/_layout/_authenticated/agent/reports'
 import { Route as LayoutAuthenticatedAgentSearchRouteImport } from './routes/agent/_layout/_authenticated/agent/search'
+import { Route as LayoutAuthenticatedAgentTimelineRouteImport } from './routes/agent/_layout/_authenticated/agent/timeline'
 import { Route as LayoutAuthenticatedAgentTimesheetRouteImport } from './routes/agent/_layout/_authenticated/agent/timesheet'
 import { Route as LayoutAuthenticatedAgentTriageRouteImport } from './routes/agent/_layout/_authenticated/agent/triage'
 import { Route as LayoutAuthenticatedAgentViewsRouteImport } from './routes/agent/_layout/_authenticated/agent/views'
@@ -316,6 +317,12 @@ const LayoutAuthenticatedAgentSearchRoute =
   LayoutAuthenticatedAgentSearchRouteImport.update({
     id: '/search',
     path: '/search',
+    getParentRoute: () => LayoutAuthenticatedAgentRoute,
+  } as any)
+const LayoutAuthenticatedAgentTimelineRoute =
+  LayoutAuthenticatedAgentTimelineRouteImport.update({
+    id: '/timeline',
+    path: '/timeline',
     getParentRoute: () => LayoutAuthenticatedAgentRoute,
   } as any)
 const LayoutAuthenticatedAgentTimesheetRoute =
@@ -1186,6 +1193,7 @@ export interface FileRoutesByFullPath {
   '/agent/my-work': typeof LayoutAuthenticatedAgentMyWorkRoute
   '/agent/reports': typeof LayoutAuthenticatedAgentReportsRoute
   '/agent/search': typeof LayoutAuthenticatedAgentSearchRoute
+  '/agent/timeline': typeof LayoutAuthenticatedAgentTimelineRoute
   '/agent/timesheet': typeof LayoutAuthenticatedAgentTimesheetRoute
   '/agent/triage': typeof LayoutAuthenticatedAgentTriageRoute
   '/agent/views': typeof LayoutAuthenticatedAgentViewsRouteWithChildren
@@ -1340,6 +1348,7 @@ export interface FileRoutesByTo {
   '/agent/my-work': typeof LayoutAuthenticatedAgentMyWorkRoute
   '/agent/reports': typeof LayoutAuthenticatedAgentReportsRoute
   '/agent/search': typeof LayoutAuthenticatedAgentSearchRoute
+  '/agent/timeline': typeof LayoutAuthenticatedAgentTimelineRoute
   '/agent/timesheet': typeof LayoutAuthenticatedAgentTimesheetRoute
   '/agent/triage': typeof LayoutAuthenticatedAgentTriageRoute
   '/agent/views': typeof LayoutAuthenticatedAgentViewsRouteWithChildren
@@ -1495,6 +1504,7 @@ export interface FileRoutesById {
   '/_layout/_authenticated/agent/my-work': typeof LayoutAuthenticatedAgentMyWorkRoute
   '/_layout/_authenticated/agent/reports': typeof LayoutAuthenticatedAgentReportsRoute
   '/_layout/_authenticated/agent/search': typeof LayoutAuthenticatedAgentSearchRoute
+  '/_layout/_authenticated/agent/timeline': typeof LayoutAuthenticatedAgentTimelineRoute
   '/_layout/_authenticated/agent/timesheet': typeof LayoutAuthenticatedAgentTimesheetRoute
   '/_layout/_authenticated/agent/triage': typeof LayoutAuthenticatedAgentTriageRoute
   '/_layout/_authenticated/agent/views': typeof LayoutAuthenticatedAgentViewsRouteWithChildren
@@ -1653,6 +1663,7 @@ export interface FileRouteTypes {
     | '/agent/my-work'
     | '/agent/reports'
     | '/agent/search'
+    | '/agent/timeline'
     | '/agent/timesheet'
     | '/agent/triage'
     | '/agent/views'
@@ -1807,6 +1818,7 @@ export interface FileRouteTypes {
     | '/agent/my-work'
     | '/agent/reports'
     | '/agent/search'
+    | '/agent/timeline'
     | '/agent/timesheet'
     | '/agent/triage'
     | '/agent/views'
@@ -1961,6 +1973,7 @@ export interface FileRouteTypes {
     | '/_layout/_authenticated/agent/my-work'
     | '/_layout/_authenticated/agent/reports'
     | '/_layout/_authenticated/agent/search'
+    | '/_layout/_authenticated/agent/timeline'
     | '/_layout/_authenticated/agent/timesheet'
     | '/_layout/_authenticated/agent/triage'
     | '/_layout/_authenticated/agent/views'
@@ -2297,6 +2310,13 @@ declare module '@tanstack/react-router' {
       path: '/search'
       fullPath: '/agent/search'
       preLoaderRoute: typeof LayoutAuthenticatedAgentSearchRouteImport
+      parentRoute: typeof LayoutAuthenticatedAgentRoute
+    }
+    '/_layout/_authenticated/agent/timeline': {
+      id: '/_layout/_authenticated/agent/timeline'
+      path: '/timeline'
+      fullPath: '/agent/timeline'
+      preLoaderRoute: typeof LayoutAuthenticatedAgentTimelineRouteImport
       parentRoute: typeof LayoutAuthenticatedAgentRoute
     }
     '/_layout/_authenticated/agent/timesheet': {
@@ -3340,6 +3360,7 @@ interface LayoutAuthenticatedAgentRouteChildren {
   LayoutAuthenticatedAgentMyWorkRoute: typeof LayoutAuthenticatedAgentMyWorkRoute
   LayoutAuthenticatedAgentReportsRoute: typeof LayoutAuthenticatedAgentReportsRoute
   LayoutAuthenticatedAgentSearchRoute: typeof LayoutAuthenticatedAgentSearchRoute
+  LayoutAuthenticatedAgentTimelineRoute: typeof LayoutAuthenticatedAgentTimelineRoute
   LayoutAuthenticatedAgentTimesheetRoute: typeof LayoutAuthenticatedAgentTimesheetRoute
   LayoutAuthenticatedAgentTriageRoute: typeof LayoutAuthenticatedAgentTriageRoute
   LayoutAuthenticatedAgentViewsRoute: typeof LayoutAuthenticatedAgentViewsRouteWithChildren
@@ -3371,6 +3392,8 @@ const LayoutAuthenticatedAgentRouteChildren: LayoutAuthenticatedAgentRouteChildr
     LayoutAuthenticatedAgentMyWorkRoute: LayoutAuthenticatedAgentMyWorkRoute,
     LayoutAuthenticatedAgentReportsRoute: LayoutAuthenticatedAgentReportsRoute,
     LayoutAuthenticatedAgentSearchRoute: LayoutAuthenticatedAgentSearchRoute,
+    LayoutAuthenticatedAgentTimelineRoute:
+      LayoutAuthenticatedAgentTimelineRoute,
     LayoutAuthenticatedAgentTimesheetRoute:
       LayoutAuthenticatedAgentTimesheetRoute,
     LayoutAuthenticatedAgentTriageRoute: LayoutAuthenticatedAgentTriageRoute,

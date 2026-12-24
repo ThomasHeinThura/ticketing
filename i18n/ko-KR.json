@@ -2482,6 +2482,7 @@
 			"observability": "관측성",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "타임라인",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3333,7 +3334,17 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "주",
+				"months": "개월"
+			},
+			"outsideRange": "범위를 벗어난 항목 {{count}}개",
+			"workspaceTimeline": "워크스페이스 타임라인",
+			"workspaceTimelineEmpty": "이 워크스페이스 범위에 예약된 작업이 없습니다.",
+			"workspaceTimelineLoadFailed": "워크스페이스 타임라인을 불러오지 못했습니다.",
+			"milestonesTruncated": "오늘과 가장 가까운 마일스톤 {{count}}개만 표시됩니다.",
+			"outsideRangeList": "작업 목록 보기"
 		},
 		"delete": {
 			"title": "작업을 삭제하시겠습니까?",
@@ -8227,6 +8238,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "이 워크스페이스에서는 타임라인이 꺼져 있습니다",
+				"description": "워크스페이스 관리자가 워크스페이스의 기능 설정에서 타임라인을 켤 수 있습니다. 꺼져 있는 동안 아무것도 삭제되지 않습니다."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

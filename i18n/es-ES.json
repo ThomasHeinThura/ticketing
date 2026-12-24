@@ -2492,6 +2492,7 @@
 			"observability": "Observabilidad",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Cronología",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3316,7 +3317,17 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Semanas",
+				"months": "Meses"
+			},
+			"outsideRange": "{{count}} elementos fuera del intervalo",
+			"workspaceTimeline": "Cronología del espacio de trabajo",
+			"workspaceTimelineEmpty": "No hay trabajo programado disponible en este intervalo del espacio de trabajo.",
+			"workspaceTimelineLoadFailed": "No se pudo cargar la cronología del espacio de trabajo.",
+			"milestonesTruncated": "Solo se muestran los {{count}} hitos más cercanos a hoy.",
+			"outsideRangeList": "Ver lista de tareas"
 		},
 		"delete": {
 			"title": "¿Eliminar {{term_work_item_one}}?",
@@ -8332,6 +8343,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "La cronología está desactivada en este espacio de trabajo",
+				"description": "Un administrador del espacio de trabajo puede activar la cronología en la configuración de funciones. No se elimina nada mientras está desactivada."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

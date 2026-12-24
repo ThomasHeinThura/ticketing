@@ -108,6 +108,7 @@ const SECTION_TITLE_KEYS: Record<string, string> = {
   kb: "navigation:sidebar.knowledgeBase",
   reports: "navigation:sidebar.reports",
   timesheet: "navigation:sidebar.timesheet",
+  timeline: "navigation:sidebar.timeline",
   dashboard: "navigation:sidebar.dashboard",
 };
 

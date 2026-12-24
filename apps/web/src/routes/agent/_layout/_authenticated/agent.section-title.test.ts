@@ -18,6 +18,7 @@ describe("agent breadcrumb page names", () => {
     ["/agent/reports", "navigation:sidebar.reports"],
     ["/agent/reports/new", "navigation:sidebar.reports"],
     ["/agent/timesheet", "navigation:sidebar.timesheet"],
+    ["/agent/timeline", "navigation:sidebar.timeline"],
     ["/agent/dashboard", "navigation:sidebar.dashboard"],
     ["/agent/inbox", "navigation:sidebar.inbox"],
     ["/agent/my-work", "navigation:sidebar.myWork"],

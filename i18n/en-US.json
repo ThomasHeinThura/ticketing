@@ -2485,6 +2485,7 @@
 			"savedViews": "Saved views",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Timeline",
 			"triage": "Triage",
 			"settings": "Settings",
 			"workItem": "{{term_work_item_one}}",
@@ -3343,7 +3344,17 @@
 				"label": "Dependency arrows between {{term_work_item_other}}"
 			},
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Weeks",
+				"months": "Months"
+			},
+			"outsideRange": "{{count}} items outside range",
+			"workspaceTimeline": "Workspace timeline",
+			"workspaceTimelineEmpty": "No scheduled work is available in this workspace range.",
+			"workspaceTimelineLoadFailed": "Unable to load the workspace timeline.",
+			"milestonesTruncated": "Only the {{count}} milestones closest to today are shown.",
+			"outsideRangeList": "View work list"
 		},
 		"delete": {
 			"title": "Delete {{term_work_item_one}}?",
@@ -8129,6 +8140,10 @@
 				"title": "Calendar is off for this {{term_project_one}}",
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "The timeline is off for this workspace",
+				"description": "A workspace admin can switch on the timeline in the workspace's feature settings. Nothing is deleted while it is off."
 			},
 			"timeline": {
 				"title": "The timeline is off for this {{term_project_one}}",

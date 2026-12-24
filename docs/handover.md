@@ -1,14 +1,18 @@
 # Handover — 12 November 2026 (Codex → Claude, fleet in Orca)
 
-> **Current (21 Dec 2026):** `main` is at `febfd34a0` after merging `#1514` (`1f4a48be5`) and `#1525` (`febfd34a0`, closing Dependabot `#1519`–`#1523` with 11 held pins). This `v2.0.0` GA-prep PR updates the default image tags from `v2.0.0-rc.1` to `v2.0.0` (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) and clears `scripts/ci/openapi-approved-breaks.json` to `[]`.
->
-> Signed `febfd34a0` (`release.yml` run `50750799494`, digest `sha256:e1c6c552f6618fbf50ca7d492d910cbee7b524c49a62d1df676b0493c9a1fdb4`, `cosign verify` and `gh attestation verify` passed) is verified on **Local SIT 1** (`pre-febfd34a0-20261221140116`, quiet `pnpm test:release` passing `101/101` smoke, `11/11` journeys, `133/133` permissions, screen sweep `2,876s`, `0` `NOT RUN`, post-suite `86/9/78/2,955/6/3`) and **Technexus UAT** (upgraded from `sha-ce7213b5c` / `sha256:1bc71453…`, quiesced backup `uat-pre-febfd34a0-20261221T104911Z` + isolated restore drill parity `87/9/72/2,717/5/1/195`, migrations `251 -> 266` / `1797776025617`, strict-TLS `200` + HSTS + separate sessions + portal MCP `404`, `146/146` 11-account smoke, `8/8` desktop/mobile light Chromium checks, post-smoke DB parity match).
->
-> `#626` is **closed** (`2026-12-21T11:03:09Z`) after Thomas signed off on PG2, PG4, WCAG 2.2 AA (`T-1`), and Technexus UAT verification, deferring the three dedicated-hardware `k6` capacity load tests to `#1526` (the sole open issue). Next: merge this GA-prep PR with a merge commit, dispatch `release.yml` for `2.0.0`, and cut over Production. Production deployment requires Thomas's separate explicit approval (granted 21 Dec 2026 for `v2.0.0` GA release and a zero-write-gap Production cutover following a verified pre-upgrade backup and isolated restore drill). Current state is in [status](status.md), and the ordered backlog is in [roadmap](roadmap.md).
+**Current (24 Dec 2026).** `v2.1.0` is an autonomous seven-PR train. Six PRs are merged on `main` at `5fc2aaabb`; PR 7 is open and in preparation. The baseline remains `v2.0.0` GA (`b1f602680`, signed `sha256:6f06a7d6c5d05ffbe5bce41193ae651f417533321f70a934321885b3ecd859d1`); `#626` is closed and `#1526` (dedicated-hardware `k6` capacity load test) remains open.
 
-Read [AGENTS.md](../AGENTS.md), [status](status.md), [roadmap](roadmap.md) and [testing](testing.md) first. Thomas's current instructions override everything here.
+The merged PRs are:
+- PR 1 `#1530` (`266a09196`): P0 email notification parity and audited backlog fence; import `finish` lifecycle and date validation; HTTP attribution split; WebSocket reconnect and limit fixes; CSP diagnostics; and God Mode Health 6 anomaly detectors with loop-free structured alerting.
+- PR 2 `#1531` (`92b691c99`): canonical four-shell single-scroll-owner contract, `<Table>` scroll cues and `SplitView`, layout AST gates (`L1–L4, L6–L7`), geometry suite, and G8 visual refresh.
+- PR 3 `#1532` (`0d7c12f3a`): timezone-aware overdue rules (`00:00` next day in `instance_setting.timezone`, DST-safe), additive `GET /api/config` `timezone`, cancelled-aware project lifecycle progress and status, and due-date picker alignment.
+- PR 5 `#1533` (`d170c2dba`): invitation, member, and organisation audit actor fix; Remote OAuth MCP-only `sessionOnly` lift on six approved endpoints; 25 Wave 3 MCP tools (Service Calendars, SLA Policies excluding delete, Teams, Labels/Organisations lookup, Consent Catalog `v8`); and migration `0267`.
+- PR 4 `#1534` (`f2c810b0c`): grouped Settings/God Mode navigation, global Settings Search (`/` and `Cmd+K` across 52/52 pages plus `check-settings-index`), Account Notifications canonical cleanup, Team/Members/Invitations overhaul, and `L5` silent-empty checker.
+- PR 6 `#1535` (`5fc2aaabb`): Inbox Read tab, mark-unread, Clear read, `SplitView` preview, Legal Hold searchable picker, Projects grid/table toggle, All Tasks with bounded realtime invalidation, zero-CLS Reports index, Overview KPI borders, and Portal `PageHeader` consistency.
 
----
+PR 7 (`feat/v2.1-timeline-and-release-prep`) adds the Project Timeline redesign with workflow-state bars, milestone row, and URL `scale`; a bounded, reach-filtered Workspace Timeline API and lazy UI with cursor pagination, swim-lanes, milestones, and `feature.timeline` gating; this documentation sync; and the read-only data report at `apps/api/scripts/report-v2-1-data.ts`.
+
+The data report lists import runs left `running` and work items whose start is after their due date; it never writes, and corrections go through the audited APIs. Any Production database write requires a separate dry-run report and Thomas's explicit approval after the `v2.1.0` deployment. Final signed `v2.1.0` GHCR image verification and the full Local SIT browser matrix using `deploy/compose.testing.yml` run after PR 7 merges. Technexus UAT and Production deployments wait for Thomas's explicit sign-off.
 
 ## History (older notes; the current note above wins where they differ)
 

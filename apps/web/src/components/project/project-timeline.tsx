@@ -1,15 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Button, Toggle, useDelayedPending, useIsMobile } from "@taskdesk/ui";
 import {
-  addDays,
   differenceInCalendarDays,
-  eachDayOfInterval,
-  endOfWeek,
   isSameMonth,
   isToday,
   isWeekend,
-  startOfWeek,
-  subDays,
 } from "date-fns";
 import { Calendar, ChevronLeft, ChevronRight, Workflow } from "lucide-react";
 import {
@@ -39,6 +35,8 @@ import {
   GanttDependencyArrows,
 } from "@/components/gantt/gantt-dependency-arrows";
 import { buildGanttRows } from "@/components/gantt/gantt-groups";
+import { GanttMilestoneRow } from "@/components/gantt/gantt-milestone-row";
+import { buildGanttDays } from "@/components/gantt/gantt-range";
 import PageTitle from "@/components/page-title";
 import {
   ScheduleSelectionBar,
@@ -47,6 +45,8 @@ import {
 } from "@/components/work-item/work-item-calendar-selection";
 import WorkItemSidePane from "@/components/work-item/work-item-side-pane";
 import { getDependencies, getModules } from "@/fetchers/agile";
+import { listMilestones } from "@/fetchers/project/overview";
+import { projectOverviewKeys } from "@/fetchers/project/overview-read";
 import useAgileFeatures from "@/hooks/queries/agile/use-agile-features";
 import { useScheduleProject } from "@/hooks/queries/work-item/use-schedule-project";
 import { cn } from "@/lib/cn";
@@ -60,6 +60,7 @@ import {
   withProjectBoardTask,
   withProjectViewState,
 } from "@/lib/project-board-search-state";
+import { routes } from "@/lib/routes";
 import { parseTaskDate } from "@/lib/task-schedule";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
@@ -107,7 +108,8 @@ export default function ProjectTimeline({
   const [isTaskRailOpen, setIsTaskRailOpen] = useState(false);
 
   // Wider day columns on small screens so dragging and reading dates is easier.
-  const dayColumnWidthRem = isMobile ? 3.125 : 2.75;
+  const scale = search.scale ?? "weeks";
+  const dayColumnWidthRem = scale === "months" ? 0.55 : isMobile ? 3.125 : 2.75;
   const taskColumnWidthRem = isMobile ? 12 : 14;
   const showTaskRail = !isMobile || isTaskRailOpen;
   const timelineTrackRef = useRef<HTMLDivElement>(null);
@@ -202,6 +204,12 @@ export default function ProjectTimeline({
     enabled: group === "module" && Boolean(project?.slug),
     retry: false,
   });
+  const milestonesQuery = useQuery({
+    queryKey: projectOverviewKeys.milestones(projectId),
+    queryFn: () => listMilestones(projectId),
+    enabled: Boolean(projectId),
+    retry: false,
+  });
   const moduleNames = useMemo(
     () =>
       new Map((modulesQuery.data?.data ?? []).map((mod) => [mod.id, mod.name])),
@@ -265,35 +273,41 @@ export default function ProjectTimeline({
   );
 
   const timeline = useMemo(() => {
-    if (parsedTasks.length === 0) return null;
+    const milestoneSpans = (milestonesQuery.data ?? []).flatMap((milestone) => {
+      const date = parseTaskDate(String(milestone.date));
+      return date ? [{ start: date, end: date }] : [];
+    });
+    if (parsedTasks.length === 0 && milestoneSpans.length === 0) return null;
 
-    const earliest = parsedTasks.reduce(
-      (current, task) =>
-        task.scheduleStart < current ? task.scheduleStart : current,
-      parsedTasks[0].scheduleStart,
+    const days = buildGanttDays(
+      [
+        ...parsedTasks.map((task) => ({
+          start: task.scheduleStart,
+          end: task.scheduleEnd,
+        })),
+        ...milestoneSpans,
+      ],
+      weekStartsOn,
     );
-    const latest = parsedTasks.reduce(
-      (current, task) =>
-        task.scheduleEnd > current ? task.scheduleEnd : current,
-      parsedTasks[0].scheduleEnd,
-    );
-
-    // Week-aligned bounds around task dates, then pad with extra days so bars can
-    // be resized or moved past the current last task without running out of grid.
-    const weekStart = startOfWeek(earliest, { weekStartsOn });
-    const weekEnd = endOfWeek(latest, { weekStartsOn });
-    const rangeStart = subDays(weekStart, 7);
-    const rangeEnd = addDays(weekEnd, 28);
-
-    const days = eachDayOfInterval({ start: rangeStart, end: rangeEnd });
+    const rangeStart = days[0] as Date;
+    const rangeEnd = days.at(-1) as Date;
 
     return {
       days,
       rangeStart,
+      hasMilestones: milestoneSpans.some(
+        ({ start }) => start >= rangeStart && start <= rangeEnd,
+      ),
+      outsideCount: parsedTasks.filter(
+        (task) =>
+          task.scheduleStart < rangeStart || task.scheduleEnd > rangeEnd,
+      ).length,
       gridTemplateColumns: `repeat(${days.length}, minmax(${dayColumnWidthRem}rem, ${dayColumnWidthRem}rem))`,
       timelineMinWidthRem: days.length * dayColumnWidthRem,
     };
-  }, [parsedTasks, dayColumnWidthRem, weekStartsOn]);
+  }, [parsedTasks, milestonesQuery.data, dayColumnWidthRem, weekStartsOn]);
+  const showGrid =
+    timeline !== null && (scheduledTasks.length > 0 || timeline.hasMilestones);
 
   // Whether "today" actually falls inside the computed date range. A project
   // made up entirely of past or far-future tasks has no "today" column to
@@ -355,11 +369,8 @@ export default function ProjectTimeline({
     height: number;
   } | null>(null);
   const dependencyEdges = dependencies.data;
-  // `scheduledTasks` is a new array on most renders, so the effect reads it through a ref and
-  // re-measures on a signature of the visible rows instead: depending on the array itself would
-  // set state on every render.
-  const scheduledTasksRef = useRef(scheduledTasks);
-  scheduledTasksRef.current = scheduledTasks;
+  // `scheduledTasks` is a new array on most renders, so the effect re-measures on a signature of
+  // the visible rows instead: depending on the array itself would set state on every render.
   const rowsSignature = ganttRows
     .map((row) => (row.kind === "task" ? row.task.id : row.id))
     .join("|");
@@ -377,31 +388,17 @@ export default function ProjectTimeline({
       setArrowLayout(null);
       return;
     }
-    const dates = new Map(
-      scheduledTasksRef.current.map((task) => [
-        task.id,
-        { start: task.scheduleStart, end: task.scheduleEnd },
-      ]),
-    );
     const measure = () => {
       const bars = new Map<string, BarBox>();
       for (const row of container.querySelectorAll<HTMLElement>(
         "[data-gantt-row]",
       )) {
         const key = row.dataset.ganttRow;
-        const range = key ? dates.get(key) : undefined;
-        if (!key || !range) continue;
-        const startIndex = differenceInCalendarDays(
-          range.start,
-          timeline.rangeStart,
-        );
-        const endIndex = differenceInCalendarDays(
-          range.end,
-          timeline.rangeStart,
-        );
+        const bar = row.querySelector<HTMLElement>("[data-gantt-bar]");
+        if (!key || !bar) continue;
         bars.set(key, {
-          left: startIndex * pixelsPerDay + 4,
-          right: (endIndex + 1) * pixelsPerDay - 4,
+          left: bar.offsetLeft,
+          right: bar.offsetLeft + bar.offsetWidth,
           top: row.offsetTop,
           bottom: row.offsetTop + row.offsetHeight,
         });
@@ -477,6 +474,23 @@ export default function ProjectTimeline({
               clearLabel={t("common:actions.clearAll")}
             />
 
+            <div className="flex gap-1">
+              {(["weeks", "months"] as const).map((nextScale) => (
+                <Toggle
+                  key={nextScale}
+                  size="sm"
+                  variant="outline"
+                  pressed={scale === nextScale}
+                  onPressedChange={(pressed) =>
+                    updateViewState({ scale: pressed ? nextScale : undefined })
+                  }
+                  aria-label={t(`tasksExtra:gantt.scale.${nextScale}`)}
+                >
+                  {t(`tasksExtra:gantt.scale.${nextScale}`)}
+                </Toggle>
+              ))}
+            </div>
+
             <GroupControl
               group={group === "none" ? "state" : group}
               groups={
@@ -516,7 +530,7 @@ export default function ProjectTimeline({
               size="xs"
               className="min-h-11 touch-manipulation sm:min-h-0"
               onClick={() => scrollToToday()}
-              disabled={!todayInRange || scheduledTasks.length === 0}
+              disabled={!todayInRange || !showGrid}
             >
               <Calendar className="size-3.5" />
               {t("tasksExtra:gantt.jumpToToday")}
@@ -559,14 +573,14 @@ export default function ProjectTimeline({
             isFiltered={false}
             onRetry={() => void refetch()}
           />
-        ) : !timeline || parsedTasks.length === 0 ? (
+        ) : !timeline || (parsedTasks.length === 0 && !showGrid) ? (
           <ScheduleViewState
             layout="gantt"
             status="empty"
             isFiltered={hasFilterChips}
             onRetry={() => void refetch()}
           />
-        ) : scheduledTasks.length === 0 ? (
+        ) : !showGrid ? (
           <div className="flex flex-1 items-center justify-center px-6">
             <div className="max-w-sm text-center">
               <h2 className="text-sm font-semibold text-foreground">
@@ -617,22 +631,33 @@ export default function ProjectTimeline({
                         key={day.toISOString()}
                         ref={isCurrentDay ? todayCellRef : undefined}
                         className={cn(
-                          "border-r border-border/70 px-0.5 py-2 text-center sm:px-1",
-                          isWeekend(day) && "bg-muted/25",
+                          "py-2 text-center",
+                          scale === "months"
+                            ? showMonth && "border-l border-border/70"
+                            : "border-r border-border/70 px-0.5 sm:px-1",
+                          scale === "weeks" && isWeekend(day) && "bg-muted/25",
                         )}
                       >
-                        <div className="h-4 text-[10px] font-medium text-muted-foreground">
-                          {showMonth ? formatDate(day, { month: "short" }) : ""}
-                        </div>
                         <div
                           className={cn(
-                            "mx-auto flex size-6 items-center justify-center rounded-full text-xs font-medium",
-                            isCurrentDay &&
-                              "bg-primary text-primary-foreground",
+                            "h-4 text-[10px] font-medium text-muted-foreground",
+                            scale === "months" &&
+                              "w-0 whitespace-nowrap pl-1 text-left",
                           )}
                         >
-                          {formatDate(day, { day: "numeric" })}
+                          {showMonth ? formatDate(day, { month: "short" }) : ""}
                         </div>
+                        {scale === "weeks" ? (
+                          <div
+                            className={cn(
+                              "mx-auto flex size-6 items-center justify-center rounded-full text-xs font-medium",
+                              isCurrentDay &&
+                                "bg-primary text-primary-foreground",
+                            )}
+                          >
+                            {formatDate(day, { day: "numeric" })}
+                          </div>
+                        ) : null}
                       </div>
                     );
                   })}
@@ -653,18 +678,58 @@ export default function ProjectTimeline({
                     width: `${timeline.timelineMinWidthRem}rem`,
                   }}
                 >
+                  {todayInRange ? (
+                    <div
+                      aria-hidden="true"
+                      data-testid="gantt-today-line"
+                      className="pointer-events-none absolute inset-y-0 z-20 w-px bg-primary"
+                      style={{
+                        left: `${differenceInCalendarDays(new Date(), timeline.rangeStart) * pixelsPerDay}px`,
+                      }}
+                    />
+                  ) : null}
                   {timeline.days.map((day) => (
                     <div
                       key={`bg-line-${day.toISOString()}`}
                       className={cn(
-                        "h-full min-h-0 border-r border-border/60",
-                        isWeekend(day) && "bg-muted/25",
+                        "h-full min-h-0",
+                        scale === "months"
+                          ? day.getDate() === 1 && "border-l border-border/60"
+                          : "border-r border-border/60",
+                        scale === "weeks" && isWeekend(day) && "bg-muted/25",
                       )}
                     />
                   ))}
                 </div>
 
                 <div ref={rowsRef} className="relative z-10 flex flex-col">
+                  <GanttMilestoneRow
+                    milestones={milestonesQuery.data ?? []}
+                    rangeStart={timeline.rangeStart}
+                    rangeEnd={timeline.days.at(-1) ?? timeline.rangeStart}
+                    columns={timeline.gridTemplateColumns}
+                    width={`${timeline.timelineMinWidthRem}rem`}
+                    taskWidth={isMobile ? String(taskColumnWidthRem) : "20"}
+                    labelDays={scale === "months" ? 20 : 4}
+                    showTaskRail={showTaskRail}
+                  />
+                  {timeline.outsideCount > 0 ? (
+                    <div className="sticky left-0 z-20 border-b border-border bg-background px-3 py-1 text-xs text-muted-foreground">
+                      {t("tasksExtra:gantt.outsideRange", {
+                        count: timeline.outsideCount,
+                      })}{" "}
+                      {project?.slug ? (
+                        <Link
+                          className="underline underline-offset-2"
+                          to={routes.workItemList.build({
+                            projectKey: project.slug,
+                          })}
+                        >
+                          {t("tasksExtra:gantt.outsideRangeList")}
+                        </Link>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {arrowLayout ? (
                     <div
                       className="pointer-events-none absolute top-0"
@@ -677,6 +742,13 @@ export default function ProjectTimeline({
                         label={t("tasksExtra:gantt.dependencies.label")}
                       />
                     </div>
+                  ) : null}
+                  {scheduledTasks.length === 0 ? (
+                    <p className="sticky left-0 w-fit px-3 py-2 text-xs text-muted-foreground">
+                      {parsedTasks.length === 0
+                        ? t("tasksExtra:gantt.noTasks")
+                        : t("tasksExtra:gantt.noTasksFound")}
+                    </p>
                   ) : null}
                   {ganttRows.map((row) => {
                     if (row.kind === "group") {
@@ -769,7 +841,7 @@ export default function ProjectTimeline({
                             <Button
                               variant="ghost"
                               type="button"
-                              className="flex min-h-[44px] w-full min-w-0 flex-col items-start justify-center gap-0.5 px-2 py-2 text-left transition-colors hover:bg-muted sm:min-h-0 sm:px-3 sm:py-1.5"
+                              className="flex h-auto min-h-[44px] w-full min-w-0 flex-col items-start justify-center gap-0.5 px-2 py-2 text-left transition-colors hover:bg-muted sm:h-auto sm:min-h-0 sm:px-3 sm:py-1.5"
                               onClick={() => handleActivateTask(task.id)}
                             >
                               <div className="flex w-full items-center gap-1.5">
