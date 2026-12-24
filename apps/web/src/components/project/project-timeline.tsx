@@ -369,11 +369,8 @@ export default function ProjectTimeline({
     height: number;
   } | null>(null);
   const dependencyEdges = dependencies.data;
-  // `scheduledTasks` is a new array on most renders, so the effect reads it through a ref and
-  // re-measures on a signature of the visible rows instead: depending on the array itself would
-  // set state on every render.
-  const scheduledTasksRef = useRef(scheduledTasks);
-  scheduledTasksRef.current = scheduledTasks;
+  // `scheduledTasks` is a new array on most renders, so the effect re-measures on a signature of
+  // the visible rows instead: depending on the array itself would set state on every render.
   const rowsSignature = ganttRows
     .map((row) => (row.kind === "task" ? row.task.id : row.id))
     .join("|");
@@ -391,31 +388,17 @@ export default function ProjectTimeline({
       setArrowLayout(null);
       return;
     }
-    const dates = new Map(
-      scheduledTasksRef.current.map((task) => [
-        task.id,
-        { start: task.scheduleStart, end: task.scheduleEnd },
-      ]),
-    );
     const measure = () => {
       const bars = new Map<string, BarBox>();
       for (const row of container.querySelectorAll<HTMLElement>(
         "[data-gantt-row]",
       )) {
         const key = row.dataset.ganttRow;
-        const range = key ? dates.get(key) : undefined;
-        if (!key || !range) continue;
-        const startIndex = differenceInCalendarDays(
-          range.start,
-          timeline.rangeStart,
-        );
-        const endIndex = differenceInCalendarDays(
-          range.end,
-          timeline.rangeStart,
-        );
+        const bar = row.querySelector<HTMLElement>("[data-gantt-bar]");
+        if (!key || !bar) continue;
         bars.set(key, {
-          left: startIndex * pixelsPerDay + 4,
-          right: (endIndex + 1) * pixelsPerDay - 4,
+          left: bar.offsetLeft,
+          right: bar.offsetLeft + bar.offsetWidth,
           top: row.offsetTop,
           bottom: row.offsetTop + row.offsetHeight,
         });

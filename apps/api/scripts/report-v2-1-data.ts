@@ -15,7 +15,7 @@ export type RunFacts = {
 export function classifyRun(run: RunFacts) {
   if (run.hasLiveChunk || run.pendingAttachments > 0)
     return "blocked_active_work" as const;
-  if (run.committedChunks === 0) return "abandoned_without_commits" as const;
+  if (run.committedChunks === 0) return "running_without_commits" as const;
   if (
     run.pluginId !== "import.mcp" ||
     run.committedChunks !== run.lastCommittedChunk + 1
@@ -27,7 +27,8 @@ export function classifyRun(run: RunFacts) {
 export const RUN_NOTES: Record<ReturnType<typeof classifyRun>, string> = {
   blocked_active_work:
     "A preview, approval or attachment recovery is still active.",
-  abandoned_without_commits: "Nothing was committed.",
+  running_without_commits:
+    "Nothing is committed yet; confirm with the operator whether the run was abandoned.",
   needs_investigation:
     "Not a records import, or its committed chunks are not contiguous.",
   finish_candidate:

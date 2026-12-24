@@ -3327,7 +3327,7 @@
 			"workspaceTimeline": "Dòng thời gian không gian làm việc",
 			"workspaceTimelineEmpty": "Không có công việc đã lên lịch trong phạm vi không gian làm việc này.",
 			"workspaceTimelineLoadFailed": "Không thể tải dòng thời gian không gian làm việc.",
-			"milestonesTruncated": "Chỉ hiển thị 200 mốc gần hôm nay nhất.",
+			"milestonesTruncated": "Chỉ hiển thị {{count}} mốc gần hôm nay nhất.",
 			"outsideRangeList": "Xem danh sách công việc"
 		},
 		"delete": {

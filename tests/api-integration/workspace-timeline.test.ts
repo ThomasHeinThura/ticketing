@@ -422,7 +422,7 @@ describe("workspace timeline bounded read", () => {
     ]);
   });
 
-  it("caps milestones at 200 on the first page only and says so", async () => {
+  it("caps milestones and work items together and continues the work items", async () => {
     const actor = await createWorkspaceMember({ role: "member" });
     await seedWorkspaceDefaults(actor.workspace.id);
     const { project } = await createProjectFixture({
@@ -433,23 +433,57 @@ describe("workspace timeline bounded read", () => {
       "work_item:read",
     ]);
     await db.insert(schema.milestoneTable).values(
-      Array.from({ length: 201 }, (_, index) => ({
+      Array.from({ length: 5 }, (_, index) => ({
         projectId: project.id,
         name: `Milestone ${index}`,
         date: new Date("2026-01-15T00:00:00Z"),
       })),
     );
-    const result = await getWorkspaceTimeline({
-      userId: actor.user.id,
-      workspaceId: actor.workspace.id,
-      reachableProjectIds: [project.id],
-      from: "2026-01-01",
-      to: "2026-01-31",
-      limit: 20,
-      includeUndated: false,
-    });
-    expect(result.milestones).toHaveLength(200);
-    expect(result.milestonesTruncated).toBe(true);
+    await seedProjectStates(project.id, actor.workspace.id);
+    const type = requireRow(
+      await db
+        .select()
+        .from(schema.workItemTypeTable)
+        .where(
+          and(
+            eq(schema.workItemTypeTable.workspaceId, actor.workspace.id),
+            eq(schema.workItemTypeTable.key, "task"),
+          ),
+        ),
+      "work item type",
+    );
+    for (let index = 0; index < 5; index += 1)
+      await createTimelineItem({
+        projectId: project.id,
+        workspaceId: actor.workspace.id,
+        typeId: type.id,
+        title: `Item ${index}`,
+        actorId: actor.user.id,
+        startDate: null,
+        dueDate: new Date("2026-01-10T00:00:00Z"),
+      });
+    const page = (cursor?: string) =>
+      getWorkspaceTimeline({
+        userId: actor.user.id,
+        workspaceId: actor.workspace.id,
+        reachableProjectIds: [project.id],
+        from: "2026-01-01",
+        to: "2026-01-31",
+        limit: 4,
+        cursor,
+        includeUndated: false,
+      });
+    const first = await page();
+    expect(first.milestones).toHaveLength(2);
+    expect(first.milestonesTruncated).toBe(true);
+    expect(first.items).toHaveLength(2);
+    const second = await page(first.nextCursor ?? undefined);
+    expect(second.milestones).toEqual([]);
+    expect(second.items).toHaveLength(3);
+    expect(second.nextCursor).toBeNull();
+    expect(
+      new Set([...first.items, ...second.items].map((item) => item.id)).size,
+    ).toBe(5);
   });
 
   it("enforces the feature switch, key scope and project reach over HTTP", async () => {
@@ -473,6 +507,12 @@ describe("workspace timeline bounded read", () => {
     mockAuthenticatedSession(world.projectMember.user);
     await setFeature(world.workspaceId, "feature.timeline", false);
     expect((await get()).status).toBe(404);
+    mockAnonymousSession();
+    const narrowKey = await makeApiKey(world.projectMember.user.id, {
+      work_item: ["read"],
+    });
+    expect((await get({ "x-api-key": narrowKey })).status).toBe(403);
+    mockAuthenticatedSession(world.projectMember.user);
 
     await setFeature(world.workspaceId, "feature.timeline", true);
     const member = await get();

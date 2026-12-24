@@ -7,9 +7,6 @@ import type { AuthenticatedApiKey } from "../permissions/resolve-request-identit
 import { resolveAuthSecret } from "../utils/require-auth-secret";
 import { resolveWorkItemSearchAccess } from "./search/repository";
 
-/** Milestones returned with the first page; the response says when more exist. */
-export const TIMELINE_MILESTONE_LIMIT = 200;
-
 export function validateTimelineRange(from: string, to: string) {
   const start = new Date(`${from}T00:00:00.000Z`);
   const endDay = new Date(`${to}T00:00:00.000Z`);
@@ -200,6 +197,46 @@ export async function getWorkspaceTimeline(input: {
           : sql`(${sortDateExpr}, ${w.id}) > (${cursor.sortDate}::date, ${cursor.id})`,
     );
   }
+  // `limit` caps the whole response: milestones take at most half of the first page and work
+  // items fill the rest, continuing through the cursor.
+  const milestoneLimit = Math.floor(input.limit / 2);
+  const m = schema.milestoneTable;
+  const milestoneRows =
+    projectIds.length && !cursor
+      ? await db
+          .select({
+            id: m.id,
+            projectId: m.projectId,
+            projectKey: p.slug,
+            projectName: p.name,
+            name: m.name,
+            date: m.date,
+          })
+          .from(m)
+          .innerJoin(p, eq(p.id, m.projectId))
+          .where(
+            and(
+              eq(p.workspaceId, input.workspaceId),
+              inArray(p.id, projectIds),
+              isNull(p.archivedAt),
+              isNull(p.deletedAt),
+              gte(m.date, start),
+              lte(m.date, end),
+            ),
+          )
+          // Nearest to today first, so a capped response keeps the milestones people act on.
+          .orderBy(
+            sql`abs(extract(epoch from ${m.date} - ${new Date().toISOString()}::timestamp))`,
+            asc(m.id),
+          )
+          .limit(milestoneLimit + 1)
+      : [];
+  const milestones = milestoneRows
+    .slice(0, milestoneLimit)
+    .sort(
+      (a, b) => a.date.getTime() - b.date.getTime() || (a.id < b.id ? -1 : 1),
+    );
+  const itemLimit = input.limit - milestones.length;
   const rows = await db
     .select({
       id: w.id,
@@ -231,10 +268,10 @@ export async function getWorkspaceTimeline(input: {
     .leftJoin(assignee, eq(assignee.id, w.assigneeId))
     .where(and(...pageConditions))
     .orderBy(sql`${asc(sortDateExpr)} NULLS LAST`, asc(w.id))
-    .limit(input.limit + 1);
-  const hasMore = rows.length > input.limit;
+    .limit(itemLimit + 1);
+  const hasMore = rows.length > itemLimit;
   const data = rows
-    .slice(0, input.limit)
+    .slice(0, itemLimit)
     .map(({ sortDate: _sortDate, ...row }) => row);
   const countRows = await db
     .select({
@@ -253,47 +290,11 @@ export async function getWorkspaceTimeline(input: {
       ),
     )
     .where(live);
-  const m = schema.milestoneTable;
-  const milestoneRows =
-    projectIds.length && !cursor
-      ? await db
-          .select({
-            id: m.id,
-            projectId: m.projectId,
-            projectKey: p.slug,
-            projectName: p.name,
-            name: m.name,
-            date: m.date,
-          })
-          .from(m)
-          .innerJoin(p, eq(p.id, m.projectId))
-          .where(
-            and(
-              eq(p.workspaceId, input.workspaceId),
-              inArray(p.id, projectIds),
-              isNull(p.archivedAt),
-              isNull(p.deletedAt),
-              gte(m.date, start),
-              lte(m.date, end),
-            ),
-          )
-          // Nearest to today first, so a capped response keeps the milestones people act on.
-          .orderBy(
-            sql`abs(extract(epoch from ${m.date} - ${new Date().toISOString()}::timestamp))`,
-            asc(m.id),
-          )
-          .limit(TIMELINE_MILESTONE_LIMIT + 1)
-      : [];
-  const milestones = milestoneRows
-    .slice(0, TIMELINE_MILESTONE_LIMIT)
-    .sort(
-      (a, b) => a.date.getTime() - b.date.getTime() || (a.id < b.id ? -1 : 1),
-    );
-  const last = rows[input.limit - 1];
+  const last = rows[itemLimit - 1];
   return {
     items: data,
     milestones,
-    milestonesTruncated: milestoneRows.length > TIMELINE_MILESTONE_LIMIT,
+    milestonesTruncated: milestoneRows.length > milestoneLimit,
     nextCursor:
       hasMore && last
         ? encodeTimelineCursor(hash, last.sortDate, last.id)

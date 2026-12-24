@@ -3337,7 +3337,7 @@
 			"workspaceTimeline": "Cronologia dello spazio di lavoro",
 			"workspaceTimelineEmpty": "Non sono disponibili attività pianificate in questo intervallo dello spazio di lavoro.",
 			"workspaceTimelineLoadFailed": "Impossibile caricare la cronologia dello spazio di lavoro.",
-			"milestonesTruncated": "Sono mostrate solo le 200 milestone più vicine a oggi.",
+			"milestonesTruncated": "Sono mostrate solo le {{count}} milestone più vicine a oggi.",
 			"outsideRangeList": "Visualizza elenco attività"
 		},
 		"delete": {

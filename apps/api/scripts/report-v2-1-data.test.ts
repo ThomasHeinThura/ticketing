@@ -31,7 +31,7 @@ describe("v2.1 data report", () => {
     );
     assert.equal(
       classifyRun({ ...run, committedChunks: 0, lastCommittedChunk: -1 }),
-      "abandoned_without_commits",
+      "running_without_commits",
     );
   });
 

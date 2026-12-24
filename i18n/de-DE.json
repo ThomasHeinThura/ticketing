@@ -3327,7 +3327,7 @@
 			"workspaceTimeline": "Workspace-Zeitleiste",
 			"workspaceTimelineEmpty": "Für diesen Workspace-Bereich sind keine geplanten Aufgaben verfügbar.",
 			"workspaceTimelineLoadFailed": "Die Workspace-Zeitleiste konnte nicht geladen werden.",
-			"milestonesTruncated": "Es werden nur die 200 Meilensteine angezeigt, die dem heutigen Tag am nächsten liegen.",
+			"milestonesTruncated": "Es werden nur die {{count}} Meilensteine angezeigt, die dem heutigen Tag am nächsten liegen.",
 			"outsideRangeList": "Arbeitsliste anzeigen"
 		},
 		"delete": {

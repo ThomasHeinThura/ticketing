@@ -3343,7 +3343,7 @@
 			"workspaceTimeline": "ワークスペースのタイムライン",
 			"workspaceTimelineEmpty": "このワークスペースの期間に予定された作業はありません。",
 			"workspaceTimelineLoadFailed": "ワークスペースのタイムラインを読み込めませんでした。",
-			"milestonesTruncated": "今日に近い200件のマイルストーンのみを表示しています。",
+			"milestonesTruncated": "今日に近い{{count}}件のマイルストーンのみを表示しています。",
 			"outsideRangeList": "作業一覧を表示"
 		},
 		"delete": {

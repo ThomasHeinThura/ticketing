@@ -1790,12 +1790,14 @@ for (const pointer of ["fine", "coarse"] as const) {
       isMobile: pointer === "coarse",
     });
 
-    test("keeps a one-day bar openable at both scales and shows later milestones", async ({
+    test("opens and resizes a one-day bar, joins arrows to it and shows later milestones", async ({
       page,
     }, testInfo) => {
       await page.setViewportSize({ width: 1024, height: 768 });
       await installPerformanceApiFixture(page);
       const today = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
+      const inTenDays = `${new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)}T00:00:00.000Z`;
+      const patches: Array<{ dueDate?: string }> = [];
       const later = new Date(Date.now() + 90 * 86_400_000).toISOString();
       await page.route("**/api/**", async (route) => {
         const path = new URL(route.request().url()).pathname;
@@ -1814,6 +1816,24 @@ for (const pointer of ["fine", "coarse"] as const) {
                 : feature,
             ),
           });
+        if (path === "/api/projects/WLP/dependencies")
+          return fulfill({
+            data: [
+              {
+                id: "edge",
+                type: "blocks",
+                sourceKey: "WLP-1",
+                targetKey: "WLP-2",
+              },
+            ],
+          });
+        if (
+          path === "/api/work-items/WLP-1" &&
+          route.request().method() === "PATCH"
+        ) {
+          patches.push(route.request().postDataJSON());
+          return fulfill({ ...timelineWorkItem(today), version: 2 });
+        }
         if (path === "/api/project/project-g11/milestones")
           return fulfill([
             {
@@ -1830,7 +1850,16 @@ for (const pointer of ["fine", "coarse"] as const) {
           route.request().method() === "GET"
         ) {
           return fulfill({
-            data: [timelineWorkItem(today)],
+            data: [
+              timelineWorkItem(today),
+              {
+                ...timelineWorkItem(inTenDays),
+                id: "timeline-second",
+                number: 2,
+                key: "WLP-2",
+                title: "Second task",
+              },
+            ],
             page: { hasMore: false, nextCursor: null },
             meta: {},
           });
@@ -1839,7 +1868,7 @@ for (const pointer of ["fine", "coarse"] as const) {
       });
 
       for (const scale of ["weeks", "months"] as const) {
-        await page.goto(`/agent/projects/WLP/timeline?scale=${scale}`);
+        await page.goto(`/agent/projects/WLP/timeline?scale=${scale}&deps=1`);
         await expect(page.getByTestId("gantt-milestone-row")).toContainText(
           "Go-live",
         );
@@ -1854,12 +1883,47 @@ for (const pointer of ["fine", "coarse"] as const) {
         if (pointer === "fine" && scale === "weeks") {
           const handle = await page
             .getByRole("button", { name: "Resize start date" })
+            .first()
             .boundingBox();
           expect(handle?.width ?? 0).toBeLessThanOrEqual(9);
         }
         await page.screenshot({
           path: testInfo.outputPath(`project-${pointer}-${scale}.png`),
         });
+        const row = page.locator('[data-gantt-row="WLP-1"]');
+        const [painted, line] = await Promise.all([
+          row.locator("[data-gantt-bar]").boundingBox(),
+          page
+            .locator('[data-dependency-type="blocks"]')
+            .evaluate((element: SVGPathElement) => {
+              const start = element.getPointAtLength(0);
+              const matrix = element.getScreenCTM();
+              return matrix ? start.matrixTransform(matrix).x : Number.NaN;
+            }),
+        ]);
+        expect(
+          Math.abs(line - ((painted?.x ?? 0) + (painted?.width ?? 0))),
+        ).toBeLessThanOrEqual(1);
+
+        if (scale === "weeks") {
+          const handle = row.getByRole("button", { name: "Resize due date" });
+          await expect(handle).toBeEnabled();
+          const grip = await handle.boundingBox();
+          if (!grip) throw new Error("no resize handle");
+          expect(grip.width).toBeGreaterThanOrEqual(
+            pointer === "coarse" ? 44 : 8,
+          );
+          const x = grip.x + grip.width / 2;
+          const y = grip.y + grip.height / 2;
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.move(x + 88, y, { steps: 4 });
+          await page.mouse.up();
+          await expect.poll(() => patches.length).toBe(1);
+          expect(patches[0]?.dueDate?.slice(0, 10)).toBe(
+            new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10),
+          );
+        }
         await bar.press("Enter");
         await expect(page).toHaveURL(/[?&]taskId=/);
       }

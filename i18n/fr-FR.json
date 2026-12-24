@@ -3337,7 +3337,7 @@
 			"workspaceTimeline": "Chronologie de l’espace de travail",
 			"workspaceTimelineEmpty": "Aucun travail planifié n’est disponible pour cette période de l’espace de travail.",
 			"workspaceTimelineLoadFailed": "Impossible de charger la chronologie de l’espace de travail.",
-			"milestonesTruncated": "Seuls les 200 jalons les plus proches d’aujourd’hui sont affichés.",
+			"milestonesTruncated": "Seuls les {{count}} jalons les plus proches d’aujourd’hui sont affichés.",
 			"outsideRangeList": "Afficher la liste des tâches"
 		},
 		"delete": {

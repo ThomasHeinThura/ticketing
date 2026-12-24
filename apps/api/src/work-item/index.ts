@@ -1,6 +1,6 @@
 import { type ResolvedIdentity, reaches } from "@taskdesk/permissions";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import type { Context, Next } from "hono";
+import type { Context, MiddlewareHandler, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { clientIpForContext } from "../api-key/enforce";
 import { appendAuditLog } from "../audit/audit-writer";
@@ -1956,6 +1956,19 @@ const deleteCommentRoute = createRoute({
   },
 });
 
+// Runs before the feature check, so an under-scoped key learns nothing about the switch.
+const requireTimelineKeyScope: MiddlewareHandler = async (c, next) => {
+  const apiKey = c.get("apiKey");
+  if (
+    !apiKeyHasCapabilityScope(apiKey, "work_item:read") ||
+    !apiKeyHasCapabilityScope(apiKey, "project:read")
+  )
+    throw new HTTPException(403, {
+      message: "Missing work_item:read or project:read permission",
+    });
+  await next();
+};
+
 const workspaceTimelineRoute = createRoute({
   method: "get",
   operationId: "getWorkspaceTimeline",
@@ -1965,6 +1978,7 @@ const workspaceTimelineRoute = createRoute({
   middleware: [
     workspaceAccess.fromParam("workspaceId"),
     requireReachFilteredList,
+    requireTimelineKeyScope,
     requireWorkspaceFeature("feature.timeline"),
   ],
   request: {
@@ -2015,7 +2029,9 @@ const workspaceTimelineRoute = createRoute({
       }),
     ),
     400: errorResponse("Invalid timeline range or cursor"),
-    403: errorResponse("Missing work_item:read or project:read permission"),
+    403: errorResponse(
+      "Not a workspace member, or missing work_item:read or project:read",
+    ),
     404: errorResponse("The timeline feature is off"),
   },
 });
@@ -2029,14 +2045,6 @@ const workItem = apiRouter<
 >()
   .openapi(workspaceTimelineRoute, async (c) => {
     const query = c.req.valid("query");
-    const apiKey = c.get("apiKey");
-    if (
-      !apiKeyHasCapabilityScope(apiKey, "work_item:read") ||
-      !apiKeyHasCapabilityScope(apiKey, "project:read")
-    )
-      throw new HTTPException(403, {
-        message: "Missing work_item:read or project:read permission",
-      });
     const session = c.get("session") as {
       impersonatedBy?: string | null;
     } | null;
@@ -2044,7 +2052,7 @@ const workItem = apiRouter<
     return c.json(
       await getWorkspaceTimeline({
         userId: c.get("userId"),
-        apiKey,
+        apiKey: c.get("apiKey"),
         impersonatedBy: session?.impersonatedBy,
         workspaceId,
         reachableProjectIds: await listReachOf(c).reachableProjectIds([

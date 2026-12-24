@@ -3316,7 +3316,7 @@
 			"workspaceTimeline": "Tijdlijn van de werkruimte",
 			"workspaceTimelineEmpty": "Er is geen gepland werk beschikbaar in dit bereik van de werkruimte.",
 			"workspaceTimelineLoadFailed": "De tijdlijn van de werkruimte kon niet worden geladen.",
-			"milestonesTruncated": "Alleen de 200 mijlpalen die het dichtst bij vandaag liggen, worden weergegeven.",
+			"milestonesTruncated": "Alleen de {{count}} mijlpalen die het dichtst bij vandaag liggen, worden weergegeven.",
 			"outsideRangeList": "Werklijst bekijken"
 		},
 		"delete": {

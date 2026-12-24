@@ -3607,7 +3607,7 @@
 			"workspaceTimeline": "Oś czasu obszaru roboczego",
 			"workspaceTimelineEmpty": "W tym zakresie obszaru roboczego nie ma zaplanowanych zadań.",
 			"workspaceTimelineLoadFailed": "Nie udało się wczytać osi czasu obszaru roboczego.",
-			"milestonesTruncated": "Wyświetlono tylko 200 kamieni milowych najbliższych dzisiejszej dacie.",
+			"milestonesTruncated": "Wyświetlono tylko {{count}} kamieni milowych najbliższych dzisiejszej dacie.",
 			"outsideRangeList": "Wyświetl listę zadań"
 		},
 		"labels": {

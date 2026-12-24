@@ -3326,7 +3326,7 @@
 			"workspaceTimeline": "Cronología del espacio de trabajo",
 			"workspaceTimelineEmpty": "No hay trabajo programado disponible en este intervalo del espacio de trabajo.",
 			"workspaceTimelineLoadFailed": "No se pudo cargar la cronología del espacio de trabajo.",
-			"milestonesTruncated": "Solo se muestran los 200 hitos más cercanos a hoy.",
+			"milestonesTruncated": "Solo se muestran los {{count}} hitos más cercanos a hoy.",
 			"outsideRangeList": "Ver lista de tareas"
 		},
 		"delete": {

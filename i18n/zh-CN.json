@@ -3317,7 +3317,7 @@
 			"workspaceTimeline": "工作区时间线",
 			"workspaceTimelineEmpty": "此工作区范围内没有可用的已排期工作。",
 			"workspaceTimelineLoadFailed": "无法加载工作区时间线。",
-			"milestonesTruncated": "仅显示最接近今天的 200 个里程碑。",
+			"milestonesTruncated": "仅显示最接近今天的 {{count}} 个里程碑。",
 			"outsideRangeList": "查看工作列表"
 		},
 		"delete": {

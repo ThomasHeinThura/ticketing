@@ -3317,7 +3317,7 @@
 			"workspaceTimeline": "Linimasa ruang kerja",
 			"workspaceTimelineEmpty": "Tidak ada pekerjaan terjadwal yang tersedia dalam rentang ruang kerja ini.",
 			"workspaceTimelineLoadFailed": "Linimasa ruang kerja tidak dapat dimuat.",
-			"milestonesTruncated": "Hanya 200 tonggak pencapaian terdekat dengan hari ini yang ditampilkan.",
+			"milestonesTruncated": "Hanya {{count}} tonggak pencapaian terdekat dengan hari ini yang ditampilkan.",
 			"outsideRangeList": "Lihat daftar pekerjaan"
 		},
 		"delete": {

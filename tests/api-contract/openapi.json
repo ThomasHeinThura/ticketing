@@ -43143,7 +43143,7 @@
             "description": "Missing or invalid credentials"
           },
           "403": {
-            "description": "Missing work_item:read or project:read permission",
+            "description": "Not a workspace member, or missing work_item:read or project:read",
             "content": {
               "text/plain": {
                 "schema": {

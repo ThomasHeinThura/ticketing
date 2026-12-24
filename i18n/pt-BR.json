@@ -3337,7 +3337,7 @@
 			"workspaceTimeline": "Linha do tempo do espaço de trabalho",
 			"workspaceTimelineEmpty": "Não há trabalho agendado disponível neste intervalo do espaço de trabalho.",
 			"workspaceTimelineLoadFailed": "Não foi possível carregar a linha do tempo do espaço de trabalho.",
-			"milestonesTruncated": "Somente os 200 marcos mais próximos de hoje são exibidos.",
+			"milestonesTruncated": "Somente os {{count}} marcos mais próximos de hoje são exibidos.",
 			"outsideRangeList": "Ver lista de tarefas"
 		},
 		"delete": {

@@ -3347,7 +3347,7 @@
 			"workspaceTimeline": "Часова шкала робочого простору",
 			"workspaceTimelineEmpty": "У цьому діапазоні робочого простору немає запланованих завдань.",
 			"workspaceTimelineLoadFailed": "Не вдалося завантажити часову шкалу робочого простору.",
-			"milestonesTruncated": "Показано лише 200 віх, найближчих до сьогодні.",
+			"milestonesTruncated": "Показано лише {{count}} віх, найближчих до сьогодні.",
 			"outsideRangeList": "Переглянути список завдань"
 		},
 		"delete": {

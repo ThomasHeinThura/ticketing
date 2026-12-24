@@ -357,7 +357,9 @@ export default function WorkspaceTimeline({
         ) : null}
         {milestonesTruncated ? (
           <p className="text-sm text-muted-foreground">
-            {t("tasksExtra:gantt.milestonesTruncated")}
+            {t("tasksExtra:gantt.milestonesTruncated", {
+              count: milestones.length,
+            })}
           </p>
         ) : null}
         {hasLanes ? (

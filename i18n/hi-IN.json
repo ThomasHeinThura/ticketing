@@ -3327,7 +3327,7 @@
 			"workspaceTimeline": "वर्कस्पेस समयरेखा",
 			"workspaceTimelineEmpty": "इस वर्कस्पेस अवधि में कोई शेड्यूल किया गया काम उपलब्ध नहीं है।",
 			"workspaceTimelineLoadFailed": "वर्कस्पेस समयरेखा लोड नहीं हो सकी।",
-			"milestonesTruncated": "केवल आज के सबसे नज़दीकी 200 माइलस्टोन दिखाए गए हैं।",
+			"milestonesTruncated": "केवल आज के सबसे नज़दीकी {{count}} माइलस्टोन दिखाए गए हैं।",
 			"outsideRangeList": "काम की सूची देखें"
 		},
 		"delete": {

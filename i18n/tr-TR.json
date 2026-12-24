@@ -3327,7 +3327,7 @@
 			"workspaceTimeline": "Çalışma alanı zaman çizelgesi",
 			"workspaceTimelineEmpty": "Bu çalışma alanı aralığında planlanmış iş yok.",
 			"workspaceTimelineLoadFailed": "Çalışma alanı zaman çizelgesi yüklenemedi.",
-			"milestonesTruncated": "Yalnızca bugüne en yakın 200 kilometre taşı gösteriliyor.",
+			"milestonesTruncated": "Yalnızca bugüne en yakın {{count}} kilometre taşı gösteriliyor.",
 			"outsideRangeList": "İş listesini görüntüle"
 		},
 		"delete": {

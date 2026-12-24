@@ -3353,7 +3353,7 @@
 			"workspaceTimeline": "Workspace timeline",
 			"workspaceTimelineEmpty": "No scheduled work is available in this workspace range.",
 			"workspaceTimelineLoadFailed": "Unable to load the workspace timeline.",
-			"milestonesTruncated": "Only the 200 milestones closest to today are shown.",
+			"milestonesTruncated": "Only the {{count}} milestones closest to today are shown.",
 			"outsideRangeList": "View work list"
 		},
 		"delete": {
