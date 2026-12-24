@@ -144,6 +144,7 @@ describe("TaskDesk API OpenAPI spec", () => {
         "service_key_reattest",
         "audit_export",
         "auth_local_methods_update",
+        "instance_features_update",
         "storage_config_save",
         "storage_config_test",
         "notification_provider_save",
