@@ -4975,6 +4975,12 @@
           "status": {
             "type": "string",
             "description": "Always `pending` here; expired and accepted ones are filtered out."
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4985,7 +4991,8 @@
           "inviterName",
           "expiresAt",
           "createdAt",
-          "status"
+          "status",
+          "role"
         ]
       },
       "InvitationDetails": {

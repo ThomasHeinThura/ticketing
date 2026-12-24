@@ -915,7 +915,10 @@
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
 			"reportExportTitle": "Report exports",
-			"reminderLeadTimeUnitLabel": "Đơn vị thời gian nhắc nhở"
+			"reminderLeadTimeUnitLabel": "Đơn vị thời gian nhắc nhở",
+			"sectionWhatNotifies": "Nội dung gửi thông báo cho bạn",
+			"sectionDelivery": "Nơi gửi",
+			"sectionRules": "Quy tắc theo không gian làm việc"
 		},
 		"preferencesPage": {
 			"title": "Tùy chọn",
@@ -2412,7 +2415,21 @@
 			"planning": "Lập kế hoạch",
 			"serviceDelivery": "Cung cấp dịch vụ",
 			"workManagement": "Quản lý công việc"
-		}
+		},
+		"sidebarGroups": {
+			"general": "Chung",
+			"people": "Người dùng và quyền truy cập",
+			"serviceDesk": "Bộ phận dịch vụ",
+			"workflowAutomation": "Quy trình và tự động hóa",
+			"timeCost": "Thời gian và chi phí",
+			"health": "Tình trạng",
+			"instance": "Phiên bản",
+			"identity": "Danh tính và quyền truy cập",
+			"integrations": "Tích hợp và dữ liệu"
+		},
+		"settingsSearchGroup": "Cài đặt",
+		"filterSettings": "Lọc cài đặt",
+		"filterSettingsPlaceholder": "Tìm cài đặt"
 	},
 	"navigation": {
 		"projectViews": {
@@ -2581,7 +2598,8 @@
 				"prevTask": "Công việc trước đó",
 				"openTask": "Mở công việc đã chọn",
 				"quickSelectNumber": "Chọn tùy chọn theo số",
-				"calendarView": "Switch to calendar view"
+				"calendarView": "Switch to calendar view",
+				"filterSettings": "Chuyển đến bộ lọc cài đặt (tìm kiếm toàn cục ở nơi khác)"
 			}
 		},
 		"inbox": {
@@ -2613,7 +2631,10 @@
 				"watchingTitle": "You are not watching anything"
 			}
 		},
-		"openNotifications": "Mở thông báo"
+		"openNotifications": "Mở thông báo",
+		"settingsSearch": {
+			"title": "Cài đặt"
+		}
 	},
 	"notifications": {
 		"title": "Thông báo",
@@ -3377,7 +3398,8 @@
 		"actions": {
 			"acceptFor": "Accept invitation to {{workspace}}",
 			"rejectFor": "Decline invitation to {{workspace}}"
-		}
+		},
+		"loadFailed": "Không thể tải lời mời."
 	},
 	"workspace": {
 		"projects": {
@@ -3514,7 +3536,8 @@
 		"members": {
 			"pageTitle": "Thành viên",
 			"inviteMember": "Mời thành viên",
-			"you": "Bạn"
+			"you": "Bạn",
+			"loadFailed": "Không thể tải thành viên không gian làm việc."
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -3589,7 +3612,13 @@
 			"roleUpdateSuccess": "Đã cập nhật vai trò",
 			"roleUpdateError": "Không thể cập nhật vai trò",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "Thành viên ({{count}})",
+			"invitationsCount": "Lời mời ({{pending}} đang chờ · {{expired}} đã hết hạn)",
+			"invitationFilters": "Bộ lọc lời mời",
+			"filterAll": "Tất cả",
+			"filterPending": "Đang chờ",
+			"filterExpired": "Đã hết hạn"
 		}
 	},
 	"publicProject": {

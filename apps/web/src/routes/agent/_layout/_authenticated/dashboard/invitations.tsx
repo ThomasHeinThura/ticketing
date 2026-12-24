@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
+  Alert,
+  AlertDescription,
   Badge,
   Button,
   LoadingStatus,
@@ -18,6 +20,7 @@ import {
 import { CheckCircle, Loader2, Mail, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ActionTooltip } from "@/components/common/action-tooltip";
 import Layout from "@/components/common/layout";
 import PageTitle from "@/components/page-title";
 import activateWorkspace from "@/fetchers/workspace/activate-workspace";
@@ -42,6 +45,8 @@ function InvitationsPage() {
     data: invitations = [],
     isLoading,
     isSuccess,
+    isError,
+    refetch,
   } = usePendingInvitations();
   const placeholderVisible = useDelayedPending(isLoading, {
     releaseNow: isSuccess && invitations.length === 0,
@@ -172,6 +177,15 @@ function InvitationsPage() {
                     <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                   </div>
                 </LoadingStatus>
+              ) : isError ? (
+                <Alert variant="error" role="alert">
+                  <AlertDescription>
+                    {t("invitations:loadFailed")}
+                  </AlertDescription>
+                  <Button variant="outline" onClick={() => void refetch()}>
+                    {t("common:retry")}
+                  </Button>
+                </Alert>
               ) : invitations.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-center">
                   <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted/50 mb-4">
@@ -197,6 +211,9 @@ function InvitationsPage() {
                         </TableHead>
                         <TableHead className="font-semibold">
                           {t("invitations:table.invitedBy")}
+                        </TableHead>
+                        <TableHead className="font-semibold">
+                          {t("team:inviteModal.roleLabel")}
                         </TableHead>
                         <TableHead className="font-semibold">
                           {t("invitations:table.expires")}
@@ -233,6 +250,16 @@ function InvitationsPage() {
                               {invitation.inviterName}
                             </TableCell>
                             <TableCell>
+                              <Badge variant="outline">
+                                {typeof invitation.role === "string" &&
+                                invitation.role.trim()
+                                  ? t(`team:roles.${invitation.role}`, {
+                                      defaultValue: invitation.role,
+                                    })
+                                  : "—"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
                               {expiryStatus.isUrgent && expiryStatus.variant ? (
                                 <Badge
                                   variant={expiryStatus.variant}
@@ -248,59 +275,74 @@ function InvitationsPage() {
                             </TableCell>
                             <TableCell className="text-right">
                               <div className="flex items-center justify-end gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={t(
-                                    "invitations:actions.acceptFor",
-                                    {
-                                      workspace: invitation.workspaceName,
-                                    },
-                                  )}
-                                  onClick={() =>
-                                    handleAcceptInvitation(
-                                      invitation.id,
-                                      invitation.workspaceId,
-                                    )
-                                  }
-                                  disabled={isProcessing}
+                                <ActionTooltip
+                                  label={t("invitations:actions.acceptFor", {
+                                    workspace: invitation.workspaceName,
+                                  })}
                                 >
-                                  {isAccepting ? (
-                                    <Loader2
-                                      className="size-4 animate-spin"
-                                      aria-hidden="true"
-                                    />
-                                  ) : (
-                                    <CheckCircle
-                                      className="size-4"
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={t(
-                                    "invitations:actions.rejectFor",
-                                    {
-                                      workspace: invitation.workspaceName,
-                                    },
-                                  )}
-                                  onClick={() =>
-                                    handleRejectInvitation(invitation.id)
-                                  }
-                                  disabled={isProcessing}
-                                  className="text-muted-foreground hover:text-destructive"
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t(
+                                      "invitations:actions.acceptFor",
+                                      {
+                                        workspace: invitation.workspaceName,
+                                      },
+                                    )}
+                                    onClick={() =>
+                                      handleAcceptInvitation(
+                                        invitation.id,
+                                        invitation.workspaceId,
+                                      )
+                                    }
+                                    disabled={isProcessing}
+                                  >
+                                    {isAccepting ? (
+                                      <Loader2
+                                        className="size-4 animate-spin"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <CheckCircle
+                                        className="size-4"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                  </Button>
+                                </ActionTooltip>
+                                <ActionTooltip
+                                  label={t("invitations:actions.rejectFor", {
+                                    workspace: invitation.workspaceName,
+                                  })}
                                 >
-                                  {isRejecting ? (
-                                    <Loader2
-                                      className="size-4 animate-spin"
-                                      aria-hidden="true"
-                                    />
-                                  ) : (
-                                    <X className="size-4" aria-hidden="true" />
-                                  )}
-                                </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t(
+                                      "invitations:actions.rejectFor",
+                                      {
+                                        workspace: invitation.workspaceName,
+                                      },
+                                    )}
+                                    onClick={() =>
+                                      handleRejectInvitation(invitation.id)
+                                    }
+                                    disabled={isProcessing}
+                                    className="text-muted-foreground hover:text-destructive"
+                                  >
+                                    {isRejecting ? (
+                                      <Loader2
+                                        className="size-4 animate-spin"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <X
+                                        className="size-4"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                  </Button>
+                                </ActionTooltip>
                               </div>
                             </TableCell>
                           </TableRow>

@@ -915,7 +915,10 @@
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
 			"reportExportTitle": "Report exports",
-			"reminderLeadTimeUnitLabel": "Unité de temps du rappel"
+			"reminderLeadTimeUnitLabel": "Unité de temps du rappel",
+			"sectionWhatNotifies": "Ce qui vous avertit",
+			"sectionDelivery": "Distribution",
+			"sectionRules": "Règles par espace de travail"
 		},
 		"preferencesPage": {
 			"title": "Préférences",
@@ -2417,7 +2420,21 @@
 			"planning": "Planification",
 			"serviceDelivery": "Prestation de services",
 			"workManagement": "Gestion du travail"
-		}
+		},
+		"sidebarGroups": {
+			"general": "Général",
+			"people": "Personnes et accès",
+			"serviceDesk": "Centre de services",
+			"workflowAutomation": "Flux de travail et automatisation",
+			"timeCost": "Temps et coûts",
+			"health": "État",
+			"instance": "Instance de l’application",
+			"identity": "Identité et accès",
+			"integrations": "Intégrations et données"
+		},
+		"settingsSearchGroup": "Paramètres",
+		"filterSettings": "Filtrer les paramètres",
+		"filterSettingsPlaceholder": "Rechercher dans les paramètres"
 	},
 	"navigation": {
 		"projectViews": {
@@ -2586,7 +2603,8 @@
 				"prevTask": "{{term_work_item_one}} précédente",
 				"openTask": "Ouvrir la {{term_work_item_one}} sélectionnée",
 				"quickSelectNumber": "Sélectionner une option par numéro",
-				"calendarView": "Switch to calendar view"
+				"calendarView": "Switch to calendar view",
+				"filterSettings": "Activer le filtre des paramètres (la recherche globale est ailleurs)"
 			}
 		},
 		"inbox": {
@@ -2618,7 +2636,10 @@
 				"watchingTitle": "You are not watching anything"
 			}
 		},
-		"openNotifications": "Ouvrir les notifications"
+		"openNotifications": "Ouvrir les notifications",
+		"settingsSearch": {
+			"title": "Paramètres"
+		}
 	},
 	"notifications": {
 		"title": "Notifications",
@@ -3387,7 +3408,8 @@
 		"actions": {
 			"acceptFor": "Accept invitation to {{workspace}}",
 			"rejectFor": "Decline invitation to {{workspace}}"
-		}
+		},
+		"loadFailed": "Impossible de charger les invitations."
 	},
 	"workspace": {
 		"projects": {
@@ -3525,7 +3547,8 @@
 		"members": {
 			"pageTitle": "Membres",
 			"inviteMember": "Inviter un membre",
-			"you": "Vous"
+			"you": "Vous",
+			"loadFailed": "Impossible de charger les membres de l’espace de travail."
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -3600,7 +3623,13 @@
 			"roleUpdateError": "Échec de la mise à jour du rôle",
 			"ariaInvitationActions": "Actions de l'invitation",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "Membres ({{count}})",
+			"invitationsCount": "Invitations ({{pending}} en attente · {{expired}} expirées)",
+			"invitationFilters": "Filtres des invitations",
+			"filterAll": "Toutes",
+			"filterPending": "En attente",
+			"filterExpired": "Expirées"
 		}
 	},
 	"publicProject": {

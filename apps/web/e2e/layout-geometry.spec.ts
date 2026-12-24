@@ -1,5 +1,6 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
 import {
+  DEFAULT_RESOLVED_FEATURES,
   installPerformanceApiFixture,
   PROJECT_ID,
   TYPE_ID,
@@ -162,6 +163,7 @@ async function mockPendingInvitations(page: Page) {
     workspaceId: `geometry-workspace-${index + 1}`,
     workspaceName: `Geometry workspace ${index + 1}`,
     inviterName: `Inviter ${index + 1}`,
+    role: "member",
     expiresAt: new Date(Date.UTC(2026, 10, 10 + (index % 8), 12)).toISOString(),
     createdAt: "2026-10-01T12:00:00.000Z",
     status: "pending",
@@ -1062,6 +1064,103 @@ for (const viewport of [
     }
   });
 }
+
+test("members and dashboard invitations show retry alerts on API failure", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page);
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return path === "/api/features/resolved" ||
+      path === `/api/workspaces/${WORKSPACE_ID}/features/resolved`
+      ? route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          headers: jsonHeaders,
+          body: JSON.stringify({
+            features: DEFAULT_RESOLVED_FEATURES.map((feature) =>
+              ["feature.reports", "feature.timeline"].includes(feature.key)
+                ? { ...feature, enabled: true }
+                : feature,
+            ),
+          }),
+        })
+      : route.fallback();
+  });
+  await page.route(`**/api/workspace/${WORKSPACE_ID}`, (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: "{}" }),
+  );
+  await page.goto("/dashboard/settings/workspace/members");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByText("No team members yet")).toHaveCount(0);
+
+  await page.route("**/api/invitation/pending**", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        headers: jsonHeaders,
+        body: "{}",
+      });
+    return route.fallback();
+  });
+  await page.goto("/dashboard/invitations");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "No pending invitations" }),
+  ).toHaveCount(0);
+
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return path === "/api/reports" && route.request().method() === "GET"
+      ? route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          headers: jsonHeaders,
+          body: "{}",
+        })
+      : route.fallback();
+  });
+  const reportsFailure = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/reports" &&
+      response.status() === 500,
+  );
+  await page.goto("/agent/reports");
+  await reportsFailure;
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(
+    page.getByText("No saved table or chart reports yet.", { exact: false }),
+  ).toHaveCount(0);
+
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return path === "/api/projects/project-g11/work-items" &&
+      route.request().method() === "GET"
+      ? route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          headers: jsonHeaders,
+          body: "{}",
+        })
+      : route.fallback();
+  });
+  const timelineFailure = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname ===
+        "/api/projects/project-g11/work-items" && response.status() === 500,
+  );
+  await page.goto("/agent/projects/WLP/timeline");
+  await timelineFailure;
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /No .* found/ })).toHaveCount(
+    0,
+  );
+});
 
 for (const viewport of [
   { name: "desktop", width: 1440, height: 900 },

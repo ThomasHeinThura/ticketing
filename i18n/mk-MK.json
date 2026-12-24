@@ -915,7 +915,10 @@
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
 			"reportExportTitle": "Report exports",
-			"reminderLeadTimeUnitLabel": "Временска единица на потсетникот"
+			"reminderLeadTimeUnitLabel": "Временска единица на потсетникот",
+			"sectionWhatNotifies": "Што ве известува",
+			"sectionDelivery": "Испорака",
+			"sectionRules": "Правила по работен простор"
 		},
 		"preferencesPage": {
 			"title": "Преференции",
@@ -2412,7 +2415,21 @@
 			"planning": "Планирање",
 			"serviceDelivery": "Испорака на услуги",
 			"workManagement": "Управување со работата"
-		}
+		},
+		"sidebarGroups": {
+			"general": "Општо",
+			"people": "Луѓе и пристап",
+			"serviceDesk": "Сервисен центар",
+			"workflowAutomation": "Работни текови и автоматизација",
+			"timeCost": "Време и трошоци",
+			"health": "Здравје",
+			"instance": "Инстанца",
+			"identity": "Идентитет и пристап",
+			"integrations": "Интеграции и податоци"
+		},
+		"settingsSearchGroup": "Поставки",
+		"filterSettings": "Филтрирај поставки",
+		"filterSettingsPlaceholder": "Пребарај поставки"
 	},
 	"navigation": {
 		"projectViews": {
@@ -2581,7 +2598,8 @@
 				"prevTask": "Претходна {{term_work_item_one}}",
 				"openTask": "Отвори избрана {{term_work_item_one}}",
 				"quickSelectNumber": "Избери опција по број",
-				"calendarView": "Switch to calendar view"
+				"calendarView": "Switch to calendar view",
+				"filterSettings": "Фокус на филтерот за поставки (глобалното пребарување е на друго место)"
 			}
 		},
 		"inbox": {
@@ -2613,7 +2631,10 @@
 				"watchingTitle": "You are not watching anything"
 			}
 		},
-		"openNotifications": "Отвори известувања"
+		"openNotifications": "Отвори известувања",
+		"settingsSearch": {
+			"title": "Поставки"
+		}
 	},
 	"notifications": {
 		"title": "Известувања",
@@ -3377,7 +3398,8 @@
 		"actions": {
 			"acceptFor": "Accept invitation to {{workspace}}",
 			"rejectFor": "Decline invitation to {{workspace}}"
-		}
+		},
+		"loadFailed": "Поканите не можеа да се вчитаат."
 	},
 	"workspace": {
 		"projects": {
@@ -3514,7 +3536,8 @@
 		"members": {
 			"pageTitle": "Членови",
 			"inviteMember": "Покани член",
-			"you": "Ти"
+			"you": "Ти",
+			"loadFailed": "Членовите на работниот простор не можеа да се вчитаат."
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -3589,7 +3612,13 @@
 			"roleUpdateSuccess": "Улогата е ажурирана",
 			"roleUpdateError": "Неуспешно ажурирање на улогата",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "Членови ({{count}})",
+			"invitationsCount": "Покани ({{pending}} на чекање · {{expired}} истечени)",
+			"invitationFilters": "Филтри за покани",
+			"filterAll": "Сите",
+			"filterPending": "На чекање",
+			"filterExpired": "Истечени"
 		}
 	},
 	"publicProject": {

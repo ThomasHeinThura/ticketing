@@ -333,11 +333,19 @@ for (const scheme of ["light", "dark"] as const) {
         page.getByRole("heading", { level: 1, name: "Intake queue" }),
       ).toHaveCount(1);
       const content = page.getByTestId("triage-content");
+      const leadingControl = header.getByRole("button").first();
       const [headerBox, contentBox, tableBox] = await Promise.all([
         header.boundingBox(),
         content.boundingBox(),
         table.boundingBox(),
       ]);
+      const leadingBox = await leadingControl.boundingBox();
+      await expect(leadingControl).toBeVisible();
+      expect(leadingBox).not.toBeNull();
+      if (!leadingBox) throw new Error("Leading control has no bounding box");
+      expect(
+        Math.abs(leadingBox.x - ((headerBox?.x ?? 0) + 4)),
+      ).toBeLessThanOrEqual(4);
       expect(
         Math.abs((contentBox?.x ?? 0) - (headerBox?.x ?? 0)),
       ).toBeLessThanOrEqual(2);

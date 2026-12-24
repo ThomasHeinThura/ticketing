@@ -17,10 +17,10 @@ export type WorkspaceRole = WorkspaceRoleDetail & {
 export const workspaceRolesKey = (workspaceId: string | undefined) =>
   ["workspace-roles", workspaceId] as const;
 
-function useWorkspaceRoles(workspaceId: string | undefined) {
+function useWorkspaceRoles(workspaceId: string | undefined, enabled = true) {
   return useQuery<WorkspaceRole[]>({
     queryKey: workspaceRolesKey(workspaceId),
-    enabled: !!workspaceId,
+    enabled: Boolean(workspaceId) && enabled,
     queryFn: async () => (workspaceId ? await listRoles(workspaceId) : []),
   });
 }

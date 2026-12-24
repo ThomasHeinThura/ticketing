@@ -915,7 +915,10 @@
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
 			"reportExportTitle": "Report exports",
-			"reminderLeadTimeUnitLabel": "リマインダーの時間単位"
+			"reminderLeadTimeUnitLabel": "リマインダーの時間単位",
+			"sectionWhatNotifies": "通知の対象",
+			"sectionDelivery": "配信先",
+			"sectionRules": "ワークスペースごとのルール"
 		},
 		"preferencesPage": {
 			"title": "環境設定",
@@ -2407,7 +2410,21 @@
 			"planning": "計画",
 			"serviceDelivery": "サービス提供",
 			"workManagement": "作業管理"
-		}
+		},
+		"sidebarGroups": {
+			"general": "一般",
+			"people": "メンバーとアクセス",
+			"serviceDesk": "サービスデスク",
+			"workflowAutomation": "ワークフローと自動化",
+			"timeCost": "時間とコスト",
+			"health": "ヘルス",
+			"instance": "インスタンス",
+			"identity": "IDとアクセス",
+			"integrations": "連携とデータ"
+		},
+		"settingsSearchGroup": "設定",
+		"filterSettings": "設定を絞り込む",
+		"filterSettingsPlaceholder": "設定を検索"
 	},
 	"navigation": {
 		"projectViews": {
@@ -2576,7 +2593,8 @@
 				"nextTask": "次の{{term_work_item_one}}",
 				"prevTask": "前の{{term_work_item_one}}",
 				"openTask": "選択した{{term_work_item_one}}を開く",
-				"quickSelectNumber": "番号で項目を選択"
+				"quickSelectNumber": "番号で項目を選択",
+				"filterSettings": "設定フィルターに移動（全体検索は別の場所）"
 			}
 		},
 		"inbox": {
@@ -2608,7 +2626,10 @@
 				"watchingTitle": "You are not watching anything"
 			}
 		},
-		"openNotifications": "通知を開く"
+		"openNotifications": "通知を開く",
+		"settingsSearch": {
+			"title": "設定"
+		}
 	},
 	"notifications": {
 		"title": "通知",
@@ -3367,7 +3388,8 @@
 		"actions": {
 			"acceptFor": "Accept invitation to {{workspace}}",
 			"rejectFor": "Decline invitation to {{workspace}}"
-		}
+		},
+		"loadFailed": "招待を読み込めませんでした。"
 	},
 	"workspace": {
 		"projects": {
@@ -3503,7 +3525,8 @@
 		"members": {
 			"pageTitle": "メンバー",
 			"inviteMember": "メンバーを招待",
-			"you": "あなた"
+			"you": "あなた",
+			"loadFailed": "ワークスペースのメンバーを読み込めませんでした。"
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -3578,7 +3601,13 @@
 			"roleUpdateSuccess": "ロールを更新しました",
 			"roleUpdateError": "ロールの更新に失敗しました",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "メンバー（{{count}}）",
+			"invitationsCount": "招待（保留中 {{pending}} 件・期限切れ {{expired}} 件）",
+			"invitationFilters": "招待の絞り込み",
+			"filterAll": "すべて",
+			"filterPending": "保留中",
+			"filterExpired": "期限切れ"
 		}
 	},
 	"publicProject": {

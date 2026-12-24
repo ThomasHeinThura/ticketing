@@ -741,7 +741,8 @@
 				"nextTask": "Następne {{term_work_item_one}}",
 				"prevTask": "Poprzednie {{term_work_item_one}}",
 				"openTask": "Otwórz zaznaczone {{term_work_item_one}}",
-				"quickSelectNumber": "Wybierz opcję numerem"
+				"quickSelectNumber": "Wybierz opcję numerem",
+				"filterSettings": "Przejdź do filtra ustawień (wyszukiwanie globalne jest gdzie indziej)"
 			}
 		},
 		"inbox": {
@@ -773,7 +774,10 @@
 				"watchingTitle": "You are not watching anything"
 			}
 		},
-		"openNotifications": "Otwórz powiadomienia"
+		"openNotifications": "Otwórz powiadomienia",
+		"settingsSearch": {
+			"title": "Ustawienia"
+		}
 	},
 	"notifications": {
 		"title": "Powiadomienia",
@@ -983,7 +987,8 @@
 		"members": {
 			"pageTitle": "Członkowie",
 			"inviteMember": "Zaproś członka",
-			"you": "Ty"
+			"you": "Ty",
+			"loadFailed": "Nie udało się wczytać członków obszaru roboczego."
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -1058,7 +1063,13 @@
 			"roleUpdateSuccess": "Rola zaktualizowana",
 			"roleUpdateError": "Nie udało się zaktualizować roli",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "Członkowie ({{count}})",
+			"invitationsCount": "Zaproszenia ({{pending}} oczekujące · {{expired}} wygasłe)",
+			"invitationFilters": "Filtry zaproszeń",
+			"filterAll": "Wszystkie",
+			"filterPending": "Oczekujące",
+			"filterExpired": "Wygasłe"
 		}
 	},
 	"publicProject": {
@@ -1130,7 +1141,8 @@
 		"actions": {
 			"acceptFor": "Accept invitation to {{workspace}}",
 			"rejectFor": "Decline invitation to {{workspace}}"
-		}
+		},
+		"loadFailed": "Nie udało się wczytać zaproszeń."
 	},
 	"activity": {
 		"assignedTo": "przypisał(a) {{term_work_item_one}} użytkownikowi {{name}}",
@@ -2015,7 +2027,10 @@
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
 			"reportExportTitle": "Report exports",
-			"reminderLeadTimeUnitLabel": "Jednostka czasu przypomnienia"
+			"reminderLeadTimeUnitLabel": "Jednostka czasu przypomnienia",
+			"sectionWhatNotifies": "Co wysyła Ci powiadomienia",
+			"sectionDelivery": "Dostarczanie",
+			"sectionRules": "Zasady dla obszaru roboczego"
 		},
 		"preferences": "Preferencje",
 		"security": "Bezpieczeństwo",
@@ -3183,7 +3198,21 @@
 			"planning": "Planowanie",
 			"serviceDelivery": "Świadczenie usług",
 			"workManagement": "Zarządzanie pracą"
-		}
+		},
+		"sidebarGroups": {
+			"general": "Ogólne",
+			"people": "Osoby i dostęp",
+			"serviceDesk": "Centrum usług",
+			"workflowAutomation": "Przepływy pracy i automatyzacja",
+			"timeCost": "Czas i koszty",
+			"health": "Stan",
+			"instance": "Instancja",
+			"identity": "Tożsamość i dostęp",
+			"integrations": "Integracje i dane"
+		},
+		"settingsSearchGroup": "Ustawienia",
+		"filterSettings": "Filtruj ustawienia",
+		"filterSettingsPlaceholder": "Szukaj ustawień"
 	},
 	"tasks": {
 		"assignee": {

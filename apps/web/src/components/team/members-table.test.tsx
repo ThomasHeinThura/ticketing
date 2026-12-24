@@ -56,7 +56,12 @@ vi.mock("@/lib/toast", () => ({
 }));
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, values?: { pending?: number; expired?: number }) =>
+      key === "team:membersTable.invitationsCount"
+        ? `${values?.pending} pending · ${values?.expired} expired`
+        : key,
+  }),
 }));
 
 vi.mock("@/lib/format", () => ({
@@ -219,6 +224,31 @@ describe("MembersTable remove member", () => {
 });
 
 describe("MembersTable pending invitation row menu", () => {
+  it("counts expired invitations separately and keeps them in All only", () => {
+    const expiredInvitation = {
+      ...pendingInvitation,
+      id: "invite-expired",
+      expiresAt: pastExpiresAt,
+    } as unknown as WorkspaceUserInvitation;
+    render(
+      <MembersTable
+        workspaceId="workspace-1"
+        invitations={[expiredInvitation]}
+        users={[] as WorkspaceUser[]}
+      />,
+    );
+    expect(screen.getByText("0 pending · 1 expired")).toBeVisible();
+    expect(screen.getByText(expiredInvitation.email)).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("tab", { name: "team:membersTable.filterPending" }),
+    );
+    expect(screen.queryByText(expiredInvitation.email)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("tab", { name: "team:membersTable.filterExpired" }),
+    );
+    expect(screen.getByText(expiredInvitation.email)).toBeVisible();
+  });
+
   it("awaits the copy-link endpoint and copies the server-returned link when 'Copy link' is clicked", async () => {
     const serverLink =
       "https://agent.example.test/invitation/accept/invite-1?server=1";

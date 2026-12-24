@@ -1,5 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Button,
   Command,
   CommandCollection,
@@ -20,7 +23,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@taskdesk/ui";
-import { Link2, Search, X } from "lucide-react";
+import { Link2, RefreshCw, Search, X } from "lucide-react";
 import { Fragment, memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
@@ -78,7 +81,11 @@ function TaskRelations({
     "blocks" | "related"
   >("related");
 
-  const { data: relations = [] } = useGetTaskRelations(taskId);
+  const {
+    data: relations = [],
+    isError,
+    refetch,
+  } = useGetTaskRelations(taskId);
   // The full project-task query is only needed while the relation picker is
   // open. Keeping it active on the detail page makes every task-field update
   // refresh and publish the entire project list, even though the closed panel
@@ -379,11 +386,26 @@ function TaskRelations({
           </div>
         ))}
 
-        {totalCount === 0 && (
+        {isError ? (
+          <Alert variant="error" className="mx-2">
+            <AlertTitle>{t("common:error.title")}</AlertTitle>
+            <AlertDescription>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => void refetch()}
+              >
+                <RefreshCw aria-hidden="true" />
+                {t("common:actions.tryAgain")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : totalCount === 0 ? (
           <p className="text-xs text-muted-foreground px-2 py-1">
             {t("tasksExtra:relations.empty")}
           </p>
-        )}
+        ) : null}
       </RelationsSection>
 
       <CommandDialog open={commandOpen} onOpenChange={setCommandOpen}>

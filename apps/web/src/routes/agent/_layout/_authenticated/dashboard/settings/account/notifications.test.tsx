@@ -20,7 +20,7 @@ vi.mock("@/components/account/canonical-mention-preference", () => ({
   CanonicalMentionPreference: () => null,
 }));
 vi.mock("@/components/account/notification-preferences-settings", () => ({
-  NotificationPreferencesSettings: () => null,
+  NotificationPreferencesSettings: () => <p>Notification preferences</p>,
 }));
 vi.mock("@/components/account/quiet-hours-preference", () => ({
   QuietHoursPreference: () => null,
@@ -30,7 +30,19 @@ it("mounts staff notification history by target only", async () => {
   const Page = (Route as unknown as { component: ComponentType }).component;
   render(<Page />);
   await screen.findByText("Notification history");
+  await screen.findByText("Notification preferences");
   expect(mocks.history).toHaveBeenCalledWith({
     target: { kind: "self", audience: "staff", section: "notifications" },
   });
+  expect(document.querySelectorAll("#what-notifies-you")).toHaveLength(1);
+  const sectionIds = Array.from(
+    document.querySelectorAll("section[id]"),
+    (section) => section.id,
+  );
+  expect(sectionIds.length).toBe(new Set(sectionIds).size);
+  expect(
+    screen.getAllByRole("heading", {
+      name: "settings:notificationsPage.sectionWhatNotifies",
+    }),
+  ).toHaveLength(1);
 });

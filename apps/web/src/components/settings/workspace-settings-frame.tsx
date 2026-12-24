@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   Button,
@@ -34,200 +33,190 @@ import {
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
-import SettingsSidebar from "@/components/SettingsSidebar";
-import { isForbiddenError } from "@/components/settings/settings-access";
+import SettingsSidebar, {
+  useSettingsSidebarFilter,
+} from "@/components/SettingsSidebar";
 import { SETTINGS_CONTENT_ID } from "@/components/settings/settings-content-id";
-import { getWorkflows } from "@/fetchers/workflow";
-import useWorkspaceFeatures from "@/hooks/queries/feature-flag/use-workspace-features";
-import { useServiceCalendars } from "@/hooks/queries/service-calendar/use-service-calendars";
-import useWorkspaceRoles from "@/hooks/queries/workspace/use-workspace-roles";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
+import { useWorkspaceSettingsAccess } from "@/hooks/use-workspace-settings-access";
 import { cn } from "@/lib/cn";
 import { getInitials } from "@/lib/get-initials";
 import { routes } from "@/lib/routes";
+import {
+  isSettingsDestinationVisible,
+  settingsRegistry,
+} from "@/lib/settings-registry";
 
 export function WorkspaceSettingsFrame({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
-  const {
-    workspace,
-    role,
-    canManageWorkspaceSettings,
-    canManageRequestTypes,
-    canManageWebhooks,
-    canManageOrganisations,
-    canInviteUsers,
-    canManageRates,
-    canLogTime,
-  } = useWorkspacePermission();
+  const { workspace, role } = useWorkspacePermission();
   const location = useLocation();
-  const canSettings = canManageWorkspaceSettings();
-  const canRequestTypes = canManageRequestTypes();
-  const canWebhooks = canManageWebhooks();
-  const canInvite = canInviteUsers();
-  const canOrganisations = canManageOrganisations();
-  const canRates = canManageRates();
-  // P4R2-M1: SLA policies and service calendars are `feature.sla` settings; off (or still
-  // loading) they are not offered, like every other flagged area.
-  const workspaceFeatures = useWorkspaceFeatures(workspace?.id);
-  const slaOn = workspaceFeatures.isOn("feature.sla");
-  // These are read surfaces. Reuse their existing read queries to distinguish permission from
-  // management, including custom roles; a transient failure is not a permission denial.
-  const rolesRead = useWorkspaceRoles(workspace?.id);
-  const workflowRead = useQuery({
-    queryKey: ["workflows", workspace?.id],
-    queryFn: () => getWorkflows(workspace?.id ?? ""),
-    enabled: Boolean(workspace?.id),
-    retry: false,
-  });
-  const calendarRead = useServiceCalendars(
-    workspace?.id ?? "",
-    undefined,
-    slaOn,
-  );
-  const mayRead = (query: {
-    isSuccess: boolean;
-    isError: boolean;
-    error: unknown;
-  }) => {
-    const status = (query.error as { status?: unknown } | null)?.status;
-    return (
-      query.isSuccess ||
-      (query.isError && !isForbiddenError(query.error) && status !== 404)
-    );
-  };
-  const canReadWorkspace = mayRead(rolesRead);
-  const canReadWorkflows = mayRead(workflowRead);
-  const canReadCalendars = slaOn && mayRead(calendarRead);
+  const sidebarFilter = useSettingsSidebarFilter();
+  const access = useWorkspaceSettingsAccess(workspace?.id, { enabled: true });
   const allMenuItems = [
     {
       title: t("settings:workspaceGeneral.title"),
       url: "/dashboard/settings/workspace/general",
       icon: Settings,
-      visible: canReadWorkspace,
+      visible: access["workspace.read"],
     },
     {
       title: t("settings:workspaceFeatures.title"),
       url: routes.workspaceFeatures.path,
       icon: SlidersHorizontal,
-      visible: canSettings,
+      visible: access["workspace.settings"],
     },
     {
       title: t("settings:terminology.title", { defaultValue: "Terminology" }),
       url: routes.workspaceTerminology.path,
       icon: Languages,
-      visible: canSettings,
+      visible: access["workspace.settings"],
     },
     {
       title: t("settings:workspaceRoles.title", { defaultValue: "Roles" }),
       url: "/dashboard/settings/workspace/roles",
       icon: Shield,
-      visible: canReadWorkspace,
+      visible: access["workspace.read"],
     },
     {
       title: t("settings:workspaceLabels.title", { defaultValue: "Labels" }),
       url: "/dashboard/settings/workspace/labels",
       icon: Tag,
-      visible: canReadWorkspace,
+      visible: access["workspace.read"],
     },
     {
       title: t("settings:cannedResponses.title"),
       url: "/dashboard/settings/workspace/canned-responses",
       icon: MessageSquareText,
-      visible: canSettings,
+      visible: access["workspace.settings"],
     },
     {
       title: t("settings:workItemTemplates.title"),
       url: "/dashboard/settings/workspace/work-item-templates",
       icon: LayoutTemplate,
-      visible: canSettings,
+      visible: access["workspace.settings"],
     },
     {
       title: t("serviceCalendars:list.title"),
       url: "/dashboard/settings/workspace/calendars",
       icon: CalendarDays,
-      visible: canReadCalendars,
+      visible: access["feature.sla"],
     },
     {
       title: t("slaPolicies:list.title"),
       url: "/dashboard/settings/workspace/sla-policies",
       icon: Timer,
-      visible: canReadCalendars,
+      visible: access["feature.sla"],
     },
     {
       title: t("requestTypes:title"),
       url: "/dashboard/settings/workspace/request-types",
       icon: Inbox,
-      visible: canRequestTypes,
+      visible: access["request-types.manage"],
     },
     {
       title: t("settings:workspaceStateTemplates.navTitle"),
       url: routes.workspaceStates.path,
       icon: Columns3,
-      visible: canSettings,
+      visible: access["workspace.settings"],
     },
     {
       title: t("settings:workflows.title"),
       url: "/dashboard/settings/workspace/workflows",
       icon: Workflow,
-      visible: canReadWorkflows,
+      visible: access["workspace.workflows"],
     },
     {
       // Role changes, removal and invites are gated inside the readable members list.
       title: t("navigation:sidebar.members"),
       url: routes.workspaceMembers.path,
       icon: UserCog,
-      visible: canReadWorkspace,
+      visible: access["workspace.read"],
     },
     {
       title: t("teams:list.title"),
       url: "/dashboard/settings/workspace/teams",
       icon: Users,
-      visible: canReadWorkspace,
+      visible: access["workspace.read"],
     },
     {
       title: t("timeTracking:activities.title"),
       url: "/dashboard/settings/workspace/time-activities",
       icon: Clock,
-      visible: canLogTime(),
+      visible: access["time.log"],
     },
     {
       title: t("timeTracking:rates.title"),
       url: "/dashboard/settings/workspace/rates",
       icon: PiggyBank,
-      visible: canRates,
+      visible: access["time.rates"],
     },
     {
       title: t("customFields:list.title"),
       url: "/dashboard/settings/workspace/custom-fields",
       icon: SlidersHorizontal,
-      visible: canReadWorkspace,
+      visible: access["workspace.read"],
     },
     {
       title: t("customerInvitations:title"),
       url: "/dashboard/settings/workspace/customer-invitations",
       icon: UserPlus,
-      visible: canInvite,
+      visible: access["workspace.invite"],
     },
     {
       title: t("customerOrganisations:title"),
       url: routes.customerOrganisations.path,
       icon: Building2,
-      visible: canOrganisations,
+      visible: access["workspace.organisations"],
     },
     {
       title: t("automations:workspace.title"),
       url: "/dashboard/settings/workspace/automations",
       icon: Zap,
-      visible: canSettings,
+      visible: access["workspace.settings"],
     },
     {
       title: t("webhooks:list.title"),
       url: "/dashboard/settings/workspace/webhooks",
       icon: Webhook,
-      visible: canWebhooks,
+      visible: access["workspace.webhooks"],
     },
   ];
-  const menuItems = allMenuItems.filter((item) => item.visible);
+  const menuItems = settingsRegistry
+    .filter((entry) => entry.scope === "workspace")
+    .flatMap((entry) => {
+      const item = allMenuItems.find(
+        (candidate) => candidate.url === entry.path,
+      );
+      return item &&
+        isSettingsDestinationVisible(entry, {
+          [entry.requires]: item?.visible,
+        })
+        ? [
+            {
+              ...item,
+              title: t(entry.titleKey),
+              url: entry.path,
+              group: entry.group,
+            },
+          ]
+        : [];
+    });
+  const groups = [
+    ...new Set(
+      settingsRegistry
+        .filter((entry) => entry.scope === "workspace")
+        .map((entry) => entry.group),
+    ),
+  ].map((title) => ({
+    title,
+    items: menuItems.filter(
+      (item) =>
+        item.group === title &&
+        (!sidebarFilter ||
+          item.title.toLocaleLowerCase().includes(sidebarFilter)),
+    ),
+  }));
   const isActivePath = (path: string) =>
     location.pathname === path || location.pathname.startsWith(`${path}/`);
   const workspaceInitials = getInitials(workspace?.name, "WS");
@@ -257,36 +246,43 @@ export function WorkspaceSettingsFrame({ children }: { children: ReactNode }) {
           </div>
 
           <nav aria-label={t("navigation:page.settingsWorkspaceTab")}>
-            <SidebarGroup className="gap-1 p-1">
-              <SidebarGroupLabel className="h-7 px-2 text-xs uppercase tracking-wide text-sidebar-foreground">
-                {t("navigation:page.settingsWorkspaceTab")}
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-0.5">
-                  {menuItems.map((item) => {
-                    const active = isActivePath(item.url);
-                    return (
-                      <SidebarMenuItem key={item.title}>
-                        <Button
-                          render={<Link to={item.url} />}
-                          variant="ghost"
-                          size="sm"
-                          aria-current={active ? "page" : undefined}
-                          className={cn(
-                            "h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-sm font-normal text-sidebar-foreground",
-                            active &&
-                              "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
-                          )}
-                        >
-                          <item.icon className="h-4 w-4" aria-hidden="true" />
-                          <span>{item.title}</span>
-                        </Button>
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
+            {groups
+              .filter((group) => group.items.length > 0)
+              .map((group) => (
+                <SidebarGroup key={group.title} className="gap-1 p-1">
+                  <SidebarGroupLabel className="h-7 px-2 text-xs uppercase tracking-wide text-sidebar-foreground">
+                    {t(`settings:sidebarGroups.${group.title}`)}
+                  </SidebarGroupLabel>
+                  <SidebarGroupContent>
+                    <SidebarMenu className="gap-0.5">
+                      {group.items.map((item) => {
+                        const active = isActivePath(item.url);
+                        return (
+                          <SidebarMenuItem key={item.title}>
+                            <Button
+                              render={<Link to={item.url} />}
+                              variant="ghost"
+                              size="sm"
+                              aria-current={active ? "page" : undefined}
+                              className={cn(
+                                "h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-sm font-normal text-sidebar-foreground",
+                                active &&
+                                  "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                              )}
+                            >
+                              <item.icon
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
+                              <span>{item.title}</span>
+                            </Button>
+                          </SidebarMenuItem>
+                        );
+                      })}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </SidebarGroup>
+              ))}
           </nav>
         </div>
       </SettingsSidebar>

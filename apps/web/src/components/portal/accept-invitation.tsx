@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
   Input,
+  Label,
   LoadingStatus,
   Skeleton,
   useDelayedPending,
@@ -244,11 +245,8 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
     body = (
       <form className="space-y-4" onSubmit={submitSignUp}>
         <p className="text-sm">{t("accept.signUpHint")}</p>
-        <label
-          className="block space-y-2 text-sm font-medium"
-          htmlFor="invite-name"
-        >
-          {t("accept.nameLabel")}
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="invite-name">{t("accept.nameLabel")}</Label>
           <Input
             id="invite-name"
             autoComplete="name"
@@ -256,12 +254,9 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
             onChange={(event) => setName(event.target.value)}
             required
           />
-        </label>
-        <label
-          className="block space-y-2 text-sm font-medium"
-          htmlFor="invite-email"
-        >
-          {t("accept.emailLabel")}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="invite-email">{t("accept.emailLabel")}</Label>
           <Input
             id="invite-email"
             type="email"
@@ -270,12 +265,9 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
             onChange={(event) => setEmail(event.target.value)}
             required
           />
-        </label>
-        <label
-          className="block space-y-2 text-sm font-medium"
-          htmlFor="invite-password"
-        >
-          {t("accept.passwordLabel")}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="invite-password">{t("accept.passwordLabel")}</Label>
           <Input
             id="invite-password"
             type="password"
@@ -285,7 +277,7 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
             onChange={(event) => setPassword(event.target.value)}
             required
           />
-        </label>
+        </div>
         <Button className="w-full" type="submit" disabled={signUp.isPending}>
           {signUp.isPending
             ? t("accept.creatingAccount")

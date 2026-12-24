@@ -3558,6 +3558,15 @@
 						},
 						"reminderLeadTimeUnitLabel": {
 							"type": "string"
+						},
+						"sectionWhatNotifies": {
+							"type": "string"
+						},
+						"sectionDelivery": {
+							"type": "string"
+						},
+						"sectionRules": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -3668,7 +3677,10 @@
 						"reportExportSave",
 						"reportExportSaved",
 						"reportExportSaveFailed",
-						"reminderLeadTimeUnitLabel"
+						"reminderLeadTimeUnitLabel",
+						"sectionWhatNotifies",
+						"sectionDelivery",
+						"sectionRules"
 					]
 				},
 				"preferencesPage": {
@@ -9741,6 +9753,59 @@
 						}
 					},
 					"required": ["twoFactor", "signInMethods"]
+				},
+				"sidebarGroups": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"general": {
+							"type": "string"
+						},
+						"people": {
+							"type": "string"
+						},
+						"serviceDesk": {
+							"type": "string"
+						},
+						"workflowAutomation": {
+							"type": "string"
+						},
+						"timeCost": {
+							"type": "string"
+						},
+						"health": {
+							"type": "string"
+						},
+						"instance": {
+							"type": "string"
+						},
+						"identity": {
+							"type": "string"
+						},
+						"integrations": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"general",
+						"people",
+						"serviceDesk",
+						"workflowAutomation",
+						"timeCost",
+						"health",
+						"instance",
+						"identity",
+						"integrations"
+					]
+				},
+				"settingsSearchGroup": {
+					"type": "string"
+				},
+				"filterSettings": {
+					"type": "string"
+				},
+				"filterSettingsPlaceholder": {
+					"type": "string"
 				}
 			},
 			"required": [
@@ -9796,7 +9861,11 @@
 				"mcpConsent",
 				"featureFlagGroups",
 				"featureFlagFilter",
-				"accountSecurityGroups"
+				"accountSecurityGroups",
+				"sidebarGroups",
+				"settingsSearchGroup",
+				"filterSettings",
+				"filterSettingsPlaceholder"
 			]
 		},
 		"navigation": {
@@ -10451,6 +10520,9 @@
 								},
 								"quickSelectNumber": {
 									"type": "string"
+								},
+								"filterSettings": {
+									"type": "string"
 								}
 							},
 							"required": [
@@ -10469,7 +10541,8 @@
 								"nextTask",
 								"prevTask",
 								"openTask",
-								"quickSelectNumber"
+								"quickSelectNumber",
+								"filterSettings"
 							]
 						}
 					},
@@ -10618,6 +10691,16 @@
 				},
 				"openNotifications": {
 					"type": "string"
+				},
+				"settingsSearch": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"title": {
+							"type": "string"
+						}
+					},
+					"required": ["title"]
 				}
 			},
 			"required": [
@@ -10636,7 +10719,8 @@
 				"keyboardShortcuts",
 				"inbox",
 				"myWork",
-				"openNotifications"
+				"openNotifications",
+				"settingsSearch"
 			]
 		},
 		"notifications": {
@@ -13916,6 +14000,9 @@
 						"rejectError",
 						"rejectSuccess"
 					]
+				},
+				"loadFailed": {
+					"type": "string"
 				}
 			},
 			"required": [
@@ -13929,7 +14016,8 @@
 				"skipForNow",
 				"table",
 				"actions",
-				"toast"
+				"toast",
+				"loadFailed"
 			]
 		},
 		"workspace": {
@@ -14473,9 +14561,12 @@
 						},
 						"you": {
 							"type": "string"
+						},
+						"loadFailed": {
+							"type": "string"
 						}
 					},
-					"required": ["pageTitle", "inviteMember", "you"]
+					"required": ["pageTitle", "inviteMember", "you", "loadFailed"]
 				},
 				"invitations": {
 					"type": "object",
@@ -14739,6 +14830,42 @@
 						},
 						"resendInvalidRole": {
 							"type": "string"
+						},
+						"membersCount": {
+							"type": "string"
+						},
+						"membersCount_zero": {
+							"type": "string"
+						},
+						"membersCount_one": {
+							"type": "string"
+						},
+						"membersCount_two": {
+							"type": "string"
+						},
+						"membersCount_few": {
+							"type": "string"
+						},
+						"membersCount_many": {
+							"type": "string"
+						},
+						"membersCount_other": {
+							"type": "string"
+						},
+						"invitationsCount": {
+							"type": "string"
+						},
+						"invitationFilters": {
+							"type": "string"
+						},
+						"filterAll": {
+							"type": "string"
+						},
+						"filterPending": {
+							"type": "string"
+						},
+						"filterExpired": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -14766,7 +14893,12 @@
 						"roleUpdateSuccess",
 						"roleUpdateError",
 						"joinedOn",
-						"resendInvalidRole"
+						"resendInvalidRole",
+						"invitationsCount",
+						"invitationFilters",
+						"filterAll",
+						"filterPending",
+						"filterExpired"
 					]
 				}
 			},

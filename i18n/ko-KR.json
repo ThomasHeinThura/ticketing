@@ -915,7 +915,10 @@
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
 			"reportExportTitle": "Report exports",
-			"reminderLeadTimeUnitLabel": "알림 시간 단위"
+			"reminderLeadTimeUnitLabel": "알림 시간 단위",
+			"sectionWhatNotifies": "알림 항목",
+			"sectionDelivery": "전달 위치",
+			"sectionRules": "워크스페이스별 규칙"
 		},
 		"preferencesPage": {
 			"title": "환경설정",
@@ -2407,7 +2410,21 @@
 			"planning": "계획",
 			"serviceDelivery": "서비스 제공",
 			"workManagement": "업무 관리"
-		}
+		},
+		"sidebarGroups": {
+			"general": "일반",
+			"people": "사용자 및 액세스",
+			"serviceDesk": "서비스 데스크",
+			"workflowAutomation": "워크플로 및 자동화",
+			"timeCost": "시간 및 비용",
+			"health": "상태",
+			"instance": "인스턴스",
+			"identity": "ID 및 액세스",
+			"integrations": "통합 및 데이터"
+		},
+		"settingsSearchGroup": "설정",
+		"filterSettings": "설정 필터",
+		"filterSettingsPlaceholder": "설정 검색"
 	},
 	"navigation": {
 		"projectViews": {
@@ -2576,7 +2593,8 @@
 				"nextTask": "다음 {{term_work_item_one}}",
 				"prevTask": "이전 {{term_work_item_one}}",
 				"openTask": "선택한 {{term_work_item_one}} 열기",
-				"quickSelectNumber": "번호로 옵션 선택"
+				"quickSelectNumber": "번호로 옵션 선택",
+				"filterSettings": "설정 필터에 포커스 (전체 검색은 다른 곳)"
 			}
 		},
 		"inbox": {
@@ -2608,7 +2626,10 @@
 				"watchingTitle": "You are not watching anything"
 			}
 		},
-		"openNotifications": "알림 열기"
+		"openNotifications": "알림 열기",
+		"settingsSearch": {
+			"title": "설정"
+		}
 	},
 	"notifications": {
 		"title": "알림",
@@ -3367,7 +3388,8 @@
 		"actions": {
 			"acceptFor": "Accept invitation to {{workspace}}",
 			"rejectFor": "Decline invitation to {{workspace}}"
-		}
+		},
+		"loadFailed": "초대를 불러오지 못했습니다."
 	},
 	"workspace": {
 		"projects": {
@@ -3503,7 +3525,8 @@
 		"members": {
 			"pageTitle": "멤버",
 			"inviteMember": "멤버 초대",
-			"you": "나"
+			"you": "나",
+			"loadFailed": "워크스페이스 멤버를 불러오지 못했습니다."
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -3578,7 +3601,13 @@
 			"roleUpdateSuccess": "역할이 업데이트되었습니다",
 			"roleUpdateError": "역할 업데이트에 실패했습니다",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "멤버 ({{count}})",
+			"invitationsCount": "초대 (대기 {{pending}} · 만료 {{expired}})",
+			"invitationFilters": "초대 필터",
+			"filterAll": "전체",
+			"filterPending": "대기",
+			"filterExpired": "만료"
 		}
 	},
 	"publicProject": {

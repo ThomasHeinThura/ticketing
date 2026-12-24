@@ -2,6 +2,8 @@ import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { client } from "@taskdesk/libs";
 import {
+  Alert,
+  AlertDescription,
   Button,
   Dialog,
   DialogClose,
@@ -187,7 +189,7 @@ function InviteTeamMemberModal({ open, onClose }: Props) {
 
         {results.length > 0 ? (
           <>
-            <DialogPanel className="space-y-3">
+            <DialogPanel className="flex flex-col gap-4">
               {results.map((result) => (
                 <div key={result.email}>
                   <p className="font-medium break-all">{result.email}</p>
@@ -201,9 +203,11 @@ function InviteTeamMemberModal({ open, onClose }: Props) {
                       expiresAt={result.invitation.expiresAt}
                     />
                   ) : (
-                    <p role="alert">
-                      {t(`team:inviteModal.bulkResult.${result.error}`)}
-                    </p>
+                    <Alert variant="error" role="alert">
+                      <AlertDescription>
+                        {t(`team:inviteModal.bulkResult.${result.error}`)}
+                      </AlertDescription>
+                    </Alert>
                   )}
                 </div>
               ))}
@@ -217,7 +221,7 @@ function InviteTeamMemberModal({ open, onClose }: Props) {
         ) : (
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="contents">
-              <DialogPanel>
+              <DialogPanel className="flex flex-col gap-4">
                 <NoEmailNotice />
                 <FormField
                   control={form.control}
@@ -262,7 +266,11 @@ function InviteTeamMemberModal({ open, onClose }: Props) {
                         />
                       </FormControl>
                       {roles.isError && (
-                        <p role="alert">{t("team:inviteModal.rolesError")}</p>
+                        <Alert variant="error" role="alert">
+                          <AlertDescription>
+                            {t("team:inviteModal.rolesError")}
+                          </AlertDescription>
+                        </Alert>
                       )}
                       <FormMessage />
                     </FormItem>

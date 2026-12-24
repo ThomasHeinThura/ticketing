@@ -915,7 +915,10 @@
 			"reportExportSave": "Save export preference",
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
-			"reminderLeadTimeUnitLabel": "Reminder time unit"
+			"reminderLeadTimeUnitLabel": "Reminder time unit",
+			"sectionWhatNotifies": "What notifies you",
+			"sectionDelivery": "Where it's delivered",
+			"sectionRules": "Per-workspace rules"
 		},
 		"preferencesPage": {
 			"title": "Preferences",
@@ -2412,7 +2415,21 @@
 		"accountSecurityGroups": {
 			"twoFactor": "Two-factor authentication",
 			"signInMethods": "Sign-in methods"
-		}
+		},
+		"sidebarGroups": {
+			"general": "General",
+			"people": "People & access",
+			"serviceDesk": "Service desk",
+			"workflowAutomation": "Workflow & automation",
+			"timeCost": "Time & cost",
+			"health": "Health",
+			"instance": "Instance",
+			"identity": "Identity & access",
+			"integrations": "Integrations & data"
+		},
+		"settingsSearchGroup": "Settings",
+		"filterSettings": "Filter settings",
+		"filterSettingsPlaceholder": "Search settings"
 	},
 	"navigation": {
 		"projectViews": {
@@ -2581,7 +2598,8 @@
 				"nextTask": "Next {{term_work_item_one}}",
 				"prevTask": "Previous {{term_work_item_one}}",
 				"openTask": "Open selected {{term_work_item_one}}",
-				"quickSelectNumber": "Select option by number"
+				"quickSelectNumber": "Select option by number",
+				"filterSettings": "Focus settings filter (global search elsewhere)"
 			}
 		},
 		"inbox": {
@@ -2613,7 +2631,10 @@
 			"kindCab": "CAB",
 			"kindCustomer": "Customer"
 		},
-		"openNotifications": "Open notifications"
+		"openNotifications": "Open notifications",
+		"settingsSearch": {
+			"title": "Settings"
+		}
 	},
 	"notifications": {
 		"title": "Notifications",
@@ -3377,7 +3398,8 @@
 			"acceptSuccess": "Invitation accepted! Welcome to the team.",
 			"rejectError": "Failed to reject invitation",
 			"rejectSuccess": "Invitation rejected"
-		}
+		},
+		"loadFailed": "Could not load pending invitations."
 	},
 	"workspace": {
 		"projects": {
@@ -3514,7 +3536,8 @@
 		"members": {
 			"pageTitle": "Members",
 			"inviteMember": "Invite member",
-			"you": "You"
+			"you": "You",
+			"loadFailed": "Could not load workspace members."
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -3589,7 +3612,13 @@
 			"roleUpdateSuccess": "Role updated",
 			"roleUpdateError": "Failed to update role",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "Members ({{count}})",
+			"invitationsCount": "Invitations ({{pending}} pending · {{expired}} expired)",
+			"invitationFilters": "Invitation filters",
+			"filterAll": "All",
+			"filterPending": "Pending",
+			"filterExpired": "Expired"
 		}
 	},
 	"publicProject": {

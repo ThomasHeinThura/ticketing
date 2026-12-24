@@ -19,7 +19,6 @@
 		"apps/web/src/components/god-mode/oidc-group-mappings-settings.tsx": 4,
 		"apps/web/src/components/god-mode/scim-group-mappings-settings.tsx": 4,
 		"apps/web/src/components/pending-action/pending-action-approval.tsx": 3,
-		"apps/web/src/components/portal/accept-invitation.tsx": 3,
 		"apps/web/src/components/portal/portal-user-menu.tsx": 1,
 		"apps/web/src/components/portal/requests/portal-reply-form.tsx": 1,
 		"apps/web/src/components/project/default-comment-visibility-setting.tsx": 1,
@@ -43,7 +42,6 @@
 		"apps/web/src/components/shared/modals/create-task-presentation.tsx": 1,
 		"apps/web/src/components/shared/modals/project-kind-fields.tsx": 1,
 		"apps/web/src/components/sla-policy/sla-policy-editor.tsx": 3,
-		"apps/web/src/components/team/invite-team-member-modal.tsx": 2,
 		"apps/web/src/components/work-item/create-work-item-label-picker.tsx": 1,
 		"apps/web/src/components/work-item/work-item-actions.tsx": 1,
 		"apps/web/src/components/work-item/work-item-activity.tsx": 1,
@@ -68,5 +66,6 @@
 		"apps/web/src/routes/portal/catalogue.tsx": 3,
 		"apps/web/src/routes/portal/sign-in.tsx": 3
 	},
+	"L5": {},
 	"L6": {}
 }

@@ -84,6 +84,7 @@ export const WORK_ROUTE_GATED_SURFACES = [
   "/components/shared/modals/create-workspace-modal.tsx",
   "/components/nav-projects-options-popover.tsx",
   "/components/nav-projects-item-menu.tsx",
+  "/components/command-palette/command-palette-settings-items.tsx",
 ] as const;
 
 /**

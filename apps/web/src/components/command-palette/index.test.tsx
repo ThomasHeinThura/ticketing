@@ -5,7 +5,13 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import type { ChangeEventHandler, PropsWithChildren, ReactNode } from "react";
+import {
+  type ChangeEventHandler,
+  type PropsWithChildren,
+  type ReactNode,
+  StrictMode,
+  useState,
+} from "react";
 import {
   afterEach,
   beforeAll,
@@ -26,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   preloadRoute: vi.fn().mockResolvedValue(undefined),
   sessionRole: undefined as string | undefined,
   activeOrganizationId: "w1" as string | null,
+  activeWorkspaceId: "w1" as string,
   workspaces: [{ id: "w1" }, { id: "w2" }] as Array<{ id: string }>,
   refetchWorkspaces: vi.fn(),
   activateWorkspace: vi.fn((_workspaceId: string) =>
@@ -36,7 +43,7 @@ const mocks = vi.hoisted(() => ({
     data: { results: [] as Array<Record<string, string>> },
   })),
   // The router match the palette reads the current project from.
-  params: {} as { projectKey?: string },
+  params: {} as { projectKey?: string; projectId?: string },
   projectByKey: vi.fn(),
   routeProject: undefined as
     | { id: string; workspaceId: string; slug: string }
@@ -47,6 +54,20 @@ const mocks = vi.hoisted(() => ({
   canCreateProject: true,
   checkingProjectPermissions: false,
   checkingPermissions: false,
+  featureSla: true,
+  settingsAccess: {
+    workspace: false,
+    webhooks: false,
+    requestTypes: false,
+    organisations: false,
+    rates: false,
+    logTime: false,
+    budgets: false,
+    projectSettings: false,
+    workspaceRead: true,
+    workflowRead: true,
+    calendarRead: true,
+  },
   // What the mocked shared create dialog was last given.
   createClose: undefined as undefined | (() => void),
   createFinalFocus: undefined as undefined | (() => HTMLElement | false),
@@ -94,7 +115,10 @@ vi.mock("@/components/project-list/projects-page", () => {
 });
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: "en-US" },
+  }),
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
 
@@ -117,7 +141,7 @@ vi.mock("@/lib/auth-client", () => ({
 }));
 
 vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
-  default: () => ({ data: { id: "w1" } }),
+  default: () => ({ data: { id: mocks.activeWorkspaceId } }),
 }));
 vi.mock("@/hooks/queries/workspace/use-get-workspaces", () => ({
   default: () => ({
@@ -161,6 +185,31 @@ vi.mock("@/hooks/queries/agile/use-project-by-key", () => ({
     };
   },
 }));
+vi.mock("@/hooks/queries/project/use-get-project", () => ({
+  default: (_target: unknown, _select: unknown, enabled: boolean) => ({
+    data: enabled ? mocks.routeProject : undefined,
+  }),
+}));
+vi.mock("@/hooks/queries/feature-flag/use-workspace-features", () => ({
+  default: (_workspaceId: string, enabled: boolean) => ({
+    isOn: () => enabled && mocks.featureSla,
+  }),
+}));
+vi.mock("@/hooks/use-workspace-settings-access", () => ({
+  useWorkspaceSettingsAccess: (workspaceId?: string) => ({
+    "workspace.read":
+      workspaceId === "w2" ? false : mocks.settingsAccess.workspaceRead,
+    "workspace.workflows": mocks.settingsAccess.workflowRead,
+    "feature.sla": mocks.featureSla && mocks.settingsAccess.calendarRead,
+    "workspace.settings": mocks.settingsAccess.workspace,
+    "workspace.invite": false,
+    "workspace.organisations": mocks.settingsAccess.organisations,
+    "request-types.manage": mocks.settingsAccess.requestTypes,
+    "workspace.webhooks": mocks.settingsAccess.webhooks,
+    "time.log": mocks.settingsAccess.logTime,
+    "time.rates": mocks.settingsAccess.rates,
+  }),
+}));
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: (
     workspaceId?: string,
@@ -171,6 +220,15 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
     return {
       canCreateTasks: () => mocks.canCreate,
       canCreateProjects: () => mocks.canCreateProject,
+      canManageWorkspaceSettings: () => mocks.settingsAccess.workspace,
+      canInviteUsers: () => false,
+      canManageOrganisations: () => mocks.settingsAccess.organisations,
+      canManageRequestTypes: () => mocks.settingsAccess.requestTypes,
+      canManageWebhooks: () => mocks.settingsAccess.webhooks,
+      canLogTime: () => mocks.settingsAccess.logTime,
+      canManageRates: () => mocks.settingsAccess.rates,
+      canManageProjectSettings: () => mocks.settingsAccess.projectSettings,
+      canReadBudgets: () => mocks.settingsAccess.budgets,
       isCheckingPermissions: options
         ? mocks.checkingPermissions
         : mocks.checkingProjectPermissions,
@@ -212,10 +270,20 @@ vi.mock("@/components/shared/modals/create-project-modal", () => ({
 // #294 regression test (command-palette/index.test.tsx on that branch)
 // uses.
 vi.mock("@taskdesk/ui", async () => {
-  const { Button, Input } =
-    await vi.importActual<typeof import("@taskdesk/ui")>("@taskdesk/ui");
+  const {
+    Alert,
+    AlertDescription,
+    Button,
+    Input,
+    LoadingStatus,
+    useDelayedPending,
+  } = await vi.importActual<typeof import("@taskdesk/ui")>("@taskdesk/ui");
   const Null = ({ children }: PropsWithChildren) => <>{children}</>;
   return {
+    Alert,
+    AlertDescription,
+    LoadingStatus,
+    useDelayedPending,
     Command: ({
       children,
       onItemHighlighted,
@@ -333,6 +401,7 @@ beforeAll(async () => {
 beforeEach(() => {
   mocks.sessionRole = undefined;
   mocks.activeOrganizationId = "w1";
+  mocks.activeWorkspaceId = "w1";
   mocks.workspaces = [{ id: "w1" }, { id: "w2" }];
   mocks.activateWorkspace.mockReset();
   mocks.activateWorkspace.mockImplementation((_workspaceId: string) =>
@@ -346,6 +415,20 @@ beforeEach(() => {
   mocks.canCreateProject = true;
   mocks.checkingProjectPermissions = false;
   mocks.checkingPermissions = false;
+  mocks.featureSla = true;
+  Object.assign(mocks.settingsAccess, {
+    workspace: false,
+    webhooks: false,
+    requestTypes: false,
+    organisations: false,
+    rates: false,
+    logTime: false,
+    budgets: false,
+    projectSettings: false,
+    workspaceRead: true,
+    workflowRead: true,
+    calendarRead: true,
+  });
   mocks.createClose = undefined;
   mocks.createFinalFocus = undefined;
   mocks.searchReturnFocusRef = undefined;
@@ -544,6 +627,138 @@ describe("CommandPalette (#407)", () => {
     expect(mocks.navigate).toHaveBeenCalledWith({
       to: "/dashboard/settings/workspace/members",
     });
+  });
+
+  it("shows destination-specific workspace settings in the palette", async () => {
+    mocks.settingsAccess.workspace = true;
+    mocks.featureSla = false;
+    renderLauncher();
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("command-dialog")).toBeInTheDocument(),
+    );
+    expect(await screen.findByText("navigation:sidebar.members")).toBeVisible();
+    expect(screen.queryByText("slaPolicies:list.title")).toBeNull();
+    expect(screen.queryByText("serviceCalendars:list.title")).toBeNull();
+    expect(screen.queryByText("webhooks:list.title")).toBeNull();
+  });
+
+  it("hides and shows SLA and workflow destinations using their read access", async () => {
+    mocks.settingsAccess.calendarRead = false;
+    mocks.settingsAccess.workflowRead = false;
+    renderLauncher();
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("command-dialog")).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("slaPolicies:list.title")).toBeNull();
+    expect(screen.queryByText("serviceCalendars:list.title")).toBeNull();
+    expect(screen.queryByText("settings:workflows.title")).toBeNull();
+    cleanup();
+
+    mocks.settingsAccess.calendarRead = true;
+    mocks.settingsAccess.workflowRead = true;
+    renderLauncher();
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("command-dialog")).toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByText("slaPolicies:list.title"),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("serviceCalendars:list.title"),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("settings:workflows.title"),
+    ).toBeInTheDocument();
+  });
+
+  it("clears destinations when the active workspace changes", async () => {
+    mocks.settingsAccess.workspaceRead = true;
+    const view = renderLauncher();
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    expect(
+      await screen.findByText("navigation:sidebar.members"),
+    ).toBeInTheDocument();
+    mocks.activeWorkspaceId = "w2";
+    view.refresh();
+    await vi.waitFor(() =>
+      expect(screen.queryByText("navigation:sidebar.members")).toBeNull(),
+    );
+  });
+
+  it("clears and repopulates settings when the palette closes and reopens", async () => {
+    let setOpen!: (open: boolean) => void;
+    function Harness() {
+      const [open, updateOpen] = useState(true);
+      setOpen = updateOpen;
+      return (
+        <CommandPalette
+          open={open}
+          onOpenChange={updateOpen}
+          request={null}
+          onRequestHandled={vi.fn()}
+          keepMounted={false}
+        />
+      );
+    }
+    render(<Harness />);
+    expect(
+      await screen.findByText("navigation:sidebar.members"),
+    ).toBeInTheDocument();
+    act(() => setOpen(false));
+    expect(screen.queryByText("navigation:sidebar.members")).toBeNull();
+    act(() => setOpen(true));
+    expect(
+      await screen.findByText("navigation:sidebar.members"),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps settings entries populated under React StrictMode effect replay", async () => {
+    render(
+      <StrictMode>
+        <CommandPalette
+          open
+          onOpenChange={vi.fn()}
+          request={null}
+          onRequestHandled={vi.fn()}
+          keepMounted={false}
+        />
+      </StrictMode>,
+    );
+    expect(
+      await screen.findByText("navigation:sidebar.members"),
+    ).toBeInTheDocument();
+  });
+
+  it("uses budget access and resolves a project id from its Settings URL", async () => {
+    mocks.params = { projectId: "p1" };
+    mocks.routeProject = { id: "p1", workspaceId: "w1", slug: "HELP" };
+    mocks.settingsAccess.projectSettings = true;
+    mocks.settingsAccess.budgets = true;
+    renderLauncher();
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("command-dialog")).toBeInTheDocument(),
+    );
+    const budget = await screen.findByText("timeTracking:budget.navTitle");
+    fireEvent.click(budget);
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      href: "/dashboard/settings/projects/p1/budget",
+    });
+  });
+
+  it("hides Project Budget when neither budget nor time access is granted", async () => {
+    mocks.params = { projectId: "p1" };
+    mocks.routeProject = { id: "p1", workspaceId: "w1", slug: "HELP" };
+    mocks.settingsAccess.projectSettings = true;
+    renderLauncher();
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("command-dialog")).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("timeTracking:budget.navTitle")).toBeNull();
   });
 });
 
@@ -1064,9 +1279,10 @@ describe("CommandPalette group separators", () => {
     renderLauncher();
     await openPalette();
 
-    // Unfiltered: commands + suggestions = 2 groups -> 1 separator.
-    expect(mocks.commandGroups).toHaveLength(2);
-    expect(screen.getAllByTestId("command-separator")).toHaveLength(1);
+    // Unfiltered: settings, commands, and suggestions = 3 groups -> 2 separators.
+    await vi.waitFor(() => expect(mocks.commandGroups).toHaveLength(3));
+    expect(mocks.commandGroups).toHaveLength(3);
+    expect(screen.getAllByTestId("command-separator")).toHaveLength(2);
 
     // Filter down to a single group ("commandPalette.search" matches only commands).
     fireEvent.change(screen.getByLabelText("palette search query"), {

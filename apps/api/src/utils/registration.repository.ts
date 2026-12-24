@@ -95,6 +95,7 @@ export async function listPendingInvitationsForEmail(
       expiresAt: invitationTable.expiresAt,
       createdAt: invitationTable.createdAt,
       status: invitationTable.status,
+      role: invitationTable.role,
     })
     .from(invitationTable)
     .innerJoin(

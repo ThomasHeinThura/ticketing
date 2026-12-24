@@ -1,4 +1,11 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -11,6 +18,8 @@ vi.mock("react-i18next", () => ({
 import SettingsSidebar, { SettingsSidebarProvider } from "./SettingsSidebar";
 
 afterEach(cleanup);
+const visibleRects = { length: 1, item: () => null } as unknown as DOMRectList;
+const hiddenRects = { length: 0, item: () => null } as unknown as DOMRectList;
 
 function renderMenu(
   menuOpen: boolean,
@@ -95,5 +104,102 @@ describe("SettingsSidebar", () => {
         name: "navigation:page.backToProject",
       }),
     ).toBeEnabled();
+  });
+
+  it("focuses the visible desktop filter and leaves slash alone when it is hidden", () => {
+    renderMenu(false);
+    const inputs = screen.getAllByRole("textbox", {
+      name: "settings:filterSettings",
+    });
+    vi.spyOn(inputs[0], "getClientRects").mockReturnValue(visibleRects);
+    const visibleEvent = new KeyboardEvent("keydown", {
+      key: "/",
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(visibleEvent);
+    expect(visibleEvent.defaultPrevented).toBe(true);
+    expect(inputs[0]).toHaveFocus();
+
+    vi.spyOn(inputs[0], "getClientRects").mockReturnValue(hiddenRects);
+    inputs[0].blur();
+    const hiddenEvent = new KeyboardEvent("keydown", {
+      key: "/",
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(hiddenEvent);
+    expect(hiddenEvent.defaultPrevented).toBe(false);
+  });
+
+  it("focuses the open mobile filter, skips editable targets, and clears on Escape", () => {
+    renderMenu(true);
+    const dialog = screen.getByRole("dialog");
+    const input = within(dialog).getByRole("textbox", {
+      name: "settings:filterSettings",
+    });
+    vi.spyOn(dialog, "getClientRects").mockReturnValue(visibleRects);
+    vi.spyOn(input, "getClientRects").mockReturnValue(visibleRects);
+    const sheetButton = within(dialog).getByRole("button", {
+      name: "navigation:page.backToWorkspace",
+    });
+    sheetButton.focus();
+    const event = new KeyboardEvent("keydown", {
+      key: "/",
+      bubbles: true,
+      cancelable: true,
+    });
+    sheetButton.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(input).toHaveFocus();
+
+    const editable = document.createElement("textarea");
+    document.body.append(editable);
+    const editableEvent = new KeyboardEvent("keydown", {
+      key: "/",
+      bubbles: true,
+      cancelable: true,
+    });
+    editable.dispatchEvent(editableEvent);
+    expect(editableEvent.defaultPrevented).toBe(false);
+    editable.remove();
+
+    fireEvent.change(input, { target: { value: "members" } });
+    input.focus();
+    const escapeEvent = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      input.dispatchEvent(escapeEvent);
+    });
+    expect(escapeEvent.defaultPrevented).toBe(true);
+    expect(input).toHaveValue("");
+  });
+
+  it("leaves slash on a control inside an unrelated dialog", () => {
+    renderMenu(false);
+    const input = screen.getByRole("textbox", {
+      name: "settings:filterSettings",
+    });
+    vi.spyOn(input, "getClientRects").mockReturnValue(visibleRects);
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    vi.spyOn(dialog, "getClientRects").mockReturnValue(visibleRects);
+    const cancel = document.createElement("button");
+    cancel.textContent = "Cancel";
+    dialog.append(cancel);
+    document.body.append(dialog);
+    cancel.focus();
+    const event = new KeyboardEvent("keydown", {
+      key: "/",
+      bubbles: true,
+      cancelable: true,
+    });
+    cancel.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(cancel).toHaveFocus();
+    dialog.remove();
   });
 });

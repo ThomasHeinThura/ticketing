@@ -915,7 +915,10 @@
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
 			"reportExportTitle": "Report exports",
-			"reminderLeadTimeUnitLabel": "提醒时间单位"
+			"reminderLeadTimeUnitLabel": "提醒时间单位",
+			"sectionWhatNotifies": "通知内容",
+			"sectionDelivery": "投递位置",
+			"sectionRules": "按工作区设置规则"
 		},
 		"preferencesPage": {
 			"title": "偏好设置",
@@ -2407,7 +2410,21 @@
 			"planning": "规划",
 			"serviceDelivery": "服务交付",
 			"workManagement": "工作管理"
-		}
+		},
+		"sidebarGroups": {
+			"general": "常规",
+			"people": "人员与访问",
+			"serviceDesk": "服务台",
+			"workflowAutomation": "工作流与自动化",
+			"timeCost": "时间与成本",
+			"health": "健康状态",
+			"instance": "实例",
+			"identity": "身份与访问",
+			"integrations": "集成与数据"
+		},
+		"settingsSearchGroup": "设置",
+		"filterSettings": "筛选设置",
+		"filterSettingsPlaceholder": "搜索设置"
 	},
 	"navigation": {
 		"projectViews": {
@@ -2576,7 +2593,8 @@
 				"prevTask": "上一{{term_work_item_one}}",
 				"openTask": "打开所选{{term_work_item_one}}",
 				"quickSelectNumber": "按数字选择选项",
-				"calendarView": "Switch to calendar view"
+				"calendarView": "Switch to calendar view",
+				"filterSettings": "聚焦设置筛选框（全局搜索在其他位置）"
 			}
 		},
 		"inbox": {
@@ -2608,7 +2626,10 @@
 				"watchingTitle": "You are not watching anything"
 			}
 		},
-		"openNotifications": "打开通知"
+		"openNotifications": "打开通知",
+		"settingsSearch": {
+			"title": "设置"
+		}
 	},
 	"notifications": {
 		"title": "通知",
@@ -3367,7 +3388,8 @@
 		"actions": {
 			"acceptFor": "Accept invitation to {{workspace}}",
 			"rejectFor": "Decline invitation to {{workspace}}"
-		}
+		},
+		"loadFailed": "无法加载邀请。"
 	},
 	"workspace": {
 		"projects": {
@@ -3503,7 +3525,8 @@
 		"members": {
 			"pageTitle": "成员",
 			"inviteMember": "邀请成员",
-			"you": "你"
+			"you": "你",
+			"loadFailed": "无法加载工作区成员。"
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -3578,7 +3601,13 @@
 			"roleUpdateSuccess": "角色已更新",
 			"roleUpdateError": "更新角色失败",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "成员（{{count}}）",
+			"invitationsCount": "邀请（待处理 {{pending}} · 已过期 {{expired}}）",
+			"invitationFilters": "邀请筛选器",
+			"filterAll": "全部",
+			"filterPending": "待处理",
+			"filterExpired": "已过期"
 		}
 	},
 	"publicProject": {

@@ -2,9 +2,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { CanonicalMentionPreference } from "@/components/account/canonical-mention-preference";
-import { NotificationPreferencesSettings } from "@/components/account/notification-preferences-settings";
 import { QuietHoursPreference } from "@/components/account/quiet-hours-preference";
 import PageTitle from "@/components/page-title";
+
+const NotificationPreferencesSettings = lazy(() =>
+  import("@/components/account/notification-preferences-settings").then(
+    (m) => ({
+      default: m.NotificationPreferencesSettings,
+    }),
+  ),
+);
 
 const SettingsHistory = lazy(() =>
   import("@/components/settings/settings-history").then((m) => ({
@@ -43,9 +50,16 @@ function RouteComponent() {
             }}
           />
         </Suspense>
-        <CanonicalMentionPreference />
-        <QuietHoursPreference />
-        <NotificationPreferencesSettings />
+        <section id="what-notifies-you" className="space-y-4">
+          <h2 className="text-lg font-semibold">
+            {t("settings:notificationsPage.sectionWhatNotifies")}
+          </h2>
+          <CanonicalMentionPreference />
+          <QuietHoursPreference />
+          <Suspense fallback={null}>
+            <NotificationPreferencesSettings />
+          </Suspense>
+        </section>
       </div>
     </>
   );

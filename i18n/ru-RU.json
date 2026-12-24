@@ -915,7 +915,10 @@
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
 			"reportExportTitle": "Report exports",
-			"reminderLeadTimeUnitLabel": "Единица времени напоминания"
+			"reminderLeadTimeUnitLabel": "Единица времени напоминания",
+			"sectionWhatNotifies": "Что отправляет вам уведомления",
+			"sectionDelivery": "Доставка",
+			"sectionRules": "Правила для рабочего пространства"
 		},
 		"preferencesPage": {
 			"title": "Настройки",
@@ -2430,7 +2433,21 @@
 			"planning": "Планирование",
 			"serviceDelivery": "Оказание услуг",
 			"workManagement": "Управление работой"
-		}
+		},
+		"sidebarGroups": {
+			"general": "Общие",
+			"people": "Люди и доступ",
+			"serviceDesk": "Служба поддержки",
+			"workflowAutomation": "Рабочие процессы и автоматизация",
+			"timeCost": "Время и затраты",
+			"health": "Состояние",
+			"instance": "Экземпляр",
+			"identity": "Идентификация и доступ",
+			"integrations": "Интеграции и данные"
+		},
+		"settingsSearchGroup": "Настройки",
+		"filterSettings": "Фильтр настроек",
+		"filterSettingsPlaceholder": "Поиск настроек"
 	},
 	"navigation": {
 		"projectViews": {
@@ -2599,7 +2616,8 @@
 				"prevTask": "Предыдущая {{term_work_item_one}}",
 				"openTask": "Открыть выбранную задачу",
 				"quickSelectNumber": "Выбрать вариант по номеру",
-				"calendarView": "Switch to calendar view"
+				"calendarView": "Switch to calendar view",
+				"filterSettings": "Перейти к фильтру настроек (глобальный поиск находится в другом месте)"
 			}
 		},
 		"inbox": {
@@ -2631,7 +2649,10 @@
 				"watchingTitle": "You are not watching anything"
 			}
 		},
-		"openNotifications": "Открыть уведомления"
+		"openNotifications": "Открыть уведомления",
+		"settingsSearch": {
+			"title": "Настройки"
+		}
 	},
 	"notifications": {
 		"title": "Уведомления",
@@ -3453,7 +3474,8 @@
 		"actions": {
 			"acceptFor": "Accept invitation to {{workspace}}",
 			"rejectFor": "Decline invitation to {{workspace}}"
-		}
+		},
+		"loadFailed": "Не удалось загрузить приглашения."
 	},
 	"workspace": {
 		"projects": {
@@ -3592,7 +3614,8 @@
 		"members": {
 			"pageTitle": "Участники",
 			"inviteMember": "Пригласить участника",
-			"you": "Вы"
+			"you": "Вы",
+			"loadFailed": "Не удалось загрузить участников рабочего пространства."
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -3667,7 +3690,13 @@
 			"roleUpdateSuccess": "Роль обновлена",
 			"roleUpdateError": "Не удалось обновить роль",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "Участники ({{count}})",
+			"invitationsCount": "Приглашения (ожидают {{pending}} · истекли {{expired}})",
+			"invitationFilters": "Фильтры приглашений",
+			"filterAll": "Все",
+			"filterPending": "Ожидают",
+			"filterExpired": "Истекли"
 		}
 	},
 	"publicProject": {

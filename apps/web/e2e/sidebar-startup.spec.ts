@@ -47,7 +47,9 @@ test("project navigation downloads after primary content without waiting for the
     await route.continue();
   });
   await page.route(/\/assets\/nav-projects-[^/]+\.js$/, async (route) => {
-    rowsAtNavigationRequest = await renderedRows();
+    if (rowsAtNavigationRequest === undefined) {
+      rowsAtNavigationRequest = await renderedRows();
+    }
     releaseSidebar();
     await route.continue();
   });
@@ -60,6 +62,7 @@ test("project navigation downloads after primary content without waiting for the
   await expect(
     page.getByRole("button", { name: "Performance fixture", exact: true }),
   ).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 for (const view of ["work?layout=list", "backlog"]) {

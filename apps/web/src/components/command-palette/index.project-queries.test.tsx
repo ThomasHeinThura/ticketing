@@ -23,7 +23,10 @@ vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ preloadRoute: vi.fn().mockResolvedValue(undefined) }),
 }));
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: "en-US" },
+  }),
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
 vi.mock("@/lib/auth-client", () => ({
@@ -131,7 +134,7 @@ describe("CommandPalette project and permission reads", () => {
     );
   });
 
-  it("does not offer New work item when the route project is archived", async () => {
+  it("does not read project settings capabilities while the closed palette is mounted", async () => {
     mocks.params = { projectKey: "HELP" };
     mocks.getProjects.mockResolvedValue([
       {
@@ -144,6 +147,10 @@ describe("CommandPalette project and permission reads", () => {
     ]);
     await renderPalette();
 
+    // The closed palette adds no project-scoped settings permission read.
+    expect(mocks.capabilitiesGet).toHaveBeenCalledWith({
+      query: { workspaceId: "w1" },
+    });
     expect(mocks.capabilitiesGet).not.toHaveBeenCalledWith({
       query: { workspaceId: "w1", projectId: "p1" },
     });

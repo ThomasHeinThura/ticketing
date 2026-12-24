@@ -915,7 +915,10 @@
 			"reportExportSaved": "Export preference saved.",
 			"reportExportSaveFailed": "The preference could not be saved. Try again.",
 			"reportExportTitle": "Report exports",
-			"reminderLeadTimeUnitLabel": "Hatırlatma zaman birimi"
+			"reminderLeadTimeUnitLabel": "Hatırlatma zaman birimi",
+			"sectionWhatNotifies": "Bildirim gönderenler",
+			"sectionDelivery": "Teslimat",
+			"sectionRules": "Çalışma alanına göre kurallar"
 		},
 		"preferencesPage": {
 			"title": "Tercihler",
@@ -2412,7 +2415,21 @@
 			"planning": "Planlama",
 			"serviceDelivery": "Hizmet sunumu",
 			"workManagement": "İş yönetimi"
-		}
+		},
+		"sidebarGroups": {
+			"general": "Genel",
+			"people": "Kişiler ve erişim",
+			"serviceDesk": "Hizmet masası",
+			"workflowAutomation": "İş akışı ve otomasyon",
+			"timeCost": "Zaman ve maliyet",
+			"health": "Durum",
+			"instance": "Örnek",
+			"identity": "Kimlik ve erişim",
+			"integrations": "Entegrasyonlar ve veriler"
+		},
+		"settingsSearchGroup": "Ayarlar",
+		"filterSettings": "Ayarları filtrele",
+		"filterSettingsPlaceholder": "Ayarları ara"
 	},
 	"navigation": {
 		"projectViews": {
@@ -2581,7 +2598,8 @@
 				"prevTask": "Önceki talep",
 				"openTask": "Seçili talebi aç",
 				"quickSelectNumber": "Numarayla seçenek seç",
-				"calendarView": "Switch to calendar view"
+				"calendarView": "Switch to calendar view",
+				"filterSettings": "Ayar filtresine odaklan (genel arama başka yerde)"
 			}
 		},
 		"inbox": {
@@ -2613,7 +2631,10 @@
 				"watchingTitle": "You are not watching anything"
 			}
 		},
-		"openNotifications": "Bildirimleri aç"
+		"openNotifications": "Bildirimleri aç",
+		"settingsSearch": {
+			"title": "Ayarlar"
+		}
 	},
 	"notifications": {
 		"title": "Bildirimler",
@@ -3377,7 +3398,8 @@
 		"actions": {
 			"acceptFor": "Accept invitation to {{workspace}}",
 			"rejectFor": "Decline invitation to {{workspace}}"
-		}
+		},
+		"loadFailed": "Davetler yüklenemedi."
 	},
 	"workspace": {
 		"projects": {
@@ -3514,7 +3536,8 @@
 		"members": {
 			"pageTitle": "Üyeler",
 			"inviteMember": "Üye davet et",
-			"you": "Siz"
+			"you": "Siz",
+			"loadFailed": "Çalışma alanı üyeleri yüklenemedi."
 		},
 		"invitations": {
 			"noEmailNotice": "Email is not set up, so invitations will not be emailed. Copy the invitation link and send it yourself.",
@@ -3589,7 +3612,13 @@
 			"roleUpdateError": "Rol güncellenemedi",
 			"ariaInvitationActions": "Davet işlemleri",
 			"joinedOn": "Joined {{date}}",
-			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent."
+			"resendInvalidRole": "This invitation has a missing or invalid role and cannot be resent.",
+			"membersCount": "Üyeler ({{count}})",
+			"invitationsCount": "Davetler ({{pending}} bekliyor · {{expired}} süresi doldu)",
+			"invitationFilters": "Davet filtreleri",
+			"filterAll": "Tümü",
+			"filterPending": "Bekleyen",
+			"filterExpired": "Süresi dolan"
 		}
 	},
 	"publicProject": {

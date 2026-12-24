@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
   Button,
+  Input,
   Sheet,
   SheetDescription,
   SheetHeader,
@@ -12,8 +13,12 @@ import {
   createContext,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
+  useState,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionTooltip } from "@/components/common/action-tooltip";
@@ -24,6 +29,8 @@ type SettingsSidebarContextValue = {
   backToProject?: string;
   menuOpen: boolean;
   setMenuOpen: (open: boolean) => void;
+  filter: string;
+  setFilter: (filter: string) => void;
 };
 
 const SettingsSidebarContext = createContext<SettingsSidebarContextValue>({
@@ -32,6 +39,8 @@ const SettingsSidebarContext = createContext<SettingsSidebarContextValue>({
   backToProject: undefined,
   menuOpen: false,
   setMenuOpen: () => {},
+  filter: "",
+  setFilter: () => {},
 });
 
 export function SettingsSidebarProvider({
@@ -49,6 +58,7 @@ export function SettingsSidebarProvider({
   menuOpen: boolean;
   setMenuOpen: (open: boolean) => void;
 }): ReactElement {
+  const [filter, setFilter] = useState("");
   const value = useMemo(
     () => ({
       workspaceId,
@@ -56,14 +66,48 @@ export function SettingsSidebarProvider({
       backToProject,
       menuOpen,
       setMenuOpen,
+      filter,
+      setFilter,
     }),
-    [workspaceId, workspaceLoading, backToProject, menuOpen, setMenuOpen],
+    [
+      workspaceId,
+      workspaceLoading,
+      backToProject,
+      menuOpen,
+      setMenuOpen,
+      filter,
+    ],
   );
 
   return (
     <SettingsSidebarContext.Provider value={value}>
       {children}
     </SettingsSidebarContext.Provider>
+  );
+}
+
+export function useSettingsSidebarFilter() {
+  const { filter } = useContext(SettingsSidebarContext);
+  return filter.trim().toLocaleLowerCase();
+}
+
+function SettingsSearch({
+  inputRef,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+}) {
+  const { t } = useTranslation();
+  const { filter, setFilter } = useContext(SettingsSidebarContext);
+  return (
+    <div className="px-2 pt-2">
+      <Input
+        ref={inputRef}
+        aria-label={t("settings:filterSettings")}
+        placeholder={t("settings:filterSettingsPlaceholder")}
+        value={filter}
+        onChange={(event) => setFilter(event.target.value)}
+      />
+    </div>
   );
 }
 
@@ -134,6 +178,59 @@ export default function SettingsSidebar({
     menuOpen,
     setMenuOpen,
   } = useContext(SettingsSidebarContext);
+  const desktopInputRef = useRef<HTMLInputElement>(null);
+  const mobileInputRef = useRef<HTMLInputElement>(null);
+  const { filter, setFilter } = useContext(SettingsSidebarContext);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const input =
+        menuOpen && mobileInputRef.current?.getClientRects().length
+          ? mobileInputRef.current
+          : desktopInputRef.current?.getClientRects().length
+            ? desktopInputRef.current
+            : null;
+      const editable =
+        event.target instanceof Element &&
+        event.target.closest(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [contenteditable="true"]',
+        );
+      const target = event.target instanceof Element ? event.target : null;
+      const targetDialog = target?.closest(
+        '[role="dialog"], [role="alertdialog"]',
+      );
+      const activeDialog =
+        document.activeElement instanceof Element
+          ? document.activeElement.closest(
+              '[role="dialog"], [role="alertdialog"]',
+            )
+          : null;
+      const hasBlockingDialog =
+        Boolean(targetDialog && !targetDialog.contains(input)) ||
+        Boolean(activeDialog && !activeDialog.contains(input)) ||
+        Array.from(
+          document.querySelectorAll('[role="dialog"], [role="alertdialog"]'),
+        ).some(
+          (dialog) =>
+            dialog.getClientRects().length > 0 && !dialog.contains(input),
+        );
+      if (hasBlockingDialog) return;
+      if (event.key === "/" && input && !editable) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        input.focus();
+      } else if (
+        event.key === "Escape" &&
+        input === document.activeElement &&
+        filter
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setFilter("");
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [filter, menuOpen, setFilter]);
 
   return (
     <>
@@ -143,6 +240,7 @@ export default function SettingsSidebar({
         className="hidden h-full w-64 shrink-0 overflow-y-auto lg:block"
         data-scroll-owner="nav"
       >
+        <SettingsSearch inputRef={desktopInputRef} />
         {children}
       </aside>
       <Sheet onOpenChange={setMenuOpen} open={menuOpen}>
@@ -171,6 +269,7 @@ export default function SettingsSidebar({
             className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
             data-scroll-owner="nav"
           >
+            <SettingsSearch inputRef={mobileInputRef} />
             {children}
           </div>
         </SheetPopup>
