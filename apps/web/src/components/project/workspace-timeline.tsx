@@ -83,6 +83,18 @@ export function getWorkspaceTimelineBarPosition(
   return { left: `${left}%`, width: `${Math.max(right - left, 0.35)}%` };
 }
 
+function describeSchedule({
+  startDate,
+  dueDate,
+}: {
+  startDate: string | null;
+  dueDate: string | null;
+}) {
+  return [startDate, dueDate]
+    .flatMap((date) => (date ? [formatCalendarDateShort(date)] : []))
+    .join(" – ");
+}
+
 export default function WorkspaceTimeline({
   scale,
   onScaleChange,
@@ -91,10 +103,14 @@ export default function WorkspaceTimeline({
   const { data: workspace, isLoading: workspaceLoading } = useActiveWorkspace();
   const features = useWorkspaceFeatures(workspace?.id);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const [range] = useState(() => ({
-    from: format(addMonths(new Date(), -18), "yyyy-MM-dd"),
-    to: format(addMonths(new Date(), 18), "yyyy-MM-dd"),
-  }));
+  const [range] = useState(() => {
+    const start = addMonths(new Date(), -18);
+    // Derived from the clamped start: the API rejects a window wider than 36 months.
+    return {
+      from: format(start, "yyyy-MM-dd"),
+      to: format(addMonths(start, 36), "yyyy-MM-dd"),
+    };
+  });
   const { from, to } = range;
   const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
   const scrollRef = useRef<HTMLElement>(null);
@@ -141,26 +157,28 @@ export default function WorkspaceTimeline({
     ),
     retry: false,
   });
-  const { items, milestones, outsideRangeCount } = useMemo(() => {
-    const itemById = new Map<
-      string,
-      WorkspaceTimelineResponse["items"][number]
-    >();
-    const milestoneById = new Map<
-      string,
-      WorkspaceTimelineResponse["milestones"][number]
-    >();
-    for (const page of query.data?.pages ?? []) {
-      for (const item of page.items) itemById.set(item.id, item);
-      for (const milestone of page.milestones)
-        milestoneById.set(milestone.id, milestone);
-    }
-    return {
-      items: [...itemById.values()],
-      milestones: [...milestoneById.values()],
-      outsideRangeCount: query.data?.pages[0]?.outsideRangeCount ?? 0,
-    };
-  }, [query.data]);
+  const { items, milestones, milestonesTruncated, outsideRangeCount } =
+    useMemo(() => {
+      const itemById = new Map<
+        string,
+        WorkspaceTimelineResponse["items"][number]
+      >();
+      const milestoneById = new Map<
+        string,
+        WorkspaceTimelineResponse["milestones"][number]
+      >();
+      for (const page of query.data?.pages ?? []) {
+        for (const item of page.items) itemById.set(item.id, item);
+        for (const milestone of page.milestones)
+          milestoneById.set(milestone.id, milestone);
+      }
+      return {
+        items: [...itemById.values()],
+        milestones: [...milestoneById.values()],
+        milestonesTruncated: query.data?.pages[0]?.milestonesTruncated ?? false,
+        outsideRangeCount: query.data?.pages[0]?.outsideRangeCount ?? 0,
+      };
+    }, [query.data]);
   const lanes = useMemo(() => {
     const groups = new Map<
       string,
@@ -264,7 +282,7 @@ export default function WorkspaceTimeline({
         <PageTitle title={title} />
         <PageContainer>
           <PageHeader title={title} />
-          <FeatureOff feature="timeline" headingLevel={2} />
+          <FeatureOff feature="workspaceTimeline" headingLevel={2} />
         </PageContainer>
       </>
     );
@@ -335,6 +353,11 @@ export default function WorkspaceTimeline({
             <Link className="underline" to={routes.agentAllTasks.path}>
               {t("tasksExtra:gantt.outsideRangeList")}
             </Link>
+          </p>
+        ) : null}
+        {milestonesTruncated ? (
+          <p className="text-sm text-muted-foreground">
+            {t("tasksExtra:gantt.milestonesTruncated")}
           </p>
         ) : null}
         {hasLanes ? (
@@ -437,6 +460,15 @@ export default function WorkspaceTimeline({
                             params={{ key: item.key }}
                           >
                             {item.key} · {item.title}
+                            <span className="sr-only">
+                              {`, ${describeSchedule(item)}, ${t(
+                                item.stateGroup === "completed"
+                                  ? "tasksExtra:calendar.stateDone"
+                                  : item.stateGroup === "cancelled"
+                                    ? "tasksExtra:calendar.stateCancelled"
+                                    : "tasksExtra:calendar.stateOpen",
+                              )}`}
+                            </span>
                           </Link>
                         </div>
                         <div className="relative" style={{ width: trackWidth }}>
@@ -448,11 +480,7 @@ export default function WorkspaceTimeline({
                               from,
                               to,
                             )}
-                            title={[item.startDate, item.dueDate]
-                              .flatMap((date) =>
-                                date ? [formatCalendarDateShort(date)] : [],
-                              )
-                              .join(" – ")}
+                            title={describeSchedule(item)}
                           />
                         </div>
                       </div>

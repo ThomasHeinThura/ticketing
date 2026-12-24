@@ -3327,8 +3327,7 @@
 			"workspaceTimeline": "Dòng thời gian không gian làm việc",
 			"workspaceTimelineEmpty": "Không có công việc đã lên lịch trong phạm vi không gian làm việc này.",
 			"workspaceTimelineLoadFailed": "Không thể tải dòng thời gian không gian làm việc.",
-			"weeks": "Tuần",
-			"months": "Tháng",
+			"milestonesTruncated": "Chỉ hiển thị 200 mốc gần hôm nay nhất.",
 			"outsideRangeList": "Xem danh sách công việc"
 		},
 		"delete": {
@@ -8287,6 +8286,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "Dòng thời gian đang tắt cho không gian làm việc này",
+				"description": "Quản trị viên không gian làm việc có thể bật dòng thời gian trong phần cài đặt tính năng. Không có gì bị xóa khi tính năng này tắt."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

@@ -3326,8 +3326,7 @@
 			"workspaceTimeline": "Cronología del espacio de trabajo",
 			"workspaceTimelineEmpty": "No hay trabajo programado disponible en este intervalo del espacio de trabajo.",
 			"workspaceTimelineLoadFailed": "No se pudo cargar la cronología del espacio de trabajo.",
-			"weeks": "Semanas",
-			"months": "Meses",
+			"milestonesTruncated": "Solo se muestran los 200 hitos más cercanos a hoy.",
 			"outsideRangeList": "Ver lista de tareas"
 		},
 		"delete": {
@@ -8344,6 +8343,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "La cronología está desactivada en este espacio de trabajo",
+				"description": "Un administrador del espacio de trabajo puede activar la cronología en la configuración de funciones. No se elimina nada mientras está desactivada."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

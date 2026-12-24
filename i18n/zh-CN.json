@@ -3317,8 +3317,7 @@
 			"workspaceTimeline": "工作区时间线",
 			"workspaceTimelineEmpty": "此工作区范围内没有可用的已排期工作。",
 			"workspaceTimelineLoadFailed": "无法加载工作区时间线。",
-			"weeks": "周",
-			"months": "月",
+			"milestonesTruncated": "仅显示最接近今天的 200 个里程碑。",
 			"outsideRangeList": "查看工作列表"
 		},
 		"delete": {
@@ -8239,6 +8238,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "此工作区已关闭时间线",
+				"description": "工作区管理员可以在工作区的功能设置中开启时间线。关闭期间不会删除任何内容。"
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

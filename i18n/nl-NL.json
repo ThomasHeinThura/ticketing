@@ -3316,8 +3316,7 @@
 			"workspaceTimeline": "Tijdlijn van de werkruimte",
 			"workspaceTimelineEmpty": "Er is geen gepland werk beschikbaar in dit bereik van de werkruimte.",
 			"workspaceTimelineLoadFailed": "De tijdlijn van de werkruimte kon niet worden geladen.",
-			"weeks": "Weken",
-			"months": "Maanden",
+			"milestonesTruncated": "Alleen de 200 mijlpalen die het dichtst bij vandaag liggen, worden weergegeven.",
 			"outsideRangeList": "Werklijst bekijken"
 		},
 		"delete": {
@@ -8287,6 +8286,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "De tijdlijn staat uit voor deze werkruimte",
+				"description": "Een werkruimtebeheerder kan de tijdlijn inschakelen in de functie-instellingen van de werkruimte. Er wordt niets verwijderd zolang deze uit staat."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

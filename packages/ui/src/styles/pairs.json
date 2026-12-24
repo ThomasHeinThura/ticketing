@@ -44407,6 +44407,8 @@
 			"apps/web/src/components/project/overview/project-overview-page.tsx::ProjectOverviewPage::div[0]/header[0]/div[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/team-page.tsx::TeamPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-engagement-settings.tsx::ProjectInheritanceSettings::div[0]/Select[0]/SelectTrigger[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/div[0]/div[0]/Button[0]/div[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/div[0]/div[0]/Button[0]/p[1]::text-muted-foreground#0",
@@ -48769,6 +48771,31 @@
 				"id": "apps/web/src/components/project/project-engagement-settings.tsx::ProjectInheritanceSettings::div[0]/Select[0]/SelectTrigger[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/project/project-engagement-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
+					"jsx:div[0]/div[0]/div[0]/div[1]/div[1]/p[0]>bg-background"
+				],
+				"id": "apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/project/project-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/p[0]::text-muted-foreground#1",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -59533,6 +59560,8 @@
 			"apps/web/src/components/project/overview/project-overview-page.tsx::ProjectOverviewPage::div[0]/header[0]/div[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/team-page.tsx::TeamPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-engagement-settings.tsx::ProjectInheritanceSettings::div[0]/Select[0]/SelectTrigger[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/div[0]/div[0]/Button[0]/div[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/div[0]/div[0]/Button[0]/p[1]::text-muted-foreground#0",
@@ -63897,6 +63926,31 @@
 				"id": "apps/web/src/components/project/project-engagement-settings.tsx::ProjectInheritanceSettings::div[0]/Select[0]/SelectTrigger[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/project/project-engagement-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
+					"jsx:div[0]/div[0]/div[0]/div[1]/div[1]/p[0]>bg-background"
+				],
+				"id": "apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/project/project-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/p[0]::text-muted-foreground#1",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -134178,7 +134232,7 @@
 			"apps/web/src/components/board/board-toolbar.tsx::CheckSlot::span[0]::text-primary-foreground#0",
 			"apps/web/src/components/common/group-control-menu.tsx::CheckSlot::span[0]::text-primary-foreground#0",
 			"apps/web/src/components/common/sort-control-menu.tsx::CheckSlot::span[0]::text-primary-foreground#0",
-			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[1]::text-primary-foreground#0",
+			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[0]::text-primary-foreground#0",
 			"apps/web/src/main.tsx::bootstrapApplication::div[0]/div[0]/Button[0]::text-primary-foreground#0"
 		],
 		"occurrences": [
@@ -134231,9 +134285,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
-					"jsx:div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[1]>bg-primary"
+					"jsx:div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[0]>bg-primary"
 				],
-				"id": "apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[1]::text-primary-foreground#0",
+				"id": "apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[0]::text-primary-foreground#0",
 				"surfaceContext": "same-element",
 				"usage": "apps/web/src/components/project/project-timeline.tsx"
 			},
@@ -134268,7 +134322,7 @@
 			"apps/web/src/components/board/board-toolbar.tsx::CheckSlot::span[0]::text-primary-foreground#0",
 			"apps/web/src/components/common/group-control-menu.tsx::CheckSlot::span[0]::text-primary-foreground#0",
 			"apps/web/src/components/common/sort-control-menu.tsx::CheckSlot::span[0]::text-primary-foreground#0",
-			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[1]::text-primary-foreground#0",
+			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[0]::text-primary-foreground#0",
 			"apps/web/src/main.tsx::bootstrapApplication::div[0]/div[0]/Button[0]::text-primary-foreground#0"
 		],
 		"occurrences": [
@@ -134321,9 +134375,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
-					"jsx:div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[1]>bg-primary"
+					"jsx:div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[0]>bg-primary"
 				],
-				"id": "apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[1]::text-primary-foreground#0",
+				"id": "apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/div[0]/div[0]/div[0]::text-primary-foreground#0",
 				"surfaceContext": "same-element",
 				"usage": "apps/web/src/components/project/project-timeline.tsx"
 			},

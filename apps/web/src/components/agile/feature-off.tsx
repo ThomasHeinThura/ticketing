@@ -22,6 +22,9 @@ type OffFeature =
   | "intake"
   | "pages";
 
+/** Workspace-wide screens gated on a flag that projects can also set. */
+type WorkspaceOffFeature = "workspaceTimeline";
+
 /** The project features a project settings manager can switch on (`sla` and `intake` are workspace switches). */
 type ProjectOffFeature = Exclude<OffFeature, "sla" | "intake">;
 
@@ -43,7 +46,7 @@ export function FeatureOff({
   manage,
   headingLevel,
 }: HeadingLevelProp & {
-  feature: OffFeature;
+  feature: OffFeature | WorkspaceOffFeature;
   manage?: { label: string; render: ReactElement };
 }) {
   const { t } = useTranslation("agile");

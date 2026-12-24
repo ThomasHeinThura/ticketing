@@ -43101,6 +43101,9 @@
                         ]
                       }
                     },
+                    "milestonesTruncated": {
+                      "type": "boolean"
+                    },
                     "nextCursor": {
                       "type": [
                         "string",
@@ -43117,6 +43120,7 @@
                   "required": [
                     "items",
                     "milestones",
+                    "milestonesTruncated",
                     "nextCursor",
                     "outsideRangeCount",
                     "undatedCount"
@@ -43139,7 +43143,7 @@
             "description": "Missing or invalid credentials"
           },
           "403": {
-            "description": "Missing work_item:read permission",
+            "description": "Missing work_item:read or project:read permission",
             "content": {
               "text/plain": {
                 "schema": {
@@ -43149,7 +43153,7 @@
             }
           },
           "404": {
-            "description": "Workspace not found or unreachable",
+            "description": "The timeline feature is off",
             "content": {
               "text/plain": {
                 "schema": {

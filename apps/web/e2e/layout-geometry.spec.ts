@@ -1707,6 +1707,7 @@ for (const viewport of [
                     date: day(12),
                   },
                 ],
+                milestonesTruncated: false,
                 nextCursor: null,
                 outsideRangeCount: 2,
                 undatedCount: 0,
@@ -1748,5 +1749,120 @@ for (const viewport of [
         path: testInfo.outputPath(`timeline-${viewport.name}-${scale}.png`),
       });
     }
+  });
+}
+
+function timelineWorkItem(date: string) {
+  return {
+    id: "timeline-one-day",
+    projectId: "project-g11",
+    workspaceId: WORKSPACE_ID,
+    typeId: "type-task",
+    number: 1,
+    key: "WLP-1",
+    title: "One day task",
+    description: null,
+    stateId: "state-started",
+    stateName: "In progress",
+    stateCategory: "started",
+    priority: "medium",
+    assigneeId: null,
+    assigneeName: null,
+    requesterId: null,
+    requesterName: null,
+    parentId: null,
+    position: "1.0000000000",
+    customerVisibility: "private",
+    startDate: date,
+    dueDate: date,
+    archivedAt: null,
+    deletedAt: null,
+    version: 1,
+    createdAt: date,
+    updatedAt: date,
+  };
+}
+
+for (const pointer of ["fine", "coarse"] as const) {
+  test.describe(`project timeline with a ${pointer} pointer`, () => {
+    test.use({
+      hasTouch: pointer === "coarse",
+      isMobile: pointer === "coarse",
+    });
+
+    test("keeps a one-day bar openable at both scales and shows later milestones", async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await installPerformanceApiFixture(page);
+      const today = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
+      const later = new Date(Date.now() + 90 * 86_400_000).toISOString();
+      await page.route("**/api/**", async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        const fulfill = (body: unknown) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            headers: jsonHeaders,
+            body: JSON.stringify(body),
+          });
+        if (path.endsWith("/features/resolved"))
+          return fulfill({
+            features: DEFAULT_RESOLVED_FEATURES.map((feature) =>
+              feature.key === "feature.timeline"
+                ? { ...feature, enabled: true }
+                : feature,
+            ),
+          });
+        if (path === "/api/project/project-g11/milestones")
+          return fulfill([
+            {
+              id: "milestone-later",
+              projectId: "project-g11",
+              name: "Go-live",
+              date: later,
+              reachedAt: null,
+              customerVisible: true,
+            },
+          ]);
+        if (
+          path === "/api/projects/project-g11/work-items" &&
+          route.request().method() === "GET"
+        ) {
+          return fulfill({
+            data: [timelineWorkItem(today)],
+            page: { hasMore: false, nextCursor: null },
+            meta: {},
+          });
+        }
+        return route.fallback();
+      });
+
+      for (const scale of ["weeks", "months"] as const) {
+        await page.goto(`/agent/projects/WLP/timeline?scale=${scale}`);
+        await expect(page.getByTestId("gantt-milestone-row")).toContainText(
+          "Go-live",
+        );
+        const bar = page.getByRole("button", {
+          name: /One day task: open or drag to move/,
+        });
+        await expect(bar).toBeInViewport();
+        const box = await bar.boundingBox();
+        expect(box?.width ?? 0).toBeGreaterThanOrEqual(
+          pointer === "coarse" ? 40 : 16,
+        );
+        if (pointer === "fine" && scale === "weeks") {
+          const handle = await page
+            .getByRole("button", { name: "Resize start date" })
+            .boundingBox();
+          expect(handle?.width ?? 0).toBeLessThanOrEqual(9);
+        }
+        await page.screenshot({
+          path: testInfo.outputPath(`project-${pointer}-${scale}.png`),
+        });
+        await bar.press("Enter");
+        await expect(page).toHaveURL(/[?&]taskId=/);
+      }
+    });
   });
 }

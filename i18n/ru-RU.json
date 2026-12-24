@@ -3399,8 +3399,7 @@
 			"workspaceTimeline": "Временная шкала рабочего пространства",
 			"workspaceTimelineEmpty": "В этом диапазоне рабочего пространства нет запланированных задач.",
 			"workspaceTimelineLoadFailed": "Не удалось загрузить временную шкалу рабочего пространства.",
-			"weeks": "Недели",
-			"months": "Месяцы",
+			"milestonesTruncated": "Показаны только 200 вех, ближайших к сегодняшнему дню.",
 			"outsideRangeList": "Открыть список задач"
 		},
 		"delete": {
@@ -8457,6 +8456,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "Временная шкала отключена для этого рабочего пространства",
+				"description": "Администратор рабочего пространства может включить временную шкалу в настройках функций. Пока она отключена, ничего не удаляется."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

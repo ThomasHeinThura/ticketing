@@ -3317,8 +3317,7 @@
 			"workspaceTimeline": "Linimasa ruang kerja",
 			"workspaceTimelineEmpty": "Tidak ada pekerjaan terjadwal yang tersedia dalam rentang ruang kerja ini.",
 			"workspaceTimelineLoadFailed": "Linimasa ruang kerja tidak dapat dimuat.",
-			"weeks": "Minggu",
-			"months": "Bulan",
+			"milestonesTruncated": "Hanya 200 tonggak pencapaian terdekat dengan hari ini yang ditampilkan.",
 			"outsideRangeList": "Lihat daftar pekerjaan"
 		},
 		"delete": {
@@ -8239,6 +8238,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "Linimasa nonaktif untuk ruang kerja ini",
+				"description": "Admin ruang kerja dapat mengaktifkan linimasa di pengaturan fitur ruang kerja. Tidak ada yang dihapus selama linimasa nonaktif."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

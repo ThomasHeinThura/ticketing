@@ -9,6 +9,7 @@ import WorkspaceTimeline, {
 const state = vi.hoisted(() => ({
   query: {} as Record<string, unknown>,
   enabled: true,
+  queryKey: [] as string[],
   featureOn: true,
   featuresHasData: true,
   featuresLoading: false,
@@ -17,8 +18,9 @@ const state = vi.hoisted(() => ({
   workspaceLoading: false,
 }));
 vi.mock("@tanstack/react-query", () => ({
-  useInfiniteQuery: (options: { enabled: boolean }) => {
+  useInfiniteQuery: (options: { enabled: boolean; queryKey: string[] }) => {
     state.enabled = options.enabled;
+    state.queryKey = options.queryKey;
     return state.query;
   },
 }));
@@ -95,6 +97,7 @@ const page = (
 ): WorkspaceTimelineResponse => ({
   items,
   milestones: [milestone],
+  milestonesTruncated: false,
   nextCursor,
   outsideRangeCount: 2,
   undatedCount: 0,
@@ -122,7 +125,10 @@ beforeEach(() => {
   state.workspaceLoading = false;
   state.query = query([page([item])]);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("workspace timeline", () => {
   it("normalizes ISO timestamps and guards malformed dates", () => {
@@ -142,7 +148,7 @@ describe("workspace timeline", () => {
     render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
     expect(screen.getByText("Engineering")).toBeInTheDocument();
     expect(screen.getByText("◆ Launch · Jan 15")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "ENG-1 · Plan" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /^ENG-1 · Plan/ })).toHaveAttribute(
       "href",
       "/agent/work-items/ENG-1",
     );
@@ -152,7 +158,7 @@ describe("workspace timeline", () => {
     expect(document.querySelector(".bg-info\\/15")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Engineering/ }));
     expect(
-      screen.queryByRole("link", { name: "ENG-1 · Plan" }),
+      screen.queryByRole("link", { name: /^ENG-1 · Plan/ }),
     ).not.toBeInTheDocument();
   });
   it("shows a dated axis with a today marker and widens the track for weeks", () => {
@@ -167,6 +173,26 @@ describe("workspace timeline", () => {
     rerender(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
     expect(axis().children.length).toBeGreaterThan(150);
     expect(Number.parseFloat(axis().style.width)).toBeGreaterThan(monthsWidth);
+  });
+  it("names the dates and state of a row for assistive technology", () => {
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(
+      screen.getByRole("link", {
+        name: "ENG-1 · Plan, Jan 1 – Jan 2, tasksExtra:calendar.stateOpen",
+      }),
+    ).toBeInTheDocument();
+  });
+  it("never requests more than 36 months at the end of a month", () => {
+    vi.useFakeTimers({ now: new Date(2026, 7, 31, 12) });
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(state.queryKey.slice(2)).toEqual(["2025-02-28", "2028-02-28"]);
+  });
+  it("says when the milestone list was capped", () => {
+    state.query = query([{ ...page([item]), milestonesTruncated: true }]);
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(
+      screen.getByText("tasksExtra:gantt.milestonesTruncated"),
+    ).toBeInTheDocument();
   });
   it("keeps a lane for a project that only has milestones in range", () => {
     state.query = query([page([])]);
@@ -202,7 +228,7 @@ describe("workspace timeline", () => {
     });
     render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
     expect(
-      screen.getByRole("link", { name: "ENG-1 · Plan" }),
+      screen.getByRole("link", { name: /^ENG-1 · Plan/ }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     fireEvent.click(
@@ -221,7 +247,7 @@ describe("workspace timeline", () => {
       fetchNextPage,
     });
     render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
-    expect(screen.getAllByRole("link", { name: "ENG-1 · Plan" })).toHaveLength(
+    expect(screen.getAllByRole("link", { name: /^ENG-1 · Plan/ })).toHaveLength(
       1,
     );
     expect(screen.getAllByText("◆ Launch · Jan 15")).toHaveLength(1);
@@ -242,7 +268,9 @@ describe("workspace timeline", () => {
     state.featureOn = false;
     render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
     expect(state.enabled).toBe(false);
-    expect(screen.getByTestId("feature-off-timeline")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("feature-off-workspaceTimeline"),
+    ).toBeInTheDocument();
   });
   it("shows initial error retry and empty state", () => {
     const refetch = vi.fn();

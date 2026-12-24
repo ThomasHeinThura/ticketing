@@ -3343,8 +3343,7 @@
 			"workspaceTimeline": "ワークスペースのタイムライン",
 			"workspaceTimelineEmpty": "このワークスペースの期間に予定された作業はありません。",
 			"workspaceTimelineLoadFailed": "ワークスペースのタイムラインを読み込めませんでした。",
-			"weeks": "週",
-			"months": "月",
+			"milestonesTruncated": "今日に近い200件のマイルストーンのみを表示しています。",
 			"outsideRangeList": "作業一覧を表示"
 		},
 		"delete": {
@@ -8239,6 +8238,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "このワークスペースではタイムラインがオフです",
+				"description": "ワークスペース管理者は、ワークスペースの機能設定でタイムラインをオンにできます。オフの間も何も削除されません。"
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

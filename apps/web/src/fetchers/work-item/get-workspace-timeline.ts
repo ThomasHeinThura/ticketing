@@ -33,6 +33,7 @@ export type WorkspaceTimelineResponse = {
     name: string;
     date: string;
   }>;
+  milestonesTruncated: boolean;
   nextCursor: string | null;
   outsideRangeCount: number;
   undatedCount: number;

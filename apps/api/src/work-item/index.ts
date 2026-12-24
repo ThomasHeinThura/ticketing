@@ -13,7 +13,10 @@ import {
   personTable,
   workItemTable,
 } from "../database/schema";
-import { requireProjectFeature } from "../feature-flag/enforce";
+import {
+  requireProjectFeature,
+  requireWorkspaceFeature,
+} from "../feature-flag/enforce";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
 import { revalidateParked200Replay } from "../middleware/replay-revalidation";
@@ -1962,6 +1965,7 @@ const workspaceTimelineRoute = createRoute({
   middleware: [
     workspaceAccess.fromParam("workspaceId"),
     requireReachFilteredList,
+    requireWorkspaceFeature("feature.timeline"),
   ],
   request: {
     params: workspaceIdParam,
@@ -2004,14 +2008,15 @@ const workspaceTimelineRoute = createRoute({
             date: z.date(),
           }),
         ),
+        milestonesTruncated: z.boolean(),
         nextCursor: z.string().nullable(),
         outsideRangeCount: z.number(),
         undatedCount: z.number(),
       }),
     ),
     400: errorResponse("Invalid timeline range or cursor"),
-    403: errorResponse("Missing work_item:read permission"),
-    404: errorResponse("Workspace not found or unreachable"),
+    403: errorResponse("Missing work_item:read or project:read permission"),
+    404: errorResponse("The timeline feature is off"),
   },
 });
 
@@ -2024,6 +2029,14 @@ const workItem = apiRouter<
 >()
   .openapi(workspaceTimelineRoute, async (c) => {
     const query = c.req.valid("query");
+    const apiKey = c.get("apiKey");
+    if (
+      !apiKeyHasCapabilityScope(apiKey, "work_item:read") ||
+      !apiKeyHasCapabilityScope(apiKey, "project:read")
+    )
+      throw new HTTPException(403, {
+        message: "Missing work_item:read or project:read permission",
+      });
     const session = c.get("session") as {
       impersonatedBy?: string | null;
     } | null;
@@ -2031,7 +2044,7 @@ const workItem = apiRouter<
     return c.json(
       await getWorkspaceTimeline({
         userId: c.get("userId"),
-        apiKey: c.get("apiKey"),
+        apiKey,
         impersonatedBy: session?.impersonatedBy,
         workspaceId,
         reachableProjectIds: await listReachOf(c).reachableProjectIds([

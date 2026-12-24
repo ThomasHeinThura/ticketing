@@ -3347,8 +3347,7 @@
 			"workspaceTimeline": "Часова шкала робочого простору",
 			"workspaceTimelineEmpty": "У цьому діапазоні робочого простору немає запланованих завдань.",
 			"workspaceTimelineLoadFailed": "Не вдалося завантажити часову шкалу робочого простору.",
-			"weeks": "Тижні",
-			"months": "Місяці",
+			"milestonesTruncated": "Показано лише 200 віх, найближчих до сьогодні.",
 			"outsideRangeList": "Переглянути список завдань"
 		},
 		"delete": {
@@ -8401,6 +8400,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "Часову шкалу вимкнено для цього робочого простору",
+				"description": "Адміністратор робочого простору може ввімкнути часову шкалу в налаштуваннях функцій. Поки її вимкнено, нічого не видаляється."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

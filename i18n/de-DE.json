@@ -3327,8 +3327,7 @@
 			"workspaceTimeline": "Workspace-Zeitleiste",
 			"workspaceTimelineEmpty": "Für diesen Workspace-Bereich sind keine geplanten Aufgaben verfügbar.",
 			"workspaceTimelineLoadFailed": "Die Workspace-Zeitleiste konnte nicht geladen werden.",
-			"weeks": "Wochen",
-			"months": "Monate",
+			"milestonesTruncated": "Es werden nur die 200 Meilensteine angezeigt, die dem heutigen Tag am nächsten liegen.",
 			"outsideRangeList": "Arbeitsliste anzeigen"
 		},
 		"delete": {
@@ -8287,6 +8286,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "Die Zeitleiste ist für diesen Workspace ausgeschaltet",
+				"description": "Ein Workspace-Admin kann die Zeitleiste in den Funktionseinstellungen des Workspace einschalten. Solange sie ausgeschaltet ist, wird nichts gelöscht."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

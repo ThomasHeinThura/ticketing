@@ -1,10 +1,14 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { can } from "@taskdesk/permissions";
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db, { schema } from "../database";
 import type { AuthenticatedApiKey } from "../permissions/resolve-request-identity";
 import { resolveAuthSecret } from "../utils/require-auth-secret";
 import { resolveWorkItemSearchAccess } from "./search/repository";
+
+/** Milestones returned with the first page; the response says when more exist. */
+export const TIMELINE_MILESTONE_LIMIT = 200;
 
 export function validateTimelineRange(from: string, to: string) {
   const start = new Date(`${from}T00:00:00.000Z`);
@@ -134,6 +138,15 @@ export async function getWorkspaceTimeline(input: {
     projectScopeIds: input.reachableProjectIds,
     query: { entity: "work_item" },
   });
+  // Rows and milestones carry project names, so work_item:read alone is not enough.
+  const projectIds = access.sortProjects
+    .filter((project) =>
+      can(access.identity, "project:read", "project", {
+        ...project,
+        workspaceId: input.workspaceId,
+      }),
+    )
+    .map((project) => project.projectId);
   const hash = queryHash({
     workspaceId: input.workspaceId,
     userId: input.userId,
@@ -152,7 +165,7 @@ export async function getWorkspaceTimeline(input: {
   const assignee = schema.personTable;
   const live = and(
     eq(w.workspaceId, input.workspaceId),
-    inArray(w.projectId, access.projectIds.length ? access.projectIds : [""]),
+    inArray(w.projectId, projectIds.length ? projectIds : [""]),
     isNull(w.deletedAt),
     isNull(w.archivedAt),
     isNull(p.deletedAt),
@@ -241,34 +254,46 @@ export async function getWorkspaceTimeline(input: {
     )
     .where(live);
   const m = schema.milestoneTable;
-  const milestones = access.projectIds.length
-    ? await db
-        .select({
-          id: m.id,
-          projectId: m.projectId,
-          projectKey: p.slug,
-          projectName: p.name,
-          name: m.name,
-          date: m.date,
-        })
-        .from(m)
-        .innerJoin(p, eq(p.id, m.projectId))
-        .where(
-          and(
-            eq(p.workspaceId, input.workspaceId),
-            inArray(p.id, access.projectIds),
-            isNull(p.archivedAt),
-            isNull(p.deletedAt),
-            gte(m.date, start),
-            lte(m.date, end),
-          ),
-        )
-        .orderBy(asc(m.date), asc(m.id))
-    : [];
+  const milestoneRows =
+    projectIds.length && !cursor
+      ? await db
+          .select({
+            id: m.id,
+            projectId: m.projectId,
+            projectKey: p.slug,
+            projectName: p.name,
+            name: m.name,
+            date: m.date,
+          })
+          .from(m)
+          .innerJoin(p, eq(p.id, m.projectId))
+          .where(
+            and(
+              eq(p.workspaceId, input.workspaceId),
+              inArray(p.id, projectIds),
+              isNull(p.archivedAt),
+              isNull(p.deletedAt),
+              gte(m.date, start),
+              lte(m.date, end),
+            ),
+          )
+          // Nearest to today first, so a capped response keeps the milestones people act on.
+          .orderBy(
+            sql`abs(extract(epoch from ${m.date} - ${new Date().toISOString()}::timestamp))`,
+            asc(m.id),
+          )
+          .limit(TIMELINE_MILESTONE_LIMIT + 1)
+      : [];
+  const milestones = milestoneRows
+    .slice(0, TIMELINE_MILESTONE_LIMIT)
+    .sort(
+      (a, b) => a.date.getTime() - b.date.getTime() || (a.id < b.id ? -1 : 1),
+    );
   const last = rows[input.limit - 1];
   return {
     items: data,
     milestones,
+    milestonesTruncated: milestoneRows.length > TIMELINE_MILESTONE_LIMIT,
     nextCursor:
       hasMore && last
         ? encodeTimelineCursor(hash, last.sortDate, last.id)

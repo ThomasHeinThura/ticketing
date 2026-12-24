@@ -33,6 +33,7 @@ Maintained route inventory for automated coverage. 🟡 means built or in progre
 | Team (stakeholders and roster) | `/agent/projects/{key}/team` | route | P2 | 🟡 |
 | Documents (document links, link to Pages) | `/agent/projects/{key}/documents` | route | P2 | 🟡 |
 | Timeline (opens the Kaneo Gantt, `feature.timeline`) | `/agent/projects/{key}/timeline` | route | P5 | 🟡 |
+| Workspace timeline (all projects, `feature.timeline`) | `/agent/timeline` | route | P5 | 🟡 |
 | Calendar (opens the Kaneo calendar, `feature.calendar`; the old `/dashboard/workspace/{id}/project/{id}/calendar` link redirects here) | `/agent/projects/{key}/calendar` | route | P5 | 🟡 |
 | Work item — full page | `/agent/work-items/{key}` | route | P1 | 🟡 |
 | Intake queue and submission detail | `/agent/triage?state=new&ref={ref}` | route | P2 | 🟡 |
@@ -153,7 +154,7 @@ Maintained route inventory for automated coverage. 🟡 means built or in progre
 
 | Summary | Count |
 | --- | --- |
-| **Total** | **161** (145 routes + 16 overlays, dialogs and sections) |
+| **Total** | **162** (146 routes + 16 overlays, dialogs and sections) |
 
 ## Overlays, dialogs and embedded sections
 

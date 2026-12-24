@@ -3337,8 +3337,7 @@
 			"workspaceTimeline": "Linha do tempo do espaço de trabalho",
 			"workspaceTimelineEmpty": "Não há trabalho agendado disponível neste intervalo do espaço de trabalho.",
 			"workspaceTimelineLoadFailed": "Não foi possível carregar a linha do tempo do espaço de trabalho.",
-			"weeks": "Semanas",
-			"months": "Meses",
+			"milestonesTruncated": "Somente os 200 marcos mais próximos de hoje são exibidos.",
 			"outsideRangeList": "Ver lista de tarefas"
 		},
 		"delete": {
@@ -8344,6 +8343,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "A linha do tempo está desativada neste espaço de trabalho",
+				"description": "Um administrador do espaço de trabalho pode ativar a linha do tempo nas configurações de recursos. Nada é excluído enquanto ela está desativada."
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

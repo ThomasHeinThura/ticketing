@@ -1,10 +1,12 @@
 import { and, eq, ne } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
+import { createApp } from "../../apps/api/src/index";
 import { seedProjectStates } from "../../apps/api/src/utils/seed-project-states";
 import { seedWorkspaceDefaults } from "../../apps/api/src/utils/seed-workspace-defaults";
 import { createWorkItem } from "../../apps/api/src/work-item/controllers/create-work-item";
 import { getWorkspaceTimeline } from "../../apps/api/src/work-item/timeline.repository";
+import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
@@ -12,6 +14,13 @@ import {
   grantProjectRole,
   requireRow,
 } from "./helpers/fixtures";
+import { setFeature } from "./helpers/p5-reports";
+import {
+  createItem,
+  makeApiKey,
+  setupWorld,
+  TITLE,
+} from "./helpers/reach-world";
 
 beforeEach(resetTestDatabase);
 
@@ -411,6 +420,94 @@ describe("workspace timeline bounded read", () => {
         name: "Launch",
       },
     ]);
+  });
+
+  it("caps milestones at 200 on the first page only and says so", async () => {
+    const actor = await createWorkspaceMember({ role: "member" });
+    await seedWorkspaceDefaults(actor.workspace.id);
+    const { project } = await createProjectFixture({
+      workspaceId: actor.workspace.id,
+    });
+    await grantProjectRole(actor.user.id, project.id, [
+      "project:read",
+      "work_item:read",
+    ]);
+    await db.insert(schema.milestoneTable).values(
+      Array.from({ length: 201 }, (_, index) => ({
+        projectId: project.id,
+        name: `Milestone ${index}`,
+        date: new Date("2026-01-15T00:00:00Z"),
+      })),
+    );
+    const result = await getWorkspaceTimeline({
+      userId: actor.user.id,
+      workspaceId: actor.workspace.id,
+      reachableProjectIds: [project.id],
+      from: "2026-01-01",
+      to: "2026-01-31",
+      limit: 20,
+      includeUndated: false,
+    });
+    expect(result.milestones).toHaveLength(200);
+    expect(result.milestonesTruncated).toBe(true);
+  });
+
+  it("enforces the feature switch, key scope and project reach over HTTP", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    await createItem(app, world, TITLE);
+    await db
+      .update(schema.workItemTable)
+      .set({ dueDate: new Date("2026-01-10T00:00:00Z") });
+    await db.insert(schema.milestoneTable).values({
+      projectId: world.project.id,
+      name: "Private go-live",
+      date: new Date("2026-01-15T00:00:00Z"),
+    });
+    const get = (headers: Record<string, string> = {}) =>
+      app.request(
+        `/api/workspaces/${world.workspaceId}/timeline?from=2026-01-01&to=2026-01-31`,
+        { headers },
+      );
+
+    mockAuthenticatedSession(world.projectMember.user);
+    await setFeature(world.workspaceId, "feature.timeline", false);
+    expect((await get()).status).toBe(404);
+
+    await setFeature(world.workspaceId, "feature.timeline", true);
+    const member = await get();
+    expect(member.status).toBe(200);
+    expect(await member.json()).toMatchObject({
+      items: [{ title: TITLE }],
+      milestones: [{ name: "Private go-live" }],
+    });
+
+    mockAuthenticatedSession(world.outsiderLead.user);
+    const outsider = await get();
+    expect(outsider.status).toBe(200);
+    expect(await outsider.json()).toMatchObject({
+      items: [],
+      milestones: [],
+      outsideRangeCount: 0,
+      undatedCount: 0,
+    });
+
+    mockAnonymousSession();
+    for (const [permissions, status] of [
+      [{ work_item: ["read"] }, 403],
+      [{ project: ["read"] }, 403],
+      [null, 403],
+      [{ work_item: ["read"], project: ["read"] }, 200],
+    ] as const) {
+      const key = await makeApiKey(
+        world.projectMember.user.id,
+        permissions as Record<string, string[]> | null,
+      );
+      const response = await get({ "x-api-key": key });
+      const text = await response.text();
+      expect(response.status, text).toBe(status);
+      if (status === 403) expect(text).not.toContain("Private go-live");
+    }
   });
 
   it("returns no foreign workspace rows or counts and rejects a tampered cursor", async () => {

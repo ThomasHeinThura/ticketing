@@ -7943,6 +7943,28 @@ test("project timeline screen @visual", async ({ page }) => {
   });
 });
 
+test("workspace timeline screen @visual", async ({ page }) => {
+  await installAuthenticatedFixture(page);
+  await page.goto("/agent/timeline");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Workspace timeline" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("feature-off-workspaceTimeline")).toBeVisible();
+  // The sidebar settles after the page content.
+  await expect(
+    page.getByRole("button", { name: "Help Desk", exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveScreenshot("workspace-timeline.png", {
+    animations: "disabled",
+    caret: "hide",
+    fullPage: true,
+    scale: "css",
+    maxDiffPixels: 0,
+    threshold: 0,
+    includeAA: true,
+  });
+});
+
 test("project calendar screen @visual", async ({ page }) => {
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());

@@ -3327,8 +3327,7 @@
 			"workspaceTimeline": "वर्कस्पेस समयरेखा",
 			"workspaceTimelineEmpty": "इस वर्कस्पेस अवधि में कोई शेड्यूल किया गया काम उपलब्ध नहीं है।",
 			"workspaceTimelineLoadFailed": "वर्कस्पेस समयरेखा लोड नहीं हो सकी।",
-			"weeks": "सप्ताह",
-			"months": "महीने",
+			"milestonesTruncated": "केवल आज के सबसे नज़दीकी 200 माइलस्टोन दिखाए गए हैं।",
 			"outsideRangeList": "काम की सूची देखें"
 		},
 		"delete": {
@@ -8287,6 +8286,10 @@
 				"description": "A {{term_project_one}} admin can switch on Calendar in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",
 				"title": "Calendar is off for this {{term_project_one}}",
 				"manageDescription": "Turn on Calendar in this {{term_project_one}}'s feature settings. Nothing is deleted while it is off."
+			},
+			"workspaceTimeline": {
+				"title": "इस वर्कस्पेस के लिए टाइमलाइन बंद है",
+				"description": "वर्कस्पेस एडमिन वर्कस्पेस की फ़ीचर सेटिंग में टाइमलाइन चालू कर सकता है। बंद रहने पर कुछ भी हटाया नहीं जाता।"
 			},
 			"timeline": {
 				"description": "A {{term_project_one}} admin can switch on the timeline in the {{term_project_one}}'s feature settings. Nothing is deleted while it is off.",

@@ -302,6 +302,14 @@ export function GanttTaskBar({
     return null;
   }
 
+  // The resize handles only fit beside a usable move/open target; a narrower bar keeps that
+  // target at full width and is resized at the wider scale.
+  const handleWidthPx = window.matchMedia?.("(pointer: coarse)").matches
+    ? 44
+    : 8;
+  const showHandles =
+    (lineEnd - lineStart) * pxPerDay - 8 >= 2 * handleWidthPx + 16;
+
   return (
     <div
       className="pointer-events-none absolute inset-0 z-[1] grid items-center"
@@ -312,22 +320,25 @@ export function GanttTaskBar({
       <div
         style={{ gridColumn: `${lineStart} / ${lineEnd}` }}
         className={cn(
-          "group pointer-events-auto relative mx-1 flex min-h-8 min-w-0 items-stretch overflow-hidden rounded-md border bg-background text-left text-sm font-medium leading-none text-foreground shadow-sm transition-colors [@media(pointer:coarse)]:min-h-11",
+          "group pointer-events-auto relative flex min-h-8 min-w-6 items-stretch overflow-hidden rounded-md border bg-background text-left text-sm font-medium leading-none text-foreground shadow-sm transition-colors [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+          showHandles && "mx-1",
           getGanttTaskBarStateClass(task.stateCategory),
         )}
       >
-        <Button
-          variant="ghost"
-          type="button"
-          aria-label={t("tasksExtra:gantt.resizeStart")}
-          disabled={!canEditDates}
-          onPointerDown={handleResizeLeftPointerDown}
-          className={cn(
-            "relative z-20 shrink-0 cursor-ew-resize touch-none border-r border-primary/15 bg-primary/8 hover:bg-primary/18",
-            "min-h-8 min-w-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-          )}
-        />
+        {showHandles ? (
+          <Button
+            variant="ghost"
+            type="button"
+            aria-label={t("tasksExtra:gantt.resizeStart")}
+            disabled={!canEditDates}
+            onPointerDown={handleResizeLeftPointerDown}
+            className={cn(
+              "relative z-20 shrink-0 cursor-ew-resize touch-none border-r border-primary/15 bg-primary/8 hover:bg-primary/18",
+              "min-h-8 w-2 min-w-2 px-0 sm:px-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+            )}
+          />
+        ) : null}
         <Button
           variant="ghost"
           type="button"
@@ -362,18 +373,20 @@ export function GanttTaskBar({
             <span className="block min-w-0 truncate">{task.title}</span>
           </span>
         </Button>
-        <Button
-          variant="ghost"
-          type="button"
-          aria-label={t("tasksExtra:gantt.resizeDue")}
-          disabled={!canEditDates}
-          onPointerDown={handleResizeRightPointerDown}
-          className={cn(
-            "relative z-20 shrink-0 cursor-ew-resize touch-none border-l border-primary/15 bg-primary/8 hover:bg-primary/18",
-            "min-h-8 min-w-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-          )}
-        />
+        {showHandles ? (
+          <Button
+            variant="ghost"
+            type="button"
+            aria-label={t("tasksExtra:gantt.resizeDue")}
+            disabled={!canEditDates}
+            onPointerDown={handleResizeRightPointerDown}
+            className={cn(
+              "relative z-20 shrink-0 cursor-ew-resize touch-none border-l border-primary/15 bg-primary/8 hover:bg-primary/18",
+              "min-h-8 w-2 min-w-2 px-0 sm:px-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+            )}
+          />
+        ) : null}
       </div>
     </div>
   );
