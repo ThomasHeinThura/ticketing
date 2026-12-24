@@ -6,7 +6,7 @@ The main agent coordinates one shared worktree. Subagents are available for boun
 
 No lane is active. All P0–P6 and release-candidate features are merged to `main`; earlier lanes are closed. The coordinating agent owns integration, generators, builds, database operations and deployment commands. Local SIT is one deployment using only `deploy/compose.testing.yml`; superseded native, performance, SSO and image-probe deployments stay down with data preserved.
 
-Model tiers ([AGENTS.md](../AGENTS.md)): Claude subagents run on Sonnet only; Codex workers run through Orca with `gpt-6.1-terra` for builds and tests, `gpt-6.1-luna` for mechanical docs and cleanup, and `gpt-6.2-sol` (high) for risky reviews, planning and councils, paired with Antigravity (`claude-opus-5-5`, high) as second high-tier reviewer. A reviewer never reviews work it wrote.
+Models, reviewers and review rounds are set in [AGENTS.md](../AGENTS.md) and nowhere else. A reviewer never reviews work it wrote.
 
 ## Before starting
 
@@ -58,4 +58,4 @@ Return a compact result: **implemented / checked / visually inspected / missing 
 
 The coordinator reads each handoff and inspects the actual changes, integrates adapters and migrations, and runs the affected end-to-end journey. This integration check is ordinary implementation work, not an extra review ceremony. A subagent's “passed” message is not a substitute for integrated evidence.
 
-High-risk changes (see [AGENTS.md](../AGENTS.md)) get one fresh independent high-tier review covering function, original Kaneo appearance and security. The reviewer did not implement the change and receives a neutral packet of requirement, diff, test output and browser evidence; do not fork the implementation conversation as review context. Fix high and medium findings and re-review for up to six rounds, holding a council if findings do not clearly shrink. Thomas approves each merge.
+High-risk changes (see [AGENTS.md](../AGENTS.md)) get one fresh independent high-tier review covering function, original Kaneo appearance and security. The reviewer did not implement the change and receives a neutral packet of requirement, diff, test output and browser evidence; do not fork the implementation conversation as review context. Fix High and Medium findings, then follow the review limit in [AGENTS.md](../AGENTS.md). Thomas approves each merge.

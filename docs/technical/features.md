@@ -12,7 +12,7 @@ Enforcement reads the same levels the settings screens offer (27 Oct, P4R2-M2). 
 | Feature `feature.modules` | Modules | P5 |
 | Feature `feature.estimates` | Story points / estimates | P5 |
 | Feature `feature.intake` | Intake queue, request types, catalogue | P2 |
-| Feature `feature.sla` | SLA policies, service calendars, SLA badges, SLA reports. Clock start, the scanner, badges and the portal SLA view resolve per project (project override first). SLA policies and service calendars are workspace configuration: their settings pages, navigation and pickers follow the workspace value, so a project switched on inside an off workspace runs clocks on policies configured earlier | P2 |
+| Feature `feature.sla` | SLA policies, SLA badges, SLA reports. Clock start, the scanner, badges and the portal SLA view resolve per project. SLA policies are workspace configuration, so their settings page, navigation and pickers follow the workspace value. A project can turn SLA off but cannot turn it on while the workspace has it off. Service calendars do not depend on this flag (24 Dec) | P2 |
 | Feature `feature.approvals` | Approval request creation and CAB requests; existing requests remain actionable per approvals.md | P2 |
 | Feature `feature.time_tracking` | Timesheets, time entries, timer | P5 |
 | Feature `feature.cost_tracking` | Rates, budgets, cost reports | P5 |
@@ -24,7 +24,7 @@ Enforcement reads the same levels the settings screens offer (27 Oct, P4R2-M2). 
 | Feature `feature.timeline` · `feature.calendar` · `feature.pages` | Original Kaneo Gantt, Calendar and Pages views (`feature.timeline` is the internal Gantt flag key). Gantt and Calendar are enforced in the UI only (tab hidden, feature-off state on the route): they read the general project and work-item APIs the List and Board views also need, so there is no view-specific API to refuse. The Workspace Timeline is the exception: its dedicated `GET /api/workspaces/{workspaceId}/timeline` route answers 404 when the workspace value of `feature.timeline` is off | P5 |
 | Feature `feature.mcp` | MCP-flagged API keys are refused with 404. Instance-only | P4 |
 | Feature `feature.scim` | The `/scim/v2/*` endpoint answers; off ⇒ 404 for every SCIM call. Default **on** from P3; a connection must also be enabled (identity-provisioning.md). Instance-only | P3 |
-| Feature `feature.import` | Import runs and the import UI; locked on for administrators by default | P6 |
+| Feature `feature.import` | Import writes. On and locked by default. Off answers 409 to every import write except pause and reconcile, and stops a running import at its next step; import history stays readable | P6 |
 | Feature `feature.public_boards` | **Reserved, no code behind it.** kaneo's anonymous public boards are *removed* at fork (inherited-features.md); the flag exists so a future spec'd, security-reviewed re-implementation has its switch | reserved |
 | Feature `feature.dev_links` | **Reserved, no code behind it.** Developer-tool linking (GitHub → GitLab → Gitea → Bitbucket → Azure DevOps) is future scope; kaneo's GitHub/Gitea routers are removed at fork | reserved |
 | Feature `feature.security_confirmation` | Require password, authenticator, Entra SSO, or email OTP step-up verification for destructive actions, MCP write approvals, and elevated admin operations. Default **off** (`false`): double-popup typed confirmation, RBAC, and audit logs remain enforced. Configurable at instance and workspace levels only (no project override); fails closed (`true`) if unreadable | post-P6 |

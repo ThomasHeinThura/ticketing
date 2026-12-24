@@ -21,7 +21,6 @@ import {
   type SupportLevel,
 } from "@/components/project/project-engagement-form";
 import { getWorkspaceProjectSettings } from "@/fetchers/project-settings-inheritance";
-import useWorkspaceFeatures from "@/hooks/queries/feature-flag/use-workspace-features";
 import { useServiceCalendars } from "@/hooks/queries/service-calendar/use-service-calendars";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
@@ -44,21 +43,14 @@ export const DEFAULT_PROJECT_KIND_VALUES: ProjectKindValues = {
 };
 
 /**
- * What the managed-service calendar choice can resolve to. Calendars are a `feature.sla`
- * setting (the list answers 404 while it is off), so without it only the default is offered.
+ * What the managed-service calendar choice can resolve to.
  * The workspace default is known only to callers who can read the workspace project settings;
  * `undefined` means "unknown", and the API's PR-9 check stays the final word.
  */
 export function useManagedServiceOptions(workspaceId: string, active: boolean) {
-  const features = useWorkspaceFeatures(workspaceId, active);
-  const slaOn = features.isOn("feature.sla");
   const { canManageWorkspaceSettings } = useWorkspacePermission();
   const canReadDefaults = canManageWorkspaceSettings() === true;
-  const calendars = useServiceCalendars(
-    workspaceId,
-    undefined,
-    active && slaOn,
-  );
+  const calendars = useServiceCalendars(workspaceId, undefined, active);
   const settings = useQuery({
     queryKey: ["workspace", workspaceId, "project-settings"],
     queryFn: () => getWorkspaceProjectSettings(workspaceId),
@@ -66,8 +58,6 @@ export function useManagedServiceOptions(workspaceId: string, active: boolean) {
     retry: false,
   });
   return {
-    slaOn,
-    featuresLoading: features.isLoading,
     calendars,
     workspaceDefaultCalendarId: settings.isSuccess
       ? settings.data.defaultServiceCalendarId
@@ -125,7 +115,7 @@ export function ProjectKindFields({
   const { t } = useTranslation();
   const managed = values.kind === "managed_service";
   const placeholderVisible = useDelayedPending(
-    managed && options.slaOn && options.calendars.isPending,
+    managed && options.calendars.isPending,
     {
       releaseNow:
         options.calendars.isSuccess && options.calendars.data.data.length === 0,
@@ -146,12 +136,10 @@ export function ProjectKindFields({
     : t("common:modals.createProject.calendarInherit");
   const calendarItems = [
     ...(mustChoose ? [] : [{ value: INHERIT_CALENDAR, label: inheritLabel }]),
-    ...(options.slaOn
-      ? calendarList.map((calendar) => ({
-          value: calendar.id,
-          label: calendar.name,
-        }))
-      : []),
+    ...calendarList.map((calendar) => ({
+      value: calendar.id,
+      label: calendar.name,
+    })),
   ];
   const selectedCalendar = calendarItems.some(
     (item) => item.value === values.calendarChoice,
@@ -299,8 +287,7 @@ export function ProjectKindFields({
             id="project-service-calendar-hint"
             className="text-xs sm:col-span-2"
           >
-            {options.slaOn &&
-            !options.calendars.isError &&
+            {!options.calendars.isError &&
             (options.calendars.isPending ||
               (placeholderVisible && !noDefault)) ? (
               <p
@@ -312,7 +299,7 @@ export function ProjectKindFields({
               >
                 {t("common:modals.createProject.calendarsLoading")}
               </p>
-            ) : options.slaOn && options.calendars.isError ? (
+            ) : options.calendars.isError ? (
               <div
                 role="alert"
                 className="flex items-center justify-between gap-2 text-destructive"
@@ -333,7 +320,7 @@ export function ProjectKindFields({
                 className="text-destructive"
                 data-testid="project-calendar-no-default"
               >
-                {options.slaOn && calendarList.length > 0
+                {calendarList.length > 0
                   ? t("common:modals.createProject.calendarNoDefault")
                   : t("common:modals.createProject.calendarNoneAvailable")}
               </p>

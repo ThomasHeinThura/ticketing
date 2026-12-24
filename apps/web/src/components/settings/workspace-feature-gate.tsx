@@ -17,12 +17,11 @@ import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { routes } from "@/lib/routes";
 
 /**
- * P4R2-M1: a workspace settings area that exists only while its feature resolves on for the
- * workspace (features.md: `feature.sla` hides SLA policies and service calendars). Off keeps the
- * page title and shows the standard feature-off state, with "Turn on in Features" for someone
- * who can manage workspace settings (UX-1a, S2); while the workspace or its flags are still
- * loading nothing renders, so the area never fires the requests the API would answer with 404.
- * A failed first flag read is not "off": it shows Retry instead.
+ * P4R2-M1: a workspace settings area that is gated by its workspace feature. Off keeps the page
+ * title and shows the standard feature-off state, with "Turn on in Features" for someone who can
+ * manage workspace settings (UX-1a, S2); while the workspace or its flags are still loading
+ * nothing renders, so the area never fires the requests the API would answer with 404. A failed
+ * first flag read is not "off": it shows Retry instead.
  */
 export function WorkspaceFeatureGate({
   feature,

@@ -26,26 +26,26 @@ The assigned worker fixes bugs, adjusts implementation, corrects stale docs and 
 - merging to `main`, deploying to Technexus, or any production action;
 - deleting or rewriting customer data, or anything irreversible.
 
-## Models and roles (Thomas, 28 Oct; Gemini added 29 Oct; updated 20 Dec)
+## Models and roles (Thomas, 28 Oct; updated 24 Dec)
 
 | Tier | Models | Use for |
 | --- | --- | --- |
-| Coordinator | Antigravity | Fleet coordination |
-| Middle | Devin `swe-2-1-medium` (free default), Terra (`gpt-6-terra`), Claude Sonnet, Gemini 4 Hydrogen | Implementation, tests, routine checks, low-risk reviews, search |
-| Mechanical | Devin `swe-2-1-low` (or `swe-2-1-low-priority`) | Mechanical edits, baselines, cleanup, simple doc sync |
-| High | Codex Sol (`gpt-6.2-sol`, `--effort high`), Devin Opus (`claude-opus-5-5-high`), Antigravity high-tier | Planning, audits, architecture, risky changes, independent review |
+| Lead | Antigravity Neon (`gemini-4-neon-high`), Claude Opus, Codex Sol (`gpt-6.2-sol`) | Fleet coordination, planning |
+| Build | Antigravity Helium (`gemini-helium-high`) while its limit allows; otherwise Luna (Codex `gpt-6-luna` or Devin `gpt-6-luna-medium`) | Implementation, tests, mechanical edits, doc sync |
+| Middle | Codex Terra (`gpt-6.1-terra`), Claude Sonnet | Harder implementation, tests, routine checks, low-risk reviews |
+| High | Codex Sol (`gpt-6.2-sol`, `--effort high`), Devin Opus (`claude-opus-5-5-high`), Antigravity Neon | Planning, audits, architecture, risky changes, independent review |
 
 Every independent review must use a different model from both the implementer and the coordinator — never its own model.
 
 A reviewer never reviews its own work. Subagents edit only explicitly disjoint paths, one owner per file ([agent-work](docs/agent-work.md)); they never commit, push, merge, deploy, add dependencies or delete data. A subagent's "passed" is evidence to inspect, not acceptance.
 
-## Fleet rules (Thomas, 20 Nov 2026; updated 20 Dec 2026)
+## Fleet rules (Thomas, 20 Nov 2026; updated 24 Dec 2026)
 
 These override older fleet notes in docs and memory.
 
-- **Coordination.** Antigravity coordinates the fleet.
-- **Models.** Devin builds, tests, and updates docs on free `swe-2-1-medium` by default (`swe-2-1-medium-priority` is paid and used only if Thomas explicitly requests it; `swe-2-1-low` handles mechanical edits, baselines, cleanup, and simple doc sync; `swe-2-1-max` is retired). Codex `gpt-6.2-sol` (`--effort high`) is the primary independent reviewer across the two configured Codex accounts on this Orca host; Devin Opus (`claude-opus-5-5-high`) is the fallback reviewer if both Codex accounts hit limits. Claude CLI Opus is unavailable; Claude subagents, where used, run on Sonnet only. At most three heavy workers at a time.
-- **Reviews.** Every independent review uses a different model from both the author and the coordinator (never own-model review): (1) Codex `gpt-6.2-sol` (`--effort high`) on the active Codex account via Orca; (2) if that account hits a quota/rate limit, switch to the second Codex account (`orca account list --agent codex` / `orca account select --agent codex --account <id|system>`) and rerun `gpt-6.2-sol` (`--effort high`); (3) if both Codex accounts hit limits, use Devin Opus (`claude-opus-5-5-high`). At most two review rounds block merge on High or Medium findings; log Low findings. If a round does not clearly shrink the findings, stop and hold a council instead of spending another round.
+- **Coordination.** One lead model (Neon, Opus or Sol) coordinates the fleet.
+- **Models.** Do not use any SWE model (`swe-*`): Thomas stopped them on 24 Dec because they are too slow. Build with Helium while its limit allows, otherwise Luna; use Terra or Sonnet for harder work. Codex `gpt-6.2-sol` (`--effort high`) is the primary independent reviewer across the two configured Codex accounts on this Orca host; Devin Opus (`claude-opus-5-5-high`) is the fallback reviewer if both Codex accounts hit limits. Claude CLI Opus is unavailable; Claude subagents, where used, run on Sonnet only. Check a model ID against the provider's list before starting a worker, and confirm the worker is live before reporting it as running. At most three heavy workers at a time.
+- **Reviews.** Every independent review uses a different model from both the author and the coordinator (never own-model review): (1) Codex `gpt-6.2-sol` (`--effort high`) on the active Codex account via Orca; (2) if that account hits a quota/rate limit, switch to the second Codex account (`orca account list --agent codex` / `orca account select --agent codex --account <id|system>`) and rerun `gpt-6.2-sol` (`--effort high`); (3) if both Codex accounts hit limits, use Devin Opus (`claude-opus-5-5-high`). At most two review rounds, then hold a council. An open High never merges; an open Medium merges only when Thomas accepts it. Log Low findings.
 - **PR batching.** Group closely related fixes and slices (such as multi-route hardening tracks like `#1469` or documentation updates) into one coherent PR instead of splitting into many small PRs that multiply 40+ CI jobs and release builds. Keep only genuinely unrelated or high-risk changes (e.g., DB migrations, auth/permission semantics, distinct features) in separate PRs.
 - **Skills.** Every task uses the matching skill, ponytail (smallest complete change; push back on scope the need does not justify) and humanizer for prose.
 - **Environments.** Local SIT is the coordinator's job: test builds of `main` there with no signed-image gate. Thomas tests signed images on UAT only, after all planned work is finished. UAT gets signed images only.
@@ -59,7 +59,7 @@ These override older fleet notes in docs and memory.
 3. **Design tests:** `pnpm check:ui:raw-elements`, `pnpm check:tokens` (contrast), visual regression (G8, regenerate baselines only for intended changes, in the pinned Playwright container), accessibility (G4), and comparison with original Kaneo `42bb8011`: same components, spacing, typography, motion.
 4. **Browser tests:** open every affected screen in a real browser on local SIT with persisted data: desktop/tablet/mobile, light/dark, each role (owner/admin/lead/member/viewer/customer), keyboard and focus. Record URLs and screenshots in the PR.
 
-Performance budgets (G11/G13) and bundle budgets are gates; diagnose misses in the app, never change thresholds.
+Bundle budgets and the inbox speed test block a merge. G11 and G13 are report-only: diagnose misses in the app. Never change a threshold without Thomas.
 
 ## Product rules
 
@@ -78,6 +78,7 @@ Performance budgets (G11/G13) and bundle budgets are gates; diagnose misses in t
 - **Local SIT:** one Docker Compose deployment using only `deploy/compose.testing.yml`. Agent `https://ticketing.localhost`, portal `https://portal.localhost`, both on 443. Build with `VITE_API_URL=''`; never run two web builds at once. Keep superseded deployments stopped and their data preserved.
 - **Release:** merging to `main` runs `release.yml`: multi-arch image, Trivy (blocks fixable HIGH/CRITICAL), SBOM, cosign signature, GHCR publish. Deploy only signed images by digest.
 - **Technexus (SIT, and UAT from 6 Nov 2026)** — the agent and portal hosts — through the SSH proxy, only with Thomas's approval: back up database and files, record the running digest and counts, `scripts/deploy.sh upgrade` (verifies cosign), verify health/HTTPS/separate sessions/browser smoke on both hosts, keep `scripts/deploy.sh rollback <digest>` ready. Hosts, keys and credentials are never written to docs, logs or PRs.
+- **Production:** the same signed image that passed UAT, and only after Thomas approves that deployment. First rehearse the upgrade on a restored copy, take a fresh backup, and confirm a copy exists off the server. Audits are read-only. Data repairs need their own approval. This repository is public: keep Production counts, incidents and weaknesses out of it.
 
 ## Git
 

@@ -1,6 +1,16 @@
 # Roadmap — linear backlog
 
-**Current (24 Dec 2026).** All seven `v2.1.0` PRs are merged on `main` at `839efbb3d` (`#1530`–`#1536`). That signed image (`sha256:4d2410ed833eed7f0eb7492635565e4d1d66c95ba0f8c454fb21a6f7d50f2f8c`) passes `cosign verify` and `gh attestation verify` and runs on Local SIT. Two pre-release audits of `v2.0.0..main` found no High defects; `fix/v2.1.0-release-audit` closes the release findings and sets the `v2.1.0` defaults. Production still runs `v2.0.0` GA (`b1f602680`, signed `sha256:6f06a7d6c5d05ffbe5bce41193ae651f417533321f70a934321885b3ecd859d1`).
+**Current (25 Dec 2026).** `main` is at `c8ceb650b`: the seven `v2.1.0` PRs (`#1530`–`#1536`) plus the release-audit fixes (`#1537`). `v2.1.0` is not tagged yet. Production runs `v2.0.0` (`b1f602680`).
+
+Before the tag, three pull requests bring in the changes Thomas approved on 24 Dec ([decisions](technical/design-and-decisions.md#decisions-2026-12-24), [audit report](archive/reports/decision-audit-2026-12-24.md)):
+
+| Branch | Change |
+| --- | --- |
+| `fix/v2.1.0-decision-changes` | Calendars without SLA, private milestones, a working import switch, public replies on shared tickets, no signature bypass, the inbox speed test, and corrected documents |
+| `fix/step-up-default-on` | Identity confirmation on and locked by default, with a protected switch |
+| `fix/mcp-invite-approval` | A person approves before an AI assistant adds or invites anyone |
+
+Then: tag `v2.1.0`, verify the signed image, run the full browser suite on Local SIT, rehearse the upgrade on a restored copy, then UAT and Production. Thomas approves each deployment.
 
 The merged PRs are:
 - PR 1 `#1530` (`266a09196`): P0 email notification parity and audited backlog fence; import `finish` lifecycle and date validation; HTTP attribution split; WebSocket reconnect and limit fixes; CSP diagnostics; and God Mode Health 6 anomaly detectors with loop-free structured alerting.
@@ -26,6 +36,26 @@ The data report lists import runs left `running` and work items whose start is a
 | Portal inbox reads need a second database connection inside a transaction. A queue of four protects one process, not several behind PgBouncer | Admission reads use the transaction's own connection and the queue is removed |
 | A cleared inbox row with unsent mail keeps an internal marker in `event_data`, which a legacy webhook can include, and the API description still says clearing deletes at once | The marker is stripped from outgoing data and the description is corrected |
 | One realtime event makes every open board reread all loaded pages at once | Rereads are spread by a small per-tab delay |
+
+**Found by the 24 Dec decision audit.** These are reported by an auditor and not yet confirmed, so check each one before changing code. Details are in the [audit report](archive/reports/decision-audit-2026-12-24.md).
+
+| Item | Done when |
+| --- | --- |
+| A reopened ticket counts the time it was closed against its SLA | The closed interval is left out, with a stated rule for older tickets. Needs Thomas's decision |
+| Mail held at the upgrade has no command to review and dismiss it | A dry run lists held mail, and an approved list can be dismissed |
+| Health problems are logged but nobody is notified | Instance administrators get one in-app notice per incident |
+| An interrupted import can keep showing Running | The screen offers Resume when no worker is alive |
+| New customers get the General request type only after a restart | Turning on the portal for a project offers it at once |
+| Overdue prerequisites never send their event | The registered event is sent once, with current access checks |
+| Team leads cannot edit their team's shared views | Thomas decides whether they may |
+| A customer can be shown a link to a staff-only page | A staff page cannot be shared as a customer document |
+| Bundle imports do not bring project members | Thomas decides slice 2 of the import |
+| The release screen sweep passes with serious accessibility findings | The sweep fails on serious as well as critical |
+| A cancelled check run can block a clean release | A successful rerun of the same commit replaces it |
+| First setup does not ask for the time zone | Setup asks, with the browser's zone suggested |
+| Portal launch steps leave out malware scanning and the penetration test | Both are in the launch checklist |
+| Two reserved feature switches are shown but do nothing | They are hidden until the features exist |
+| Archive permission alone cannot archive a project | The capability and API descriptions say what else is needed |
 
 ## History (superseded; the section above wins)
 

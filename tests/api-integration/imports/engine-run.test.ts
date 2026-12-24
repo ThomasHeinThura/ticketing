@@ -5,6 +5,7 @@ import {
   importLossTable,
   importSourceConnectionTable,
 } from "../../../apps/api/src/database/schema-imports";
+import { invalidateFeatureFlagCache } from "../../../apps/api/src/feature-flag/enforce";
 import { unregisterImportAdapter } from "../../../apps/api/src/imports/engine/adapter";
 import {
   runImportRun,
@@ -33,6 +34,7 @@ import {
 
 beforeEach(async () => {
   await resetTestDatabase();
+  invalidateFeatureFlagCache();
   setImportEngineAutoStart(false);
   clearFakeFixtures();
   registerFake(10);
@@ -58,7 +60,83 @@ const itemCount = async () =>
 const linkCount = async () =>
   (await db.select().from(schema.importRecordLinkTable)).length;
 
+async function setImportFeature(enabled: boolean) {
+  await db
+    .insert(schema.instanceFeatureFlagTable)
+    .values({ featureKey: "feature.import", enabled })
+    .onConflictDoUpdate({
+      target: schema.instanceFeatureFlagTable.featureKey,
+      set: { enabled },
+    });
+  invalidateFeatureFlagCache();
+}
+
 describe("import engine runner", () => {
+  it("feature.import off blocks execution without writes while reads and pause stay available", async () => {
+    const f = await engineFixture();
+    setFakeFixture("execute-refused-while-off", {
+      records: makeRecords(f.type.key, 10),
+    });
+    const blocked = await prepared(f, "execute-refused-while-off", 10);
+
+    setFakeFixture("pause-allowed-while-off", {
+      records: makeRecords(f.type.key, 10),
+    });
+    const running = await prepared(f, "pause-allowed-while-off", 10);
+    await call(
+      running.app,
+      f.key,
+      `/api/imports/${running.run.id}/execute`,
+      post(running.dry.body),
+      202,
+    );
+
+    await setImportFeature(false);
+    const beforeDeniedExecute = await runRow(blocked.run.id);
+    const refusedExecute = await req(
+      blocked.app,
+      f.key,
+      `/api/imports/${blocked.run.id}/execute`,
+      post(blocked.dry.body),
+    );
+    expect(refusedExecute.status).toBe(409);
+    expect(await refusedExecute.text()).toContain("Imports are turned off");
+    expect(await runRow(blocked.run.id)).toEqual(beforeDeniedExecute);
+
+    await call(
+      blocked.app,
+      f.key,
+      `/api/imports/${blocked.run.id}/engine`,
+      undefined,
+      200,
+    );
+    const paused = await call(
+      running.app,
+      f.key,
+      `/api/imports/${running.run.id}/pause`,
+      post(),
+      200,
+    );
+    expect(paused).toMatchObject({ state: "paused", pausedReason: "operator" });
+    expect(await itemCount()).toBe(0);
+    expect(await linkCount()).toBe(0);
+
+    await setImportFeature(true);
+    await call(
+      blocked.app,
+      f.key,
+      `/api/imports/${blocked.run.id}/execute`,
+      post(blocked.dry.body),
+      202,
+    );
+    expect(await runImportRun(blocked.run.id)).toMatchObject({
+      status: "completed",
+      chunks: 1,
+    });
+    expect(await itemCount()).toBe(10);
+    expect(await linkCount()).toBe(10);
+  });
+
   it("imports every chunk with real work items, provenance links and a loss report", async () => {
     const f = await engineFixture();
     setFakeFixture("full", { records: makeRecords(f.type.key, 40) });

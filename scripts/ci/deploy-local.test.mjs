@@ -240,12 +240,7 @@ const mutates = (calls) =>
   );
 
 test("rejects missing private preflight and all flags before commands", () => {
-  for (const flag of [
-    "--no-verify",
-    "--no-probe",
-    "--profile=s3",
-    "--profile",
-  ]) {
+  for (const flag of ["--no-probe", "--profile=s3", "--profile"]) {
     const f = fixture();
     f.args = [flag];
     assert.throws(() => deploy(f));
@@ -256,6 +251,13 @@ test("rejects missing private preflight and all flags before commands", () => {
   assert.throws(() => deploy(f));
   assert.equal(f.calls.length, 0);
   assert.match(deployLocal({ args: ["--help"] }), /SIT_COMPOSE_ENV/);
+});
+
+test("local SIT rejects --no-verify before commands", () => {
+  const f = fixture();
+  f.args = ["--no-verify"];
+  assert.throws(() => deploy(f), /--no-verify was removed/);
+  assert.equal(f.calls.length, 0);
 });
 
 test("rejects unsafe config without pull or start", () => {

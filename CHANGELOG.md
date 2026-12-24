@@ -27,7 +27,15 @@ follows [Semantic Versioning](https://semver.org/).
 - Project Timeline: workflow-state colours, a milestone row, a Months scale and touch resizing (`#1536`).
 - One scroll area per screen and consistent scrolling tables across the agent, settings, God Mode and portal (`#1531`).
 
+- Service calendars are available without `feature.sla`, so a managed service can be created while SLA is off.
+- New milestones are private until someone shares them with the customer. Existing milestones keep their setting.
+- Staff can reply publicly on a ticket shared with the customer's organisation, even without a named requester.
+
+### Removed
+- `install.sh --skip-verify` and `scripts/deploy.sh --no-verify`: every install and deployment checks the release signature.
+
 ### Fixed
+- Turning `feature.import` off now refuses new import writes and stops a running import at its next step. It changed nothing before.
 - Moving a timed due date keeps its stored time of day, and the workspace timeline and quick actions show the same due day as the due-date field.
 - A work item stored with its start after its due date can be edited again; only a change to its dates is refused.
 - Finishing an import saves its retry receipt with the result, so a retry after a crash returns that result.

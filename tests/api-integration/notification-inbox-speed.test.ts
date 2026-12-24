@@ -1,0 +1,154 @@
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import db, { schema } from "../../apps/api/src/database";
+import { listVisibleNotificationInbox } from "../../apps/api/src/notification/inbox.repository";
+import { resetTestDatabase } from "./helpers/database";
+import {
+  createProjectFixture,
+  createWorkspaceMember,
+  grantProjectAccessForWorkspaceRole,
+  requireRow,
+} from "./helpers/fixtures";
+
+/**
+ * The inbox once took five seconds with real data while every small-fixture test passed. This is
+ * the required check for that: a busy person's inbox, read by the real queries. Measured when it
+ * was written, on a laptop: under half a second now, and over a minute with the code that had the
+ * defect. The limit leaves room for a slower CI machine. Thomas approves any change to the limit
+ * or the data size.
+ */
+const INBOX_READ_LIMIT_MS = 3_000;
+const PROJECTS = 40;
+const ITEMS_PER_PROJECT = 25;
+const NOTIFICATIONS = 300;
+
+const KINDS = [
+  { kind: "work_item.assigned", resourceType: "work_item" },
+  { kind: "work_item.unassigned", resourceType: "work_item" },
+  { kind: "work_item.transitioned", resourceType: "work_item" },
+] as const;
+
+async function busyInbox() {
+  const { user, workspace } = await createWorkspaceMember({ role: "owner" });
+  const type = requireRow(
+    await db
+      .insert(schema.workItemTypeTable)
+      .values({
+        workspaceId: workspace.id,
+        key: `type-${randomUUID()}`,
+        name: "Task",
+        category: "delivery",
+      })
+      .returning(),
+    "work item type",
+  );
+  const template = requireRow(
+    await db
+      .insert(schema.stateTemplateTable)
+      .values({
+        workspaceId: workspace.id,
+        key: `state-${randomUUID()}`,
+        name: "Open",
+        group: "backlog",
+      })
+      .returning(),
+    "state template",
+  );
+  const itemIds: string[] = [];
+  for (let index = 0; index < PROJECTS; index += 1) {
+    const { project } = await createProjectFixture({
+      workspaceId: workspace.id,
+      name: `Project ${index}`,
+    });
+    const state = requireRow(
+      await db
+        .insert(schema.stateTable)
+        .values({
+          projectId: project.id,
+          stateTemplateId: template.id,
+          isDefault: true,
+        })
+        .returning(),
+      "state",
+    );
+    const items = await db
+      .insert(schema.workItemTable)
+      .values(
+        Array.from({ length: ITEMS_PER_PROJECT }, (_, number) => ({
+          workspaceId: workspace.id,
+          projectId: project.id,
+          typeId: type.id,
+          stateId: state.id,
+          number: number + 1,
+          key: `SPD${index}-${number + 1}`,
+          title: `Item ${number + 1}`,
+        })),
+      )
+      .returning({ id: schema.workItemTable.id });
+    itemIds.push(...items.map((item) => item.id));
+  }
+  await grantProjectAccessForWorkspaceRole(user.id, workspace.id, "owner");
+  const person = requireRow(
+    await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, user.id)),
+    "person",
+  );
+  await db.insert(schema.notificationTable).values(
+    Array.from({ length: NOTIFICATIONS }, (_, index) => {
+      const { kind, resourceType } = requireRow(
+        [KINDS[index % KINDS.length]],
+        "notification kind",
+      );
+      return {
+        userId: user.id,
+        personId: person.id,
+        type: kind.replaceAll(".", "_"),
+        kind,
+        eventData: { kind },
+        title: `Notification ${index}`,
+        resourceType,
+        // Spread over every project, as in a real inbox.
+        resourceId: itemIds[(index * 7) % itemIds.length],
+        isRead: false,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)),
+      };
+    }),
+  );
+  // The planner only makes its real choices, JIT included, once it knows the table sizes.
+  await db.execute(sql`ANALYZE`);
+  return user;
+}
+
+beforeEach(async () => resetTestDatabase());
+
+describe("notification inbox speed", () => {
+  it("reads a busy inbox within the limit", async () => {
+    const user = await busyInbox();
+    const read = async () => {
+      const startedAt = performance.now();
+      const page = await listVisibleNotificationInbox({
+        userId: user.id,
+        credentialCanReadTask: true,
+        filter: "all",
+        limit: 25,
+      });
+      return { page, ms: performance.now() - startedAt };
+    };
+    // The first read opens the connection and fills caches.
+    await read();
+    const runs = [await read(), await read(), await read()];
+    for (const { page } of runs) {
+      expect(page.rows).toHaveLength(25);
+      expect(page.unreadCount).toBe(NOTIFICATIONS);
+    }
+    // The best of three, so one pause on a shared machine does not fail the check.
+    const best = Math.min(...runs.map((run) => run.ms));
+    expect(
+      best,
+      `inbox reads: ${runs.map((run) => run.ms.toFixed(0)).join(", ")} ms`,
+    ).toBeLessThan(INBOX_READ_LIMIT_MS);
+  });
+});

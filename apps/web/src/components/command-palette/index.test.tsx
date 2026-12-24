@@ -200,7 +200,8 @@ vi.mock("@/hooks/use-workspace-settings-access", () => ({
     "workspace.read":
       workspaceId === "w2" ? false : mocks.settingsAccess.workspaceRead,
     "workspace.workflows": mocks.settingsAccess.workflowRead,
-    "feature.sla": mocks.featureSla && mocks.settingsAccess.calendarRead,
+    "feature.sla": mocks.featureSla,
+    "workspace.calendars": mocks.settingsAccess.calendarRead,
     "workspace.settings": mocks.settingsAccess.workspace,
     "workspace.invite": false,
     "workspace.organisations": mocks.settingsAccess.organisations,
@@ -639,11 +640,14 @@ describe("CommandPalette (#407)", () => {
     );
     expect(await screen.findByText("navigation:sidebar.members")).toBeVisible();
     expect(screen.queryByText("slaPolicies:list.title")).toBeNull();
-    expect(screen.queryByText("serviceCalendars:list.title")).toBeNull();
+    expect(
+      await screen.findByText("serviceCalendars:list.title"),
+    ).toBeInTheDocument();
     expect(screen.queryByText("webhooks:list.title")).toBeNull();
   });
 
   it("hides and shows SLA and workflow destinations using their read access", async () => {
+    mocks.featureSla = false;
     mocks.settingsAccess.calendarRead = false;
     mocks.settingsAccess.workflowRead = false;
     renderLauncher();
@@ -658,6 +662,7 @@ describe("CommandPalette (#407)", () => {
 
     mocks.settingsAccess.calendarRead = true;
     mocks.settingsAccess.workflowRead = true;
+    mocks.featureSla = true;
     renderLauncher();
     fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     await vi.waitFor(() =>
@@ -671,6 +676,18 @@ describe("CommandPalette (#407)", () => {
     ).toBeInTheDocument();
     expect(
       await screen.findByText("settings:workflows.title"),
+    ).toBeInTheDocument();
+    cleanup();
+
+    mocks.featureSla = false;
+    renderLauncher();
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("command-dialog")).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("slaPolicies:list.title")).toBeNull();
+    expect(
+      await screen.findByText("serviceCalendars:list.title"),
     ).toBeInTheDocument();
   });
 

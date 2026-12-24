@@ -93,7 +93,7 @@ Configuration is backed-up data: `instance_setting`, `instance_branding`, `insta
 
 ## Source installer integrity
 
-The maintained source SHA-256 for `install.sh` is `65cc6aab1c2e59c7673ebba9ca3f673573e77a76f951354c544f8c227956eb99`. Refresh it with an intentional installer change. The installer regression checks the actual source bytes; release archives and deployed images still require their own verified checksums and source identity.
+The maintained source SHA-256 for `install.sh` is `19a67c6fcf089f740933e00933922e465fc7fca0b5f099d9ac6e58ef3e6b0bf0`. Refresh it with an intentional installer change. The installer regression checks the actual source bytes; release archives and deployed images still require their own verified checksums and source identity.
 
 
 ### Staff registration

@@ -21,13 +21,13 @@ usage() {
   cat <<'USAGE'
 Usage: install.sh [--env local|production] [--domain DOMAIN]
                   [--agent-host HOST] [--portal-host HOST] [--files-host HOST]
-                  [--version TAG] [--dir PATH] [--yes] [--dry-run] [--skip-verify]
+                  [--version TAG] [--dir PATH] [--yes] [--dry-run]
 USAGE
 }
 
 MODE=local DOMAIN='' AGENT_HOST='' PORTAL_HOST='' FILES_HOST=''
 DOMAIN_SET=0 AGENT_HOST_SET=0 PORTAL_HOST_SET=0 FILES_HOST_SET=0
-VERSION='' INSTALL_DIR="${HOME:-}/taskdesk" YES=0 DRY_RUN=0 SKIP_VERIFY=0 PROFILE_S3=0
+VERSION='' INSTALL_DIR="${HOME:-}/taskdesk" YES=0 DRY_RUN=0 PROFILE_S3=0
 while (($#)); do
   case "$1" in
     --env) (($# >= 2)) || die '--env needs local or production'; MODE="$2"; shift 2 ;;
@@ -40,7 +40,7 @@ while (($#)); do
     --dir) (($# >= 2)) || die '--dir needs a path'; INSTALL_DIR="$2"; shift 2 ;;
     --yes) YES=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
-    --skip-verify) SKIP_VERIFY=1; shift ;;
+    --skip-verify) die '--skip-verify was removed: every install verifies the release signature' ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -49,7 +49,7 @@ done
 [[ "$MODE" == local || "$MODE" == production ]] || die '--env must be local or production'
 [[ -n "$INSTALL_DIR" && "$INSTALL_DIR" != / ]] || die '--dir must be a non-root path'
 if [[ "$MODE" == local ]]; then
-  ((PROFILE_S3 == 0 && SKIP_VERIFY == 0 && DOMAIN_SET == 0 && AGENT_HOST_SET == 0 && PORTAL_HOST_SET == 0 && FILES_HOST_SET == 0)) || die 'local SIT does not accept profile, verification bypass or host override flags'
+  ((PROFILE_S3 == 0 && DOMAIN_SET == 0 && AGENT_HOST_SET == 0 && PORTAL_HOST_SET == 0 && FILES_HOST_SET == 0)) || die 'local SIT does not accept profile or host override flags'
   # Local mode pins the upstream image and signer; refuse a fork rather than run upstream code.
   [[ "$REPOSITORY" == "$UPSTREAM_REPOSITORY" && -z "${TASKDESK_IMAGE:-}" && -z "${TASKDESK_COSIGN_IDENTITY:-}" ]] || die 'local SIT supports only the upstream release; TASKDESK_REPOSITORY, TASKDESK_IMAGE and TASKDESK_COSIGN_IDENTITY apply to production installs'
   [[ "${SIT_COMPOSE_ENV:-}" == /* && -f "$SIT_COMPOSE_ENV" && ! -L "$SIT_COMPOSE_ENV" ]] || die 'local SIT requires an existing absolute SIT_COMPOSE_ENV regular file'
@@ -144,20 +144,17 @@ if ((DRY_RUN)); then
     valid_release_tag "$requested" || die 'release version must be a SemVer tag'
     requested="v${requested}"
     say "release assets: ${RELEASE_BASE}/${requested}/taskdesk-${requested}.tar.gz and signed .sha256/cosign bundles"
-    if ((SKIP_VERIFY == 0)); then
-      say "would run cosign verify-blob with issuer ${COSIGN_ISSUER} and identity ${COSIGN_IDENTITY}"
-    fi
+    say "would run cosign verify-blob with issuer ${COSIGN_ISSUER} and identity ${COSIGN_IDENTITY}"
     say "would check the signed checksum, reject unsafe archive paths, preserve existing runtime data in ${INSTALL_DIR}, then run ./scripts/deploy.sh ${MODE}"
   else
     say "would fetch the latest non-prerelease tag from ${LATEST_URL}, then verify and install its signed GitHub release archive"
   fi
   if ! command -v docker >/dev/null 2>&1; then say 'if Docker is absent, offer a package-manager installation after verified download and before writing files'; fi
-  ((SKIP_VERIFY)) && warn '--skip-verify explicitly disables release signature verification'
   exit 0
 fi
 
 for tool in curl tar awk mktemp; do command -v "$tool" >/dev/null 2>&1 || die "required command not found: ${tool}"; done
-if ((SKIP_VERIFY == 0)); then command -v cosign >/dev/null 2>&1 || die 'cosign is required to verify the signed release; install it or explicitly choose --skip-verify'; fi
+command -v cosign >/dev/null 2>&1 || die 'cosign is required to verify the signed release; install it first'
 
 resolve_host() {
   if command -v getent >/dev/null 2>&1; then getent ahosts "$1" >/dev/null 2>&1
@@ -201,14 +198,10 @@ for asset in "$ARCHIVE" "$CHECKSUM" "$BUNDLE" "$CHECKSUM_BUNDLE"; do
   say "downloading ${asset}"
   curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 --max-time 300 "${RELEASE_URL}/${asset}" -o "${TMP_ROOT}/${asset}" || die "could not download release asset ${asset}"
 done
-if ((SKIP_VERIFY == 0)); then
-  for pair in "$ARCHIVE:$BUNDLE" "$CHECKSUM:$CHECKSUM_BUNDLE"; do
-    file="${pair%%:*}"; bundle="${pair#*:}"
-    cosign verify-blob --bundle "${TMP_ROOT}/${bundle}" --certificate-oidc-issuer "$COSIGN_ISSUER" --certificate-identity "$COSIGN_IDENTITY" "${TMP_ROOT}/${file}" >/dev/null || die "cosign verification failed for ${file}"
-  done
-else
-  warn 'SIGNATURE VERIFICATION SKIPPED (--skip-verify); the archive and checksum are not authenticated'
-fi
+for pair in "$ARCHIVE:$BUNDLE" "$CHECKSUM:$CHECKSUM_BUNDLE"; do
+  file="${pair%%:*}"; bundle="${pair#*:}"
+  cosign verify-blob --bundle "${TMP_ROOT}/${bundle}" --certificate-oidc-issuer "$COSIGN_ISSUER" --certificate-identity "$COSIGN_IDENTITY" "${TMP_ROOT}/${file}" >/dev/null || die "cosign verification failed for ${file}"
+done
 read -r expected checksum_name checksum_extra < "${TMP_ROOT}/${CHECKSUM}" || die 'signed checksum file is empty'
 [[ "$expected" =~ ^[0-9a-f]{64}$ && "$checksum_name" == "$ARCHIVE" && -z "${checksum_extra:-}" ]] || die 'signed checksum file has an invalid format or filename'
 actual="$(sha256_file "${TMP_ROOT}/${ARCHIVE}")"

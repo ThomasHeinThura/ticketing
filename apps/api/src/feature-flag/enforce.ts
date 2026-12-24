@@ -137,12 +137,17 @@ async function resolveProjects(
 /** The instance-level value, for surfaces that belong to no workspace (SCIM). */
 export async function instanceFeatureEnabled(
   feature: FeatureFlag,
+  executor: Executor = db,
 ): Promise<boolean> {
   try {
-    return resolveFeatureFlag({
-      feature,
-      instance: await instanceView(feature),
-    }).enabled;
+    return await readFlags(
+      executor,
+      async (reader) =>
+        resolveFeatureFlag({
+          feature,
+          instance: await instanceView(feature, reader),
+        }).enabled,
+    );
   } catch {
     return false;
   }

@@ -78,13 +78,13 @@ export function WorkspaceProjectDefaultsPanel({
   const { canManageWorkspaceSettings, isCheckingPermissions } =
     useWorkspacePermission(workspaceId);
   const canEdit = canManageWorkspaceSettings();
-  // P4R2-M1: the default SLA policy and service calendar are `feature.sla` settings; while the
-  // flag is off for the workspace the panel is not offered (the lists would answer 404).
+  // P4R2-M1: the default SLA policy is a `feature.sla` setting (its list answers 404 while the
+  // flag is off). The service calendar is not: managed services need one without SLA clocks.
   const workspaceFeatures = useWorkspaceFeatures(workspaceId);
   const slaOn = workspaceFeatures.isOn("feature.sla");
   // Reading these defaults needs `workspace:manage_settings` (policy.ts), so the panel is only
   // offered to managers; other roles would get a 403 for every query.
-  const offered = Boolean(workspaceId) && slaOn && canEdit;
+  const offered = Boolean(workspaceId) && canEdit;
   const queryKey = ["workspace", workspaceId, "project-settings"] as const;
   const settings = useQuery({
     queryKey,
@@ -93,7 +93,7 @@ export function WorkspaceProjectDefaultsPanel({
   });
   const slaQuery = useQuery({
     queryKey: ["workspace", workspaceId, "project-default-sla-options"],
-    enabled: offered,
+    enabled: offered && slaOn,
     queryFn: async () => {
       const pages = await allPages((cursor) =>
         getSlaPolicies(workspaceId, cursor),
@@ -182,7 +182,8 @@ export function WorkspaceProjectDefaultsPanel({
 
   const dirty = Boolean(
     current &&
-      ((slaId === NONE ? null : slaId) !== current.defaultSlaPolicyId ||
+      ((slaOn &&
+        (slaId === NONE ? null : slaId) !== current.defaultSlaPolicyId) ||
         (calendarId === NONE ? null : calendarId) !==
           current.defaultServiceCalendarId),
   );
@@ -194,7 +195,7 @@ export function WorkspaceProjectDefaultsPanel({
     try {
       const updated = await patch.mutateAsync({
         expectedVersion: current.version,
-        defaultSlaPolicyId: slaId === NONE ? null : slaId,
+        ...(slaOn ? { defaultSlaPolicyId: slaId === NONE ? null : slaId } : {}),
         defaultServiceCalendarId: calendarId === NONE ? null : calendarId,
       });
       queryClient.setQueryData(queryKey, updated);
@@ -225,12 +226,11 @@ export function WorkspaceProjectDefaultsPanel({
   const loading =
     workspaceFeatures.isLoading ||
     settings.isLoading ||
-    slaQuery.isLoading ||
+    (slaOn && slaQuery.isLoading) ||
     calendarQuery.isLoading;
   const loadError =
-    settings.isError || slaQuery.isError || calendarQuery.isError;
+    settings.isError || (slaOn && slaQuery.isError) || calendarQuery.isError;
   const placeholderVisible = useDelayedPending(loading);
-  if (!workspaceFeatures.isLoading && !slaOn) return null;
   if (!isCheckingPermissions && !canEdit) return null;
   if (!loadError && (loading || placeholderVisible)) {
     return (
@@ -273,9 +273,11 @@ export function WorkspaceProjectDefaultsPanel({
         <Alert variant="error" role="alert">
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             {t(
-              [settings.error, slaQuery.error, calendarQuery.error].some(
-                isForbidden,
-              )
+              [
+                settings.error,
+                ...(slaOn ? [slaQuery.error] : []),
+                calendarQuery.error,
+              ].some(isForbidden)
                 ? "settings:workspaceProjectDefaults.forbidden"
                 : "settings:workspaceProjectDefaults.loadError",
             )}
@@ -286,7 +288,7 @@ export function WorkspaceProjectDefaultsPanel({
               onClick={() =>
                 void Promise.all([
                   settings.refetch(),
-                  slaQuery.refetch(),
+                  ...(slaOn ? [slaQuery.refetch()] : []),
                   calendarQuery.refetch(),
                 ])
               }
@@ -298,45 +300,47 @@ export function WorkspaceProjectDefaultsPanel({
       ) : (
         <div className="space-y-4 rounded-md border border-border bg-sidebar p-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <label
-                className="text-sm font-medium"
-                htmlFor="workspace-default-sla"
-              >
-                {t("settings:workspaceProjectDefaults.defaultSlaPolicy")}
-              </label>
-              <Select
-                items={[
-                  {
-                    value: NONE,
-                    label: t("settings:workspaceProjectDefaults.none"),
-                  },
-                  ...slaOptions.map((item) => ({
-                    value: item.id,
-                    label: item.name,
-                  })),
-                ]}
-                value={slaId}
-                disabled={!canEdit || saving || slaQuery.isError}
-                onValueChange={(value) =>
-                  typeof value === "string" && setSlaId(value)
-                }
-              >
-                <SelectTrigger id="workspace-default-sla" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>
-                    {t("settings:workspaceProjectDefaults.none")}
-                  </SelectItem>
-                  {slaOptions.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.name}
+            {slaOn ? (
+              <div className="space-y-2">
+                <label
+                  className="text-sm font-medium"
+                  htmlFor="workspace-default-sla"
+                >
+                  {t("settings:workspaceProjectDefaults.defaultSlaPolicy")}
+                </label>
+                <Select
+                  items={[
+                    {
+                      value: NONE,
+                      label: t("settings:workspaceProjectDefaults.none"),
+                    },
+                    ...slaOptions.map((item) => ({
+                      value: item.id,
+                      label: item.name,
+                    })),
+                  ]}
+                  value={slaId}
+                  disabled={!canEdit || saving || slaQuery.isError}
+                  onValueChange={(value) =>
+                    typeof value === "string" && setSlaId(value)
+                  }
+                >
+                  <SelectTrigger id="workspace-default-sla" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>
+                      {t("settings:workspaceProjectDefaults.none")}
                     </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                    {slaOptions.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
             <div className="space-y-2">
               <label
                 className="text-sm font-medium"

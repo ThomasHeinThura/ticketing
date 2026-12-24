@@ -1,6 +1,16 @@
 # Handover — 12 November 2026 (Codex → Claude, fleet in Orca)
 
-**Current (24 Dec 2026).** All seven `v2.1.0` PRs are merged on `main` at `839efbb3d` (`#1530`–`#1536`). That signed image (`sha256:4d2410ed833eed7f0eb7492635565e4d1d66c95ba0f8c454fb21a6f7d50f2f8c`) passes `cosign verify` and `gh attestation verify` and runs on Local SIT. Two pre-release audits of `v2.0.0..main` found no High defects; `fix/v2.1.0-release-audit` closes the release findings and sets the `v2.1.0` defaults. Production still runs `v2.0.0` GA (`b1f602680`, signed `sha256:6f06a7d6c5d05ffbe5bce41193ae651f417533321f70a934321885b3ecd859d1`).
+**Current (25 Dec 2026).** `main` is at `c8ceb650b`: the seven `v2.1.0` PRs (`#1530`–`#1536`) plus the release-audit fixes (`#1537`). `v2.1.0` is not tagged yet. Production runs `v2.0.0` (`b1f602680`).
+
+Before the tag, three pull requests bring in the changes Thomas approved on 24 Dec ([decisions](technical/design-and-decisions.md#decisions-2026-12-24), [audit report](archive/reports/decision-audit-2026-12-24.md)):
+
+| Branch | Change |
+| --- | --- |
+| `fix/v2.1.0-decision-changes` | Calendars without SLA, private milestones, a working import switch, public replies on shared tickets, no signature bypass, the inbox speed test, and corrected documents |
+| `fix/step-up-default-on` | Identity confirmation on and locked by default, with a protected switch |
+| `fix/mcp-invite-approval` | A person approves before an AI assistant adds or invites anyone |
+
+Then: tag `v2.1.0`, verify the signed image, run the full browser suite on Local SIT, rehearse the upgrade on a restored copy, then UAT and Production. Thomas approves each deployment.
 
 The merged PRs are:
 - PR 1 `#1530` (`266a09196`): P0 email notification parity and audited backlog fence; import `finish` lifecycle and date validation; HTTP attribution split; WebSocket reconnect and limit fixes; CSP diagnostics; and God Mode Health 6 anomaly detectors with loop-free structured alerting.
@@ -44,6 +54,8 @@ From 12 Nov Thomas hands version 2 to **Claude as coordinator of the agent fleet
 **Finish UAT by Monday 23 November 2026** under the [plan](plan.md). "Finished" (Thomas, 12 Nov) means: every planned fix and feature merged and reviewed, the latest signed image clean-installed on local SIT and the UAT host, and the agents' own review on that build showing no high or medium defect. Only then does Thomas review; do not ask him to review while fixes are in flight. Credentials never enter docs, logs or PRs.
 
 ## Decisions of 12 Nov (Thomas)
+
+> The merge approvals and the environment wipe below were one-time and have ended.
 
 Full list with effects in [plan](plan.md) section 2. In short:
 
@@ -131,7 +143,9 @@ All are recorded in [design-and-decisions](technical/design-and-decisions.md).
 - **Managed-service create.** It asks for a service calendar when none resolves (#1041).
 - **Documents edits.** Documents entries have a PATCH edit route (#1029).
 
-## Release and cutover chain
+## Release and cutover chain (history, November 2026)
+
+> **Not current permission.** The approvals below were for the November UAT reset and have ended. For any deployment or data reset, get Thomas's approval for that action and follow [AGENTS.md](../AGENTS.md) and [operations](technical/operations-and-distribution.md).
 
 1. Merge to `main` → `release.yml` builds, Trivy-scans (HIGH/CRITICAL with a fix block publication), generates SBOMs, signs and publishes. Verify with `gh attestation verify oci://ghcr.io/thomasheinthura/taskdesk@<digest> --owner ThomasHeinThura --signer-workflow ThomasHeinThura/ticketing/.github/workflows/release.yml`.
 2. **Local SIT upgrade:** use only `deploy/compose.testing.yml`. Set `SIT_COMPOSE_ENV` and `SIT_PRIVATE_DIR` to the private canonical configuration, with `SIT_IMAGE` pinned to the verified release digest and `TASKDESK_IMAGE_TAG` set to its signed release tag. `scripts/deploy.sh local` verifies both the release attestation and cosign signature, requires the initialized canonical database/cache and copied attachment volume, runs migrations, starts the application/proxy and probes readiness; it never imports data or seeds accounts. Run `node scripts/sit/release-smoke.mjs` afterwards. For a clean install, bootstrap and seed on fresh volumes after the separate auth fix is qualified. Preserve the old backup and volumes until acceptance.
@@ -170,4 +184,4 @@ All are recorded in [design-and-decisions](technical/design-and-decisions.md).
 - Weaken, skip or exempt a check, or change budgets, thresholds or calibration. G11 stays report-only.
 - Write hosts, keys, credentials, cookies or database URLs into docs, logs or PRs.
 - Remove a container except by exact id; never prune.
-- Replace SIT/UAT data only under Thomas's current clean-start authorization, after a fresh verified backup and isolated restore. Preserve the old stack and its recovery copy; never use #1089's existing-data rewrite as an implicit part of this reset.
+- Replace SIT/UAT data only with Thomas's approval for that specific reset, after a fresh verified backup and isolated restore. Preserve the old stack and its recovery copy; never use #1089's existing-data rewrite as an implicit part of this reset.

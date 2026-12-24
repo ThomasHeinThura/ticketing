@@ -26,7 +26,7 @@ export function useWorkspaceSettingsAccess(
   const calendarRead = useServiceCalendars(
     workspaceId ?? "",
     undefined,
-    enabled && slaOn,
+    enabled,
   );
   const mayRead = (query: {
     isSuccess: boolean;
@@ -46,6 +46,8 @@ export function useWorkspaceSettingsAccess(
     "workspace.read": enabled && Boolean(workspaceId) && mayRead(rolesRead),
     "workspace.workflows":
       enabled && Boolean(workspaceId) && mayRead(workflowRead),
+    "workspace.calendars":
+      enabled && Boolean(workspaceId) && mayRead(calendarRead),
     "feature.sla":
       enabled && Boolean(workspaceId) && slaOn && mayRead(calendarRead),
     "workspace.settings":

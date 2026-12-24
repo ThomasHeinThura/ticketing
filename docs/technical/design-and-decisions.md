@@ -12,7 +12,7 @@ Product decisions and their rationale, original Kaneo design/token/motion contra
 
 The owner delegated these decisions to the council (Sonnet proposals and judge, Sol high review, coordinator). Full record: [MCP OAuth design](../superpowers/specs/2026-11-29-mcp-oauth-design.md); contract [MC-3](feature-contracts-p4.md#mcp-server) and the workspace-discovery rule in [retained constraints](retained-constraints.md).
 1. Reverse issue #6 and the old `MC-3` narrowly: OAuth and remote MCP are allowed behind a default-off instance flag, staff only, with capability-clamped, token-bound grants.
-2. Pre-registered clients only in v1 (public and confidential). Dynamic client registration waits until a real client needs it.
+2. Pre-registered clients only in v1 (public and confidential). Dynamic client registration waits until a real client needs it. **Superseded 9 Dec 2026 (`#1427`):** clients on the allowed redirect hosts can register themselves, and an administrator can turn that off.
 3. Entra token federation is deferred. Each promised client needs its own acceptance evidence before it is called supported.
 4. `apps/api` may import the `@taskdesk/mcp` workspace package; MIT attribution stays in `THIRD-PARTY-NOTICES.md` and `packages/mcp/LICENSE`.
 5. Access tokens 15 minutes, refresh idle 7 days, absolute 30 days. The owner can lower the caps, never raise them; lowered caps apply to existing grants on use and on refresh.
@@ -3648,11 +3648,13 @@ Nothing widens beyond `resolveIdentity`. A role row in another workspace grants 
 
 ## Managed-service calendar at creation — 4 November 2026
 
+> **Changed on 24 Dec 2026:** calendars no longer depend on `feature.sla`, so they can be chosen while it is off. See [the 24 Dec decisions](#decisions-2026-12-24).
+
 Thomas decided on 4 November 2026: when a managed service is created and no service calendar resolves for the chosen organisation, the create dialog asks for one. Create stays disabled, with a hint, until a calendar is chosen. The server `PR-9` rule is unchanged.
 
 - **What resolves.** The organisation's per-workspace default row, when it exists, decides alone, even when it sets only an SLA policy (no calendar then resolves). The workspace default applies only when no such row exists, and for an internal project. This is the create route's own rule (`apps/api/src/project/inherited-calendar.ts`).
 - **How the dialog knows.** `GET /api/project/organisations` returns, per organisation, `inheritedServiceCalendarId` for the queried workspace (additive; same `project:create` policy). For an internal project the dialog reads the workspace default from project settings. When it cannot read it, the dialog does not block and `PR-9` decides.
-- **The picker** lists the workspace's service calendars and no "default" choice. While `feature.sla` is off the calendar list is unavailable, so the dialog says that none can be chosen and Create stays disabled.
+- **The picker** lists the workspace's service calendars and no "default" choice. If the workspace has no calendar, the dialog says that none can be chosen and Create stays disabled.
 
 ## Storage diagnostic safety and S3 configuration — 5 November 2026
 
@@ -3708,10 +3710,12 @@ For staff project reach, an explicit report or time-summary target outside reach
 
 ## Customer reply vs internal note distinction — 12 November 2026 (Thomas)
 
+> **Changed on 24 Dec 2026:** a ticket shared with the customer's organisation counts as customer-visible even without a named requester. See [the 24 Dec decisions](#decisions-2026-12-24).
+
 Thomas decided on 12 November 2026 (`F-11` in the UAT completion plan): replying to a customer versus writing an internal note on a work item must be unmistakable, internal notes are tinted in both the composer and the conversation, and a public reply must never be sent by accident. **This reverses the 22 October 2026 `CA-5` / UI-04 neutral-composer decision** ("The work-item composer is neutral (no warning-tinted card); Internal/Public is a toggle plus an explanatory sentence").
 
 - **Composer modes and copy.** When both modes are available on a customer-visible work item, the composer header renders a two-option segmented `Tabs` control ("Reply to customer" and "Internal note"), paired with an audience line ("Visible to the customer" or "Only your team sees this") and a mode-specific submit button ("Send to customer" or "Add internal note"). Internal mode tints the composer card with the shared warning token surface (`border-warning/32 bg-warning/4`).
-- **Defaults, capabilities and customer visibility.** An empty composer opens on the project's `defaultCommentVisibility` (`CA-2`). When the caller holds only one of `comment:create` or `comment:create_internal`, or when the work item is not visible to any customer (requiring both a live customer-serving project and a customer requester on the item, failing closed until project facts settle), only the allowed mode is shown as a static badge and no public option is offered.
+- **Defaults, capabilities and customer visibility.** An empty composer opens on the project's `defaultCommentVisibility` (`CA-2`). When the caller holds only one of `comment:create` or `comment:create_internal`, or when the work item is not visible to any customer (requiring a live customer-serving project and either a requester on the item or sharing with the organisation, failing closed until project facts settle), only the allowed mode is shown as a static badge and no public option is offered.
 - **No accidental public send.** Switching mode never submits and preserves the draft. `Ctrl/Cmd+Enter` submits only in the currently visible mode, captured at press time and re-verified after any asynchronous preflight before posting. Background refetches or changes to `defaultCommentVisibility` never overwrite an open composer's mode; if a draft's chosen audience loses capability, submission is blocked with a polite status notice until an explicit choice is made. If an item stops being customer-visible while the composer is open, the composer falls back to "Internal note", resets file-sharing, and announces the change (`role="status"`).
 - **Conversation and portal.** In the work-item conversation, internal notes carry the same warning surface tint and an "Internal note" badge readable by screen readers; public comments carry a "Reply to customer" badge. Portal routes continue to filter `visibility = 'public'` server-side (`CA-3`).
 
@@ -3859,6 +3863,8 @@ Thomas approved exactly 15 additive response-enum changes needed for NO-21: seve
 
 ### 29 Nov 2026: customer Work tab, milestone visibility and the portal import guard
 
+> **Changed on 24 Dec 2026:** new milestones start private. See [the 24 Dec decisions](#decisions-2026-12-24).
+
 Part of the portal redesign (same council, same date). The Work tab reads `GET /api/portal/projects/{key}/work` through the case list's reach rule, so it adds no new reach: a list and a read-only board of customer statuses, fixed-field cards, one card per item with the canonical `submission` or `direct` source, keyset paging and a 25-card cap per board column. No new capability, predicate or notification kind. `milestone.customer_visible` (default true, migration `0239`) lets staff hide a milestone; a hidden one is absent from the portal project and cannot set the go-live date, and each change is audited. The list or board choice stays local to the page, so no URL parameter is registered. `check:bundle-purity` now also fails when the portal module graph, or a portal route or component source file, reaches `components/work-item/` or an agent data fetcher; it is a gate addition, not a threshold change.
 
 ### 29 Nov 2026: staff share work items with the customer organisation (CP-16)
@@ -3877,6 +3883,8 @@ Thomas ratified both council recommendations from the 29 Nov audit (implemented 
 - **Beta deployment support scope (`#1327`):** Docker Compose with filesystem attachment storage is the supported deployment target for beta. The Helm chart (`charts/taskdesk`, which uses optional bundled `postgres:16-alpine` and has no backup path) is experimental, and S3 object storage requires a paired database and object backup plus a restore drill (`scripts/backup.sh`, invoked by `scripts/backup-maintenance.sh`, continues to refuse non-filesystem storage drivers).
 
 ### 10 Dec 2026 — Thomas: `feature.security_confirmation` default off, OAuth popup COOP scoping, Entra SSO/`email_otp` step-up, and signed-in local password setup
+
+> **Changed on 24 Dec 2026:** the default is now on and locked. See [the 24 Dec decisions](#decisions-2026-12-24). The Entra SSO, `email_otp` and local password parts below still apply.
 
 - **`feature.security_confirmation` (default `false`, unlocked):** Configurable at instance and workspace levels only (no project override; fails closed `true` on unreadable state). When off, double-popup typed confirmations, RBAC, 30-day soft-delete retention, and audit logs remain enforced while step-up credential proofs are waived on pending actions, MCP OAuth write consent, and elevated admin operations — except `PUT /api/instance/auth/local-methods` (`auth_local_methods_update`), which always requires step-up + second factor.
 - **OAuth popup COOP scoping:** `Cross-Origin-Opener-Policy: unsafe-none` is emitted by the API only on `agent` OAuth/sign-in popup paths (`/api/oauth/authorize`, `/agent/oauth/consent/*`, `/auth/sign-in`, `/auth/verify-otp`, `/auth/two-factor`, `/api/auth/identity/*`); all other routes and portal surfaces retain `same-origin`.
@@ -3912,6 +3920,28 @@ Records the API-source decisions from the PR 3 design review for personal projec
 
 ### 22 Dec 2026 — Thomas: MCP Wave 3, consent catalog v8, and the six-route Remote OAuth exception
 
+> **Changed on 24 Dec 2026:** adding or inviting a workspace member through Remote OAuth MCP now waits for a person's approval. See [the 24 Dec decisions](#decisions-2026-12-24). The other four routes are unchanged.
+
 Thomas chose **Option A** for the reviewed workspace-administration slice: the Remote OAuth MCP transport may use exactly six otherwise session-only routes — workspace project-settings read/update, workspace member add, workspace invitation create, and customer-organisation create/update — while ordinary personal REST keys, ordinary stdio MCP keys, service keys, impersonation sessions, customer-portal callers, member removal/role update, invitation copy-link, organisation manage/suspend/unsuspend, roles, and state-template administration remain browser-session-only. The exception is a transport guard in addition to the existing capability, reach, role-authority, abuse, quota, concurrency, replay, and audit checks, not a replacement for them. SLA policy deletion remains held: MCP exposes list/get/create/update/publish only, with no delete tool or deletion simulation.
 
 Wave 3 adds service-calendar CRUD (delete only through pending human approval), SLA-policy list/get/create/update/publish, team CRUD and roster tools (delete only through pending human approval), workspace-label and project-organisation lookups, and the six Remote-OAuth-only workspace tools. These tools are consent catalog **v8**; v0–v7 grants neither list nor call them until fresh consent, live key capabilities still narrow the advertised set, and the six session-lifted tools are hidden outside the Remote OAuth transport. Project creation/settings guidance now points agents at `supportLevel` and a resolvable service calendar without weakening server validation.
+
+<a id="decisions-2026-12-24"></a>
+### 24 Dec 2026 — Thomas: changes after the decision audit
+
+Three independent audits compared the recorded decisions with the code. Thomas approved these changes. Where an older entry disagrees, this one wins. Findings and their state are in the [decision audit report](../archive/reports/decision-audit-2026-12-24.md).
+
+| Decision | Before | Now | Why |
+| --- | --- | --- | --- |
+| Identity confirmation (`feature.security_confirmation`) | Off by default, unlocked | On and locked by default. A workspace can only make it stricter. Turning it off, or removing the lock, needs a fresh proof. A value already stored on an instance is kept on upgrade | A signed-in session alone could create an administrator, reset a second factor, or switch the check off |
+| Adding or inviting people through Remote OAuth MCP | Took effect at once | Creates a pending action that the same person approves in the browser | Text hidden in a ticket could make an assistant invite an outsider |
+| Service calendars | Hidden and refused while `feature.sla` was off | Always available to people with the calendar permissions. SLA policies still follow `feature.sla` | A managed service needs a calendar, and `feature.sla` is off by default, so none could be created |
+| Public reply on a shared ticket | Needed a named requester | Also offered when the ticket is shared with the customer's organisation | Customers could read a ticket that staff could not answer |
+| New milestones | Visible to customers | Private until someone shares them. Existing milestones keep their setting | Internal milestones could reach customers by accident |
+| `feature.import` | Changed nothing | Off refuses new import writes and stops a running import at its next step. Reading, pausing and reconciling still work. Finishing does not, because it can still write links | The switch promised something it did not do |
+| Signature check on install and deploy | Could be skipped with a flag | Always required. `--skip-verify` and `--no-verify` are removed | An unsigned image could be deployed |
+| Inbox speed | Not tested by a required check | A required database test fails when the inbox is slow with realistic data | The only speed job is report-only and uses a fake API, so it could not see a slow server |
+| Reviews | Documents gave two limits | Two rounds, then a council. An open High never merges | Two agents could act differently on the same finding |
+| Merging | Older notes gave standing approval | Thomas approves each merge. Earlier standing approvals have ended | Same reason |
+
+**Kept after review:** only instance administrators create workspaces; sign-up is by invitation; customers see only granted projects; roles are set per workspace; deletions wait for approval and can be restored for 30 days; imports send no notifications.
