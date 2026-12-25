@@ -6,6 +6,7 @@ import { documentLinkTable } from "../../database/schema";
 import type { IdempotentWriteReservation } from "../../middleware/idempotency";
 import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { requireActiveProject } from "../require-active-project";
+import { isStaffPageDocumentUrl } from "../staff-page-document-url";
 import type { AddDocumentLinkInput } from "./add-document-link";
 import type { DocumentLinkActor } from "./document-link-audit";
 
@@ -38,6 +39,15 @@ async function updateDocumentLink(
       .limit(1);
     if (!current)
       throw new HTTPException(404, { message: "Document link not found" });
+
+    if (
+      (input.customerVisible ?? current.customerVisible) &&
+      isStaffPageDocumentUrl(
+        input.url ?? current.url,
+        process.env.TASKDESK_AGENT_URL || "http://localhost:5173",
+      )
+    )
+      throw new HTTPException(400, { message: "Project Pages are staff-only" });
 
     const next: Partial<typeof documentLinkTable.$inferInsert> = {};
     if (input.url !== undefined && input.url !== current.url)

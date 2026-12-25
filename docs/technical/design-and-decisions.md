@@ -3604,6 +3604,8 @@ Thomas's direction after UAT testing on 3 November 2026.
 
 A page can be shared with the customer only by adding it to Documents as a customer-visible entry. Pages themselves never appear in the portal.
 
+**Superseded 26 December 2026 (Thomas; matching 4 November note and PG-2):** Pages stay staff-only and cannot be shared with customers through Documents until a dedicated portal Page view exists.
+
 **UI.** Kaneo stays the visual base. Screens added for UAT (Overview, portal) are adjusted to Kaneo's spacing, typography and tab behaviour. Where the project tab strip overflows, it scrolls and keeps the active tab visible.
 
 **12 November 2026, Thomas, D-D:** This reverses the 3 November assumption that every customer person reaches every engagement of their organisation. Each person sees only explicitly granted projects of their own organisation. An invitation defaults to no projects and may include projects chosen by an authorised inviter; staff can grant or revoke access. Revocation also removes access to that project's cases for requesters and participants. Organisation-level request types without a project remain available.

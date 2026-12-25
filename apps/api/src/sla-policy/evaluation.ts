@@ -17,7 +17,7 @@ import {
   listGoalsForEvaluation,
 } from "./repository";
 
-type SlaCalendarEvaluationInput = {
+export type SlaCalendarEvaluationInput = {
   timezone: string;
   windows: unknown;
   holidays: unknown;
@@ -45,6 +45,7 @@ export async function evaluatePinnedWorkItemSla(
   },
   executor: Pick<typeof db, "select"> = db,
   policyCache?: SlaEvaluationPolicyCache,
+  batchCalendars?: ReadonlyMap<string, SlaCalendarEvaluationInput>,
 ): Promise<SlaMetricState[]> {
   if (!input.policyVersionId) {
     return SLA_METRICS.map((metric) => ({
@@ -97,12 +98,16 @@ export async function evaluatePinnedWorkItemSla(
   }
 
   // Always reload the live service calendar on every evaluation (feature-contracts-p2.md).
-  const calendars: SlaCalendarEvaluationInput[] =
-    await getCalendarForEvaluation(
-      pinned.calendarId,
-      input.workspaceId,
-      executor,
-    );
+  const calendars: SlaCalendarEvaluationInput[] = batchCalendars
+    ? [batchCalendars.get(`${input.workspaceId}:${pinned.calendarId}`)].filter(
+        (calendar): calendar is SlaCalendarEvaluationInput =>
+          calendar !== undefined,
+      )
+    : await getCalendarForEvaluation(
+        pinned.calendarId,
+        input.workspaceId,
+        executor,
+      );
   const [calendar] = calendars;
 
   if (!calendar) {
