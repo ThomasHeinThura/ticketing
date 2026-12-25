@@ -227,6 +227,11 @@ function toWebhookResponse(
   });
 }
 
+/** A destination path or query may carry a receiver token, so a service key gets the origin only. */
+function originOnly(url: string) {
+  return URL.canParse(url) ? new URL(url).origin : "";
+}
+
 const baseMiddleware = [
   requireApiKeyPermissionScope({ webhook: ["manage"] }),
   requireWorkspaceCapability("webhook:manage"),
@@ -427,6 +432,7 @@ async function toDeliveryResponses(
   const reach = await callerReach(c, c.get("userId"));
   const identity = await callerIdentity(c);
   const everything = receivesEverything(identity, workspaceId);
+  const isServiceKey = serviceKeyOfRequest(c) !== null;
   const projectVisible = new Map<string, boolean>();
   const out = [];
   for (const row of rows) {
@@ -446,13 +452,21 @@ async function toDeliveryResponses(
         visible = everything;
       }
     }
+    const requestBody = visible ? (row.requestBody ?? null) : null;
+    // A test request is ours, but the receiver writes the reply: a key with no reach never sees it.
+    const responseBody =
+      visible && !(isServiceKey && row.source === "test")
+        ? row.responseBody
+        : null;
     out.push(
       webhookDeliverySchema.parse({
         id: row.id,
         webhookId: row.webhookId,
         eventId: row.eventId,
         eventKind: row.eventKind,
-        source: row.source,
+        // The published v1 enum has no "automation", and adding a value needs a new path
+        // (safety-and-runtime.md#api-design-versioning), so it projects as "event" here.
+        source: row.source === "automation" ? "event" : row.source,
         redeliveryOf: row.redeliveryOf,
         attempt: row.attempt,
         state: row.state,
@@ -462,9 +476,11 @@ async function toDeliveryResponses(
         error: row.error,
         attemptedAt: row.attemptedAt,
         createdAt: row.createdAt,
-        requestBody: visible ? (row.requestBody ?? null) : null,
-        responseBody: visible ? row.responseBody : null,
-        bodyRedacted: !visible && row.requestBody !== null,
+        requestBody,
+        responseBody,
+        bodyRedacted:
+          (!visible && row.requestBody !== null) ||
+          (responseBody === null && row.responseBody !== null),
       }),
     );
   }
@@ -474,10 +490,15 @@ async function toDeliveryResponses(
 const router = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(listRoute, async (c) => {
     const rows = await listWebhooks(c.get("workspaceId"));
+    const isServiceKey = serviceKeyOfRequest(c) !== null;
     return c.json(
       webhookListSchema.parse({
         data: rows.map(({ row, ownerName, last }) =>
-          toWebhookResponse(row, ownerName, last),
+          toWebhookResponse(
+            isServiceKey ? { ...row, url: originOnly(row.url) } : row,
+            ownerName,
+            last,
+          ),
         ),
         meta: { total: rows.length },
       }),

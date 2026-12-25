@@ -5,7 +5,10 @@
  */
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createServiceApiKey } from "../../apps/api/src/api-key/service";
+import {
+  createServiceApiKey,
+  revokeServiceApiKey,
+} from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
 import {
   apiKeyExtensionTable,
@@ -15,7 +18,7 @@ import {
 import { transitionPersonLifecycleInTransaction } from "../../apps/api/src/identity/repository";
 import { createApp } from "../../apps/api/src/index";
 import { lockPendingActionLifecycle } from "../../apps/api/src/pending-action/lifecycle-invalidation";
-import { mockAnonymousSession } from "./helpers/auth";
+import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
@@ -47,7 +50,7 @@ async function world(capabilities: string[]) {
         ...(init.headers ?? {}),
       },
     });
-  return { owner, other, project, team, created, call };
+  return { owner, other, project, team, created, app, call };
 }
 
 describe("workspace service key on workspace-level routes", () => {
@@ -239,151 +242,308 @@ describe("workspace service key on workspace-level routes", () => {
   });
 });
 
+const HOOK_URL =
+  "https://example.test/hook/path-token?token=query-token#fragment-token";
+const RECEIVER_MARKER = "receiver-private-marker";
+const NEW_SECRET = "whsec_integration_secret_0000000";
+
+async function webhookWorld() {
+  const w = await world(["webhook:manage"]);
+  const [creator] = await db
+    .select({ id: schema.personTable.id })
+    .from(schema.personTable)
+    .where(eq(schema.personTable.userId, w.owner.user.id));
+  if (!creator) throw new Error("Service-key creator person missing");
+  const hookValues = {
+    url: HOOK_URL,
+    secret: "test-secret",
+    events: ["work_item.created"],
+    createdBy: creator.id,
+  };
+  const [hook, foreignHook] = await db
+    .insert(webhookTable)
+    .values([
+      {
+        ...hookValues,
+        workspaceId: w.owner.workspace.id,
+        name: "History hook",
+      },
+      {
+        ...hookValues,
+        workspaceId: w.other.workspace.id,
+        name: "Other hook",
+      },
+    ])
+    .returning();
+  if (!hook || !foreignHook) throw new Error("Webhook missing");
+  const delivery = {
+    webhookId: hook.id,
+    workspaceId: w.owner.workspace.id,
+    eventKind: "work_item.created",
+    state: "delivered",
+  };
+  const deliveries = await db
+    .insert(webhookDeliveryTable)
+    .values([
+      {
+        ...delivery,
+        eventId: "evt_project",
+        source: "event",
+        projectId: w.project.id,
+        requestBody: { private: "project" },
+        responseBody: "project response",
+      },
+      {
+        ...delivery,
+        eventId: "evt_workspace",
+        source: "event",
+        requestBody: { private: "workspace" },
+        responseBody: "workspace response",
+      },
+      {
+        ...delivery,
+        eventId: "evt_test",
+        eventKind: "webhook.test",
+        source: "test",
+        requestBody: { synthetic: true },
+        responseBody: RECEIVER_MARKER,
+      },
+      {
+        ...delivery,
+        eventId: "evt_automation",
+        eventKind: "work_item.updated",
+        source: "automation",
+        projectId: w.project.id,
+        requestBody: { private: "automation" },
+        responseBody: "automation response",
+      },
+    ])
+    .returning();
+  const header = { "x-workspace-id": w.owner.workspace.id };
+  return {
+    ...w,
+    creator,
+    hook,
+    foreignHook,
+    deliveries,
+    header,
+    list: () => w.call("/api/webhooks", { headers: header }),
+    history: () => w.call(`/api/webhooks/${hook.id}/deliveries`),
+  };
+}
+
+type DeliveryBody = {
+  data: {
+    eventId: string;
+    eventKind: string;
+    source: string;
+    requestBody: unknown;
+    responseBody: string | null;
+    bodyRedacted: boolean;
+  }[];
+};
+
+async function deliveriesByEvent(response: Response) {
+  expect(response.status, await response.clone().text()).toBe(200);
+  const { data } = (await response.json()) as DeliveryBody;
+  expect(data).toHaveLength(4);
+  return Object.fromEntries(data.map((row) => [row.eventId, row]));
+}
+
 describe("webhook history for workspace service keys", () => {
   beforeEach(async () => resetTestDatabase());
 
-  it("enforces workspace and capabilities, redacts events, and keeps person-only writes closed after creator deactivation", async () => {
-    const w = await world(["webhook:manage"]);
-    const [creator] = await db
-      .select({ id: schema.personTable.id })
-      .from(schema.personTable)
-      .where(eq(schema.personTable.userId, w.owner.user.id));
-    if (!creator) throw new Error("Service-key creator person missing");
-    const [hook] = await db
-      .insert(webhookTable)
-      .values({
-        workspaceId: w.owner.workspace.id,
-        name: "History hook",
-        url: "https://example.test/hook",
-        secret: "test-secret",
-        events: ["work_item.created"],
-        createdBy: creator.id,
-      })
-      .returning();
-    if (!hook) throw new Error("Webhook missing");
-    const [foreignHook] = await db
-      .insert(webhookTable)
-      .values({
-        workspaceId: w.other.workspace.id,
-        name: "Other hook",
-        url: "https://example.test/hook",
-        secret: "test-secret",
-        events: ["work_item.created"],
-        createdBy: creator.id,
-      })
-      .returning();
-    if (!foreignHook) throw new Error("Foreign webhook missing");
-    const deliveries = await db
-      .insert(webhookDeliveryTable)
-      .values([
-        {
-          webhookId: hook.id,
-          workspaceId: w.owner.workspace.id,
-          eventId: "evt_project",
-          eventKind: "work_item.created",
-          source: "event",
-          projectId: w.project.id,
-          state: "delivered",
-          requestBody: { private: "project" },
-          responseBody: "project response",
-        },
-        {
-          webhookId: hook.id,
-          workspaceId: w.owner.workspace.id,
-          eventId: "evt_workspace",
-          eventKind: "work_item.created",
-          source: "event",
-          state: "delivered",
-          requestBody: { private: "workspace" },
-          responseBody: "workspace response",
-        },
-        {
-          webhookId: hook.id,
-          workspaceId: w.owner.workspace.id,
-          eventId: "evt_test",
-          eventKind: "work_item.created",
-          source: "test",
-          state: "delivered",
-          requestBody: { synthetic: true },
-          responseBody: "ok",
-        },
-      ])
-      .returning();
-    const header = { "x-workspace-id": w.owner.workspace.id };
-    const list = () => w.call("/api/webhooks", { headers: header });
-    const history = () => w.call(`/api/webhooks/${hook.id}/deliveries`);
-    expect((await list()).status).toBe(200);
-    const response = await history();
-    expect(response.status, await response.clone().text()).toBe(200);
-    const body = await response.json();
-    const rows = Array.isArray(body) ? body : body.data;
-    expect(rows).toHaveLength(3);
-    for (const row of rows.filter(
-      (item: { source: string }) => item.source !== "test",
-    )) {
-      expect(row).toMatchObject({
-        bodyRedacted: true,
-        requestBody: null,
-        responseBody: null,
-      });
-    }
-    expect(
-      rows.find((row: { source: string }) => row.source === "test"),
-    ).toMatchObject({
+  it("withholds event bodies, receiver replies and destination tokens from a service key only", async () => {
+    const w = await webhookWorld();
+    const redacted = {
+      bodyRedacted: true,
+      requestBody: null,
+      responseBody: null,
+    };
+
+    const list = await w.list();
+    expect(list.status, await list.clone().text()).toBe(200);
+    const listText = await list.text();
+    expect(listText).not.toContain("-token");
+    expect(listText).not.toContain("test-secret");
+    expect(JSON.parse(listText).data).toMatchObject([
+      { id: w.hook.id, url: "https://example.test" },
+    ]);
+
+    const history = await w.history();
+    expect(await history.clone().text()).not.toContain(RECEIVER_MARKER);
+    const rows = await deliveriesByEvent(history);
+    expect(rows.evt_project).toMatchObject(redacted);
+    expect(rows.evt_workspace).toMatchObject(redacted);
+    expect(rows.evt_automation).toMatchObject({
+      ...redacted,
+      source: "event",
+      eventKind: "work_item.updated",
+    });
+    expect(rows.evt_test).toMatchObject({
+      source: "test",
+      bodyRedacted: true,
+      requestBody: { synthetic: true },
+      responseBody: null,
+    });
+
+    mockAuthenticatedSession(w.owner.user);
+    const session = (path: string) =>
+      w.app.request(path, { headers: w.header });
+    const sessionList = await session("/api/webhooks");
+    expect(sessionList.status, await sessionList.clone().text()).toBe(200);
+    expect(await sessionList.json()).toMatchObject({
+      data: [{ id: w.hook.id, url: HOOK_URL }],
+    });
+    const sessionRows = await deliveriesByEvent(
+      await session(`/api/webhooks/${w.hook.id}/deliveries`),
+    );
+    expect(sessionRows.evt_test).toMatchObject({
       bodyRedacted: false,
       requestBody: { synthetic: true },
-      responseBody: "ok",
+      responseBody: RECEIVER_MARKER,
     });
-    expect(
-      (
-        await w.call("/api/webhooks", {
-          headers: { "x-workspace-id": w.other.workspace.id },
-        })
-      ).status,
-    ).toBe(403);
-    expect(
-      (await w.call(`/api/webhooks/${foreignHook.id}/deliveries`)).status,
-    ).toBe(404);
-    const narrow = await createServiceApiKey(
-      { userId: w.owner.user.id },
-      w.owner.workspace.id,
-      { name: "narrow", capabilities: ["workspace:read"] },
+  });
+
+  it("enforces workspace, header and capability, and masks a foreign webhook as missing", async () => {
+    const w = await webhookWorld();
+    const own = w.owner.workspace.id;
+    const other = w.other.workspace.id;
+
+    const foreign = await w.call(
+      `/api/webhooks/${w.foreignHook.id}/deliveries`,
     );
-    const narrowHeader = { ...header, "x-api-key": narrow.key };
-    expect(
-      (await w.call("/api/webhooks", { headers: narrowHeader })).status,
-    ).toBe(403);
+    const missing = await w.call("/api/webhooks/no-such-webhook/deliveries");
+    expect(foreign.status).toBe(404);
+    expect(missing.status).toBe(404);
+    expect(await foreign.text()).toBe(await missing.text());
+
+    const listStatus = async (headers: Record<string, string>) =>
+      (await w.call("/api/webhooks", { headers })).status;
+    expect(await listStatus({})).toBe(400);
+    expect(await listStatus({ "x-workspace-id": "  " })).toBe(400);
+    expect(await listStatus({ "x-workspace-id": other })).toBe(403);
+    expect(await listStatus({ "x-workspace-id": `${own},${other}` })).toBe(403);
+    const duplicated = await w.app.request("/api/webhooks", {
+      headers: [
+        ["x-api-key", w.created.key],
+        ["x-workspace-id", own],
+        ["x-workspace-id", own],
+      ],
+    });
+    expect(duplicated.status).toBe(403);
+
+    const narrow = await createServiceApiKey({ userId: w.owner.user.id }, own, {
+      name: "narrow",
+      capabilities: ["workspace:read"],
+    });
+    const narrowHeader = { ...w.header, "x-api-key": narrow.key };
+    expect(await listStatus(narrowHeader)).toBe(403);
     expect(
       (
-        await w.call(`/api/webhooks/${hook.id}/deliveries`, {
+        await w.call(`/api/webhooks/${w.hook.id}/deliveries`, {
           headers: narrowHeader,
         })
       ).status,
     ).toBe(403);
-    for (const [path, method] of [
-      ["/api/webhooks", "POST"],
-      [`/api/webhooks/${hook.id}`, "PATCH"],
-      [`/api/webhooks/${hook.id}`, "DELETE"],
-      [`/api/webhooks/${hook.id}/rotate-secret`, "POST"],
-      [`/api/webhooks/${hook.id}/test`, "POST"],
-      [`/api/webhooks/deliveries/${deliveries[0]?.id}/redeliver`, "POST"],
-    ]) {
-      expect([401, 403, 404], path).toContain(
-        (await w.call(path as string, { method, headers: header, body: "{}" }))
-          .status,
-      );
-    }
+  });
+
+  it("refuses every write before and after creator deactivation, and revocation closes both reads", async () => {
+    const w = await webhookWorld();
+    const hookPath = `/api/webhooks/${w.hook.id}`;
+    const mutations = [
+      {
+        method: "POST",
+        path: "/api/webhooks",
+        body: {
+          name: "Bot hook",
+          url: "https://example.test/new",
+          secret: NEW_SECRET,
+          events: ["work_item.created"],
+        },
+        status: 403,
+        message: "session_required",
+      },
+      {
+        method: "PATCH",
+        path: hookPath,
+        body: { name: "Renamed" },
+        status: 403,
+        message: "session_required",
+      },
+      {
+        method: "DELETE",
+        path: hookPath,
+        status: 403,
+        message: "session_required",
+      },
+      {
+        method: "POST",
+        path: `${hookPath}/rotate-secret`,
+        body: { secret: NEW_SECRET },
+        status: 403,
+        message: "session_required",
+      },
+      {
+        method: "POST",
+        path: `${hookPath}/test`,
+        status: 404,
+        message: "Webhook not found",
+      },
+      {
+        method: "POST",
+        path: `/api/webhooks/deliveries/${w.deliveries[0]?.id}/redeliver`,
+        status: 404,
+        message: "Delivery not found",
+      },
+    ];
+    const expectWritesRefused = async () => {
+      for (const { method, path, body, status, message } of mutations) {
+        const response = await w.call(path, {
+          method,
+          headers: w.header,
+          body: body && JSON.stringify(body),
+        });
+        expect(response.status, `${method} ${path}`).toBe(status);
+        expect(await response.text(), `${method} ${path}`).toContain(message);
+      }
+      expect(await db.select().from(webhookDeliveryTable)).toHaveLength(4);
+      expect(await db.select().from(webhookTable)).toHaveLength(2);
+      expect(await db.select().from(schema.pendingActionTable)).toHaveLength(0);
+      const [hook] = await db
+        .select()
+        .from(webhookTable)
+        .where(eq(webhookTable.id, w.hook.id));
+      expect(hook).toMatchObject({
+        name: "History hook",
+        url: HOOK_URL,
+        secret: "test-secret",
+      });
+    };
+
+    expect((await w.list()).status).toBe(200);
+    expect((await w.history()).status).toBe(200);
+    await expectWritesRefused();
     await db.transaction(async (tx) => {
       await lockPendingActionLifecycle(tx);
       await transitionPersonLifecycleInTransaction(
         tx,
-        creator.id,
+        w.creator.id,
         false,
         "end_memberships",
         { kind: "administrative" },
       );
     });
-    expect((await list()).status).toBe(200);
-    expect((await history()).status).toBe(200);
+    await expectWritesRefused();
+    expect((await w.list()).status).toBe(200);
+    expect((await w.history()).status).toBe(200);
+
+    await revokeServiceApiKey(
+      { userId: w.owner.user.id },
+      w.owner.workspace.id,
+      w.created.id,
+    );
+    expect((await w.list()).status).toBe(401);
+    expect((await w.history()).status).toBe(401);
   });
 });
