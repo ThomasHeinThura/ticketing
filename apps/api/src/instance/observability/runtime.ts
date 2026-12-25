@@ -103,8 +103,8 @@ const operatorAnomalyMonitor = createOperatorAnomalyMonitor({
   onSinkFailure() {
     metrics.recordOperatorAnomalySinkFailure();
   },
-  onIncidentOpenTick: (rule) => {
-    void renewOperatorAnomaly(rule);
+  onIncidentOpenTick: (rule, sample) => {
+    void renewOperatorAnomaly(rule, sample);
   },
 });
 

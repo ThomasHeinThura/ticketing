@@ -1,25 +1,36 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open, stat, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import db, { getDatabasePool, schema } from "../src/database";
 import { lockInstanceAdminSerialization } from "../src/instance/users/repository";
 import { suppressHistoricalImmediateEmailBacklog } from "../src/notification/historical-backlog.repository";
 import { heldImmediateEmailBacklog } from "../src/notification/immediate-runtime.repository";
 
-type Manifest = { cutoff: string; deliveryIds: string[] };
+type Manifest = { cutoff: string | null; deliveryIds: string[] };
+
+/** A refusal whose fixed message is safe to print; every other failure stays generic. */
+export class BacklogCommandError extends Error {}
+
+const USAGE =
+  "Invalid arguments. Use --dry-run [--out <file>], or --dismiss --manifest <file> --actor-email <email> --reason <text>.";
+const UNTRUSTED_MANIFEST =
+  "Refusing the manifest: it must be a regular file you own that is not group or world writable, in a directory owned by you or root that is not group or world writable.";
+
+/** Microsecond text, because a JavaScript Date would round PostgreSQL's cutoff. */
+const CUTOFF_TEXT = sql<
+  string | null
+>`to_char(${schema.instanceSettingTable.immediateEmailParityCutoffAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 export async function reviewHeldEmailBacklog() {
   return db.transaction(
     async (tx) => {
       const [setting] = await tx
-        .select({
-          cutoff: schema.instanceSettingTable.immediateEmailParityCutoffAt,
-        })
+        .select({ cutoff: CUTOFF_TEXT })
         .from(schema.instanceSettingTable)
         .where(eq(schema.instanceSettingTable.id, "singleton"))
         .limit(1);
-      if (!setting?.cutoff)
-        throw new Error("Historical backlog cutoff is unavailable");
       const result =
         await tx.execute(sql`SELECT d.id, o.kind FROM notification_delivery d
       JOIN outbox o ON o.event_id = d.event_id
@@ -30,7 +41,7 @@ export async function reviewHeldEmailBacklog() {
       for (const row of rows)
         breakdown[row.kind] = (breakdown[row.kind] ?? 0) + 1;
       return {
-        cutoff: setting.cutoff.toISOString(),
+        cutoff: setting?.cutoff ?? null,
         total: rows.length,
         breakdown,
         deliveryIds: rows.map((row) => row.id),
@@ -47,17 +58,22 @@ export async function dismissHeldEmailBacklog(
 ) {
   if (
     !manifest ||
-    typeof manifest.cutoff !== "string" ||
+    (manifest.cutoff !== null && typeof manifest.cutoff !== "string") ||
     !Array.isArray(manifest.deliveryIds) ||
     !manifest.deliveryIds.every(
-      (id) => typeof id === "string" && id.length > 0,
-    ) ||
-    !actorEmail.trim() ||
-    !reason.trim()
+      (id) => typeof id === "string" && id.length > 0 && id.length <= 1024,
+    )
   )
-    throw new TypeError("Invalid dismissal request");
+    throw new BacklogCommandError(
+      "The manifest is not a valid dry-run manifest.",
+    );
+  if (!actorEmail.trim() || !reason.trim() || reason.length > 1024)
+    throw new BacklogCommandError(
+      "An actor email and a reason of 1 to 1024 characters are required.",
+    );
   return db.transaction(async (tx) => {
     await lockInstanceAdminSerialization(tx);
+    // Same live condition as online authority: admin role, active staff person, not suspended.
     const [actor] = await tx
       .select({ id: schema.userTable.id })
       .from(schema.userTable)
@@ -73,21 +89,33 @@ export async function dismissHeldEmailBacklog(
         and(
           eq(schema.userTable.email, actorEmail),
           eq(schema.userTable.role, "admin"),
+          or(
+            isNull(schema.userTable.banned),
+            eq(schema.userTable.banned, false),
+          ),
         ),
       )
       .limit(1);
-    if (!actor) throw new Error("Active staff instance administrator required");
+    if (!actor)
+      throw new BacklogCommandError(
+        "The actor must be an active, unsuspended staff instance administrator.",
+      );
     const [setting] = await tx
-      .select({
-        cutoff: schema.instanceSettingTable.immediateEmailParityCutoffAt,
-      })
+      .select({ cutoff: CUTOFF_TEXT })
       .from(schema.instanceSettingTable)
       .where(eq(schema.instanceSettingTable.id, "singleton"))
       .for("share")
       .limit(1);
-    if (!setting?.cutoff || setting.cutoff.toISOString() !== manifest.cutoff)
-      throw new Error("Manifest cutoff does not match current cutoff");
-    if (!manifest.deliveryIds.length) return { suppressed: 0, auditId: null };
+    if (!setting?.cutoff)
+      throw new BacklogCommandError(
+        "No historical backlog cutoff is set, so there is nothing to dismiss.",
+      );
+    if (setting.cutoff !== manifest.cutoff)
+      throw new BacklogCommandError(
+        "The manifest cutoff does not match the current cutoff.",
+      );
+    if (!manifest.deliveryIds.length)
+      return { suppressed: 0, auditId: null, auditIds: [] };
     const result = await suppressHistoricalImmediateEmailBacklog(
       {
         cutoff: setting.cutoff,
@@ -98,22 +126,71 @@ export async function dismissHeldEmailBacklog(
       },
       tx,
     );
-    return { suppressed: result.suppressed, auditId: result.auditId };
+    return {
+      suppressed: result.suppressed,
+      auditId: result.auditId,
+      auditIds: result.auditIds,
+    };
   });
 }
 
-async function main() {
-  const { values } = parseArgs({
-    options: {
-      "dry-run": { type: "boolean" },
-      dismiss: { type: "boolean" },
-      out: { type: "string" },
-      manifest: { type: "string" },
-      "actor-email": { type: "string" },
-      reason: { type: "string" },
-    },
-    strict: true,
+/**
+ * Reads a reviewed manifest through one descriptor that follows no symlink, and only when nobody
+ * but its owner could have rewritten or replaced it.
+ */
+export async function readBacklogManifest(path: string): Promise<Manifest> {
+  const uid = process.getuid?.();
+  const untrusted = () => new BacklogCommandError(UNTRUSTED_MANIFEST);
+  const directory = await stat(dirname(resolve(path))).catch(() => {
+    throw untrusted();
   });
+  if ((directory.uid !== uid && directory.uid !== 0) || directory.mode & 0o022)
+    throw untrusted();
+  // O_NONBLOCK keeps a FIFO from hanging the open; it has no effect on a regular file.
+  const handle = await open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  ).catch(() => {
+    throw untrusted();
+  });
+  try {
+    const file = await handle.stat();
+    if (!file.isFile() || file.uid !== uid || file.mode & 0o022)
+      throw untrusted();
+    const text = await handle.readFile("utf8");
+    try {
+      return JSON.parse(text) as Manifest;
+    } catch {
+      throw new BacklogCommandError(
+        "The manifest is not a valid dry-run manifest.",
+      );
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+function readArguments(args: string[]) {
+  try {
+    return parseArgs({
+      args,
+      options: {
+        "dry-run": { type: "boolean" },
+        dismiss: { type: "boolean" },
+        out: { type: "string" },
+        manifest: { type: "string" },
+        "actor-email": { type: "string" },
+        reason: { type: "string" },
+      },
+      strict: true,
+    }).values;
+  } catch {
+    throw new BacklogCommandError(USAGE);
+  }
+}
+
+async function main() {
+  const values = readArguments(process.argv.slice(2));
   if (values.dismiss) {
     if (
       values["dry-run"] ||
@@ -122,21 +199,16 @@ async function main() {
       !values["actor-email"] ||
       !values.reason
     )
-      throw new Error(
-        "Dismissal requires --manifest, --actor-email and --reason",
-      );
-    const manifest: unknown = JSON.parse(
-      await readFile(values.manifest, "utf8"),
-    );
+      throw new BacklogCommandError(USAGE);
     const result = await dismissHeldEmailBacklog(
-      manifest as Manifest,
+      await readBacklogManifest(values.manifest),
       values["actor-email"],
       values.reason,
     );
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } else {
     if (values.manifest || values["actor-email"] || values.reason)
-      throw new Error("Dismissal arguments require --dismiss");
+      throw new BacklogCommandError(USAGE);
     const { cutoff, total, breakdown, deliveryIds } =
       await reviewHeldEmailBacklog();
     if (values.out)
@@ -144,15 +216,23 @@ async function main() {
         values.out,
         `${JSON.stringify({ cutoff, deliveryIds }, null, 2)}\n`,
         { mode: 0o600, flag: "wx" },
-      );
+      ).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "EEXIST") throw error;
+        throw new BacklogCommandError(
+          "The --out file already exists; choose a new path.",
+        );
+      });
     process.stdout.write(`${JSON.stringify({ cutoff, total, breakdown })}\n`);
   }
 }
 
-if (process.argv[1]?.endsWith("held-email-backlog.ts"))
+// `.ts` from source, `.js` as bundled into the runtime image.
+if (/held-email-backlog\.(?:ts|js)$/u.test(process.argv[1] ?? ""))
   main()
-    .catch(() => {
-      process.stderr.write("Held email backlog command failed.\n");
+    .catch((error: unknown) => {
+      process.stderr.write(
+        `${error instanceof BacklogCommandError ? error.message : "Held email backlog command failed."}\n`,
+      );
       process.exitCode = 1;
     })
     .finally(async () => getDatabasePool().end());

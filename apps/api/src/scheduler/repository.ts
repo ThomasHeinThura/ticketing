@@ -25,7 +25,7 @@ import {
   workItemReminderSentTable,
   workItemTable,
 } from "../database/schema";
-import { dbNowUtc } from "../utils/db-time";
+import { dbClockUtc, dbNowUtc } from "../utils/db-time";
 import { overdueThresholdInScanWindow } from "./overdue-scan";
 
 /** Bounded idle-time cleanup of expired ingress budgets; active budgets remain intact. */
@@ -163,6 +163,37 @@ export async function ownsJobLease(
   return (result.rowCount ?? 0) > 0;
 }
 
+/**
+ * Locks the exact owner's unexpired lease row until the caller's transaction ends, so no takeover,
+ * renewal or release can commit in between.
+ */
+export async function lockJobLease(
+  name: string,
+  owner: string,
+  executor: Executor,
+): Promise<boolean> {
+  const result = await executor.execute(sql`
+    SELECT 1 FROM job_lease
+     WHERE "name" = ${name} AND "owner" = ${owner}
+       AND "expires_at" > ${dbClockUtc()}
+       FOR NO KEY UPDATE
+  `);
+  return (result.rowCount ?? 0) > 0;
+}
+
+/** True while any owner holds a live lease for this job. */
+export async function isJobLeaseLive(
+  name: string,
+  executor: Executor,
+): Promise<boolean> {
+  const result = await executor.execute(sql`
+    SELECT 1 FROM job_lease
+     WHERE "name" = ${name} AND "expires_at" > ${dbNowUtc()}
+     LIMIT 1
+  `);
+  return (result.rowCount ?? 0) > 0;
+}
+
 /** Extends a worker-held lease without ever changing its owner. */
 export async function renewJobLease(
   name: string,
@@ -172,7 +203,7 @@ export async function renewJobLease(
 ): Promise<boolean> {
   const result = await executorOrDefault(executor).execute(sql`
     UPDATE job_lease
-       SET "expires_at" = GREATEST("expires_at", ${dbNowUtc()} + ${ttl}::interval)
+       SET "expires_at" = GREATEST("expires_at", ${dbClockUtc()} + ${ttl}::interval)
      WHERE "name" = ${name} AND "owner" = ${owner}
        AND "expires_at" > ${dbNowUtc()}
     RETURNING "name"

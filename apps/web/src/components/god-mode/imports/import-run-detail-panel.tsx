@@ -130,7 +130,8 @@ function McpImportRunDetail({
   const { t } = useTranslation("godModeImports");
   const client = useQueryClient();
   const key = useIdempotencyKey();
-  const [confirmFinish, setConfirmFinish] = useState(false);
+  // The run version the operator is reviewing; null while the dialog is closed.
+  const [confirmVersion, setConfirmVersion] = useState<number | null>(null);
   const run = useQuery({
     queryKey: ["god-mode", "imports", "run", runId],
     queryFn: () => getImportRun(runId),
@@ -153,7 +154,7 @@ function McpImportRunDetail({
       finishImportRun(runId, version, key.keyFor(`${version}`)),
     onSuccess: () => {
       key.reset();
-      setConfirmFinish(false);
+      setConfirmVersion(null);
       void client.invalidateQueries({ queryKey: ["god-mode", "imports"] });
       void client.invalidateQueries({ queryKey: ["instance", "health"] });
     },
@@ -219,6 +220,11 @@ function McpImportRunDetail({
   });
   const reportMissing =
     report.error instanceof HttpError && report.error.status === 404;
+  const confirmationStale =
+    confirmVersion !== null &&
+    (current.version !== confirmVersion ||
+      !current.finishEligible ||
+      current.state !== "running");
 
   return (
     <div className="min-w-0 space-y-5">
@@ -228,16 +234,16 @@ function McpImportRunDetail({
         <Button
           onClick={() => {
             finish.reset();
-            setConfirmFinish(true);
+            setConfirmVersion(current.version);
           }}
         >
           {t("finish.action")}
         </Button>
       ) : null}
       <AlertDialog
-        open={confirmFinish}
+        open={confirmVersion !== null}
         onOpenChange={(open) => {
-          if (!finish.isPending) setConfirmFinish(open);
+          if (!open && !finish.isPending) setConfirmVersion(null);
         }}
       >
         <AlertDialogContent>
@@ -247,13 +253,15 @@ function McpImportRunDetail({
               {t("finish.description")}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {finish.isError ? (
+          {finish.isError || (confirmationStale && !finish.isPending) ? (
             <Alert variant="error">
               <AlertDescription>
-                {finish.error instanceof HttpError &&
-                finish.error.status === 409
-                  ? t("finish.conflict")
-                  : t("finish.error")}
+                {confirmationStale
+                  ? t("finish.changed")
+                  : finish.error instanceof HttpError &&
+                      finish.error.status === 409
+                    ? t("finish.conflict")
+                    : t("finish.error")}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -264,12 +272,10 @@ function McpImportRunDetail({
               {t("common:actions.cancel")}
             </AlertDialogClose>
             <Button
-              disabled={
-                finish.isPending ||
-                !current.finishEligible ||
-                current.state !== "running"
-              }
-              onClick={() => finish.mutate(current.version)}
+              disabled={finish.isPending || confirmationStale}
+              onClick={() => {
+                if (confirmVersion !== null) finish.mutate(confirmVersion);
+              }}
             >
               {t("finish.action")}
             </Button>

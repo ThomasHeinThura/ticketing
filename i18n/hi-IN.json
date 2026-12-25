@@ -2706,8 +2706,8 @@
 				"contentWithoutTask": "एक {{term_work_item_one}} पर समय ट्रैकिंग शुरू"
 			},
 			"operator_anomaly": {
-				"title": "An operational anomaly needs attention",
-				"content": "Review the instance health page for details."
+				"title": "एक परिचालन विसंगति पर ध्यान देने की आवश्यकता है",
+				"content": "विवरण के लिए इंस्टेंस स्वास्थ्य पेज देखें।"
 			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "एक कनेक्टेड ऐप साइन आउट कर दिया गया",
@@ -10789,6 +10789,7 @@
 			"title": "Finish this import run?",
 			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
 			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"changed": "This run changed after you opened this dialog. Close it, review the run, then confirm again.",
 			"error": "The run could not be finished. Try again."
 		},
 		"title": "Imports",

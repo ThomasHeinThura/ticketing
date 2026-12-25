@@ -2692,8 +2692,8 @@
 				"content": "{{taskTitle}}이(가) 마감일을 지났습니다"
 			},
 			"operator_anomaly": {
-				"title": "An operational anomaly needs attention",
-				"content": "Review the instance health page for details."
+				"title": "운영 이상 징후를 확인해야 합니다",
+				"content": "자세한 내용은 인스턴스 상태 페이지를 확인하세요."
 			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "연결된 앱이 로그아웃되었습니다",
@@ -10697,6 +10697,7 @@
 			"title": "Finish this import run?",
 			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
 			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"changed": "This run changed after you opened this dialog. Close it, review the run, then confirm again.",
 			"error": "The run could not be finished. Try again."
 		},
 		"title": "Imports",

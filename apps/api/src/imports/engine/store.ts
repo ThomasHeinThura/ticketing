@@ -1,5 +1,5 @@
 /** Persistence helpers shared by the engine service, dry run and runner. */
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { schema } from "../../database";
 import type { Transaction } from "../../database/executor";
@@ -9,7 +9,7 @@ import {
   importSourceConnectionTable,
 } from "../../database/schema-imports";
 import { decryptSecret } from "../../notification-preferences/secrets";
-import { dbNowUtc } from "../../utils/db-time";
+import { isJobLeaseLive } from "../../scheduler/repository";
 import type { ImportActor } from "../access";
 import type { AdapterConnection } from "./adapter";
 import type { MappingDocument, MappingEntry } from "./mapping";
@@ -21,21 +21,11 @@ export const MAPPING_PROFILE_NAME = "engine";
 /** Runs whose total writes exceed this need one run-level approval (D2). */
 export const RUN_APPROVAL_THRESHOLD = 50;
 
-export async function engineWorkerAlive(
+export function engineWorkerAlive(
   tx: Transaction,
   runId: string,
 ): Promise<boolean> {
-  const [row] = await tx
-    .select({ name: schema.jobLeaseTable.name })
-    .from(schema.jobLeaseTable)
-    .where(
-      and(
-        eq(schema.jobLeaseTable.name, `import-run:${runId}`),
-        gt(schema.jobLeaseTable.expiresAt, dbNowUtc()),
-      ),
-    )
-    .limit(1);
-  return Boolean(row);
+  return isJobLeaseLive(`import-run:${runId}`, tx);
 }
 
 export type EngineRun = typeof RUN.$inferSelect & {

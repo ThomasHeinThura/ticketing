@@ -2703,8 +2703,8 @@
 				"content": "{{taskTitle}} a dépassé sa date d'échéance"
 			},
 			"operator_anomaly": {
-				"title": "An operational anomaly needs attention",
-				"content": "Review the instance health page for details."
+				"title": "Une anomalie de fonctionnement requiert votre attention",
+				"content": "Consultez la page d’état de l’instance pour plus de détails."
 			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "Une application connectée a été déconnectée",
@@ -10890,6 +10890,7 @@
 			"title": "Finish this import run?",
 			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
 			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"changed": "This run changed after you opened this dialog. Close it, review the run, then confirm again.",
 			"error": "The run could not be finished. Try again."
 		},
 		"title": "Imports",

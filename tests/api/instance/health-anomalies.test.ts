@@ -135,7 +135,10 @@ it("renews an open incident on each sample without renewing after resolution", a
   expect(events).toContainEqual(
     expect.objectContaining({ rule: "immediate_delivery", event: "opened" }),
   );
-  expect(renew).toHaveBeenCalledWith("immediate_delivery");
+  expect(renew).toHaveBeenCalledWith(
+    "immediate_delivery",
+    expect.objectContaining({ availability: "unhealthy", count: 1 }),
+  );
   state.immediate.pendingCount = 0;
   await monitor.sample();
   await monitor.sample();

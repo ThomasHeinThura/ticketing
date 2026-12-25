@@ -56,7 +56,10 @@ export type OperatorAnomalyMonitorDependencies = {
     },
   ): void;
   onSinkFailure(): void;
-  onIncidentOpenTick?(rule: OperatorAnomalyRule): void;
+  onIncidentOpenTick?(
+    rule: OperatorAnomalyRule,
+    sample: Pick<Evidence, "availability" | "count" | "oldestAgeSeconds">,
+  ): void;
   now?: () => number;
 };
 
@@ -469,7 +472,7 @@ export function createOperatorAnomalyMonitor(
             emitLifecycle(rule, "escalated", input, at);
           }
         }
-        if (incident.open) dependencies.onIncidentOpenTick?.(rule);
+        if (incident.open) dependencies.onIncidentOpenTick?.(rule, input);
         const detail = {
           ...input.detail,
           ...(input.oldestAgeSeconds !== null

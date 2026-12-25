@@ -114,6 +114,74 @@ describe("ImportRunDetailPanel", () => {
       expect(mocks.finish).toHaveBeenCalledWith("run-1", 2, "finish-key"),
     );
   });
+  async function openFinishDialog(patch: Record<string, unknown> = {}) {
+    const run = {
+      ...(await mocks.run()),
+      state: "running",
+      finishEligible: true,
+    };
+    mocks.run.mockReset().mockResolvedValue(run);
+    mocks.finish.mockReset().mockResolvedValue({});
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <ImportRunDetailPanel runId="run-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "finish.action" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    mocks.run.mockResolvedValue({ ...run, ...patch });
+    await client.invalidateQueries({
+      queryKey: ["god-mode", "imports", "run"],
+    });
+    return { run, dialog };
+  }
+
+  it("never submits a run version that arrived after the dialog opened", async () => {
+    const { dialog } = await openFinishDialog({ version: 3 });
+    expect(
+      await within(dialog).findByText("finish.changed"),
+    ).toBeInTheDocument();
+    const confirm = within(dialog).getByRole("button", {
+      name: "finish.action",
+    });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(mocks.finish).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "common:actions.cancel" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "finish.action" }));
+    const reopened = await screen.findByRole("alertdialog");
+    expect(
+      within(reopened).queryByText("finish.changed"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      within(reopened).getByRole("button", { name: "finish.action" }),
+    );
+    await waitFor(() =>
+      expect(mocks.finish).toHaveBeenCalledWith("run-1", 3, "finish-key"),
+    );
+  });
+
+  it("disables an open confirmation when the mapping profile no longer matches", async () => {
+    const { dialog } = await openFinishDialog({ finishEligible: false });
+    expect(
+      await within(dialog).findByText("finish.changed"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "finish.action" }),
+    ).toBeDisabled();
+    expect(mocks.finish).not.toHaveBeenCalled();
+  });
+
   it("renders only safe persisted run, fixed-code log, and reconciliation fields", async () => {
     const onWorkspaceResolved = vi.fn();
     render(

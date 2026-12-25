@@ -1,7 +1,11 @@
-import { eq } from "drizzle-orm";
+import { chmod, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { asc, eq, sql } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
 import {
   dismissHeldEmailBacklog,
+  readBacklogManifest,
   reviewHeldEmailBacklog,
 } from "../../apps/api/scripts/held-email-backlog";
 import db, { schema } from "../../apps/api/src/database";
@@ -114,7 +118,7 @@ it("reviews and dismisses only an approved pre-cutoff parity manifest", async ()
     .where(eq(schema.userTable.id, world.admin.user.id));
   const review = await reviewHeldEmailBacklog();
   expect(review).toMatchObject({
-    cutoff: cutoff.toISOString(),
+    cutoff: cutoff.toISOString().replace("Z", "000Z"),
     total: 1,
     breakdown: { "sla.breached": 1 },
     deliveryIds: ["held-parity"],
@@ -161,6 +165,174 @@ it("reviews and dismisses only an approved pre-cutoff parity manifest", async ()
     .from(schema.auditLogTable)
     .where(eq(schema.auditLogTable.id, result.auditId as string));
   expect(audit?.action).toBe("bulk.performed");
+});
+
+async function setCutoff(cutoff: Date | ReturnType<typeof sql>) {
+  await db
+    .insert(schema.instanceSettingTable)
+    .values({ id: "singleton", immediateEmailParityCutoffAt: cutoff as Date })
+    .onConflictDoUpdate({
+      target: schema.instanceSettingTable.id,
+      set: { immediateEmailParityCutoffAt: cutoff as Date },
+    });
+}
+
+async function arrangeHeld() {
+  const arranged = await arrange();
+  await db
+    .update(schema.userTable)
+    .set({ role: "admin" })
+    .where(eq(schema.userTable.id, arranged.world.admin.user.id));
+  return arranged;
+}
+
+it("refuses a suspended instance administrator as the dismissal actor", async () => {
+  const { world, queue } = await arrangeHeld();
+  await queue("held", new Date(Date.now() - 3 * HOUR), "sla.breached");
+  await setCutoff(new Date(Date.now() - 2 * HOUR));
+  const manifest = await reviewHeldEmailBacklog();
+  const suspend = (banned: boolean) =>
+    db
+      .update(schema.userTable)
+      .set({ banned })
+      .where(eq(schema.userTable.id, world.admin.user.id));
+  const dismiss = () =>
+    dismissHeldEmailBacklog(manifest, world.admin.user.email, "reviewed");
+  await suspend(true);
+  await expect(dismiss()).rejects.toThrow(/unsuspended/u);
+  expect(await stateOf("held")).toBe("pending");
+  await suspend(false);
+  expect(await dismiss()).toMatchObject({ suppressed: 1 });
+});
+
+it("keeps the cutoff's microseconds from review to dismissal", async () => {
+  const { world, queue } = await arrangeHeld();
+  await queue("held", new Date("2026-01-01T00:00:00Z"), "sla.breached");
+  await db.execute(sql`UPDATE notification_delivery
+    SET created_at = '2026-01-01 00:00:00.123500' WHERE id = 'held'`);
+  await setCutoff(sql`'2026-01-01 00:00:00.123900+00'::timestamptz`);
+  const review = await reviewHeldEmailBacklog();
+  expect(review).toMatchObject({
+    cutoff: "2026-01-01T00:00:00.123900Z",
+    deliveryIds: ["held"],
+  });
+  expect(
+    await dismissHeldEmailBacklog(review, world.admin.user.email, "reviewed"),
+  ).toMatchObject({ suppressed: 1 });
+});
+
+it("reviews an unset cutoff as empty and refuses to dismiss against it", async () => {
+  const { world } = await arrangeHeld();
+  const review = await reviewHeldEmailBacklog();
+  expect(review).toEqual({
+    cutoff: null,
+    total: 0,
+    breakdown: {},
+    deliveryIds: [],
+  });
+  await expect(
+    dismissHeldEmailBacklog(review, world.admin.user.email, "reviewed"),
+  ).rejects.toThrow(/No historical backlog cutoff is set/u);
+});
+
+it("keeps every delivery ID and the reason in the audit rows of a large dismissal", async () => {
+  const { world } = await arrangeHeld();
+  // As long as a generated delivery ID.
+  const ids = Array.from(
+    { length: 3_000 },
+    (_, index) => `held-${String(index).padStart(19, "0")}`,
+  );
+  const createdAt = new Date(Date.now() - 3 * HOUR);
+  for (let offset = 0; offset < ids.length; offset += 1_000) {
+    const batch = ids.slice(offset, offset + 1_000);
+    await db.insert(schema.outboxTable).values(
+      batch.map((id) => ({
+        eventId: id,
+        kind: "sla.breached",
+        workspaceId: world.workspaceId,
+        payload: {},
+        state: "delivered" as const,
+      })),
+    );
+    await db.insert(notificationDeliveryTable).values(
+      batch.map((id) => ({
+        id,
+        eventId: id,
+        recipientPersonId: world.projectMember.personId,
+        channel: "notify.email",
+        workspaceId: world.workspaceId,
+        dedupeKey: id,
+        createdAt,
+        nextAttemptAt: createdAt,
+      })),
+    );
+  }
+  await setCutoff(new Date(Date.now() - 2 * HOUR));
+  const review = await reviewHeldEmailBacklog();
+  const reason = "reviewed large backlog";
+  const result = await dismissHeldEmailBacklog(
+    review,
+    world.admin.user.email,
+    reason,
+  );
+  expect(result.suppressed).toBe(3_000);
+  const records = await db
+    .select({
+      id: schema.auditLogTable.id,
+      before: schema.auditLogTable.before,
+      after: schema.auditLogTable.after,
+    })
+    .from(schema.auditLogTable)
+    .where(eq(schema.auditLogTable.entityType, "notification_delivery"))
+    .orderBy(asc(schema.auditLogTable.seq));
+  expect(records.map((record) => record.id)).toEqual(result.auditIds);
+  expect(records.length).toBeGreaterThan(1);
+  const requested: string[] = [];
+  const suppressed: string[] = [];
+  for (const record of records) {
+    const before = record.before as { manifestDeliveryIds: string[] };
+    const after = record.after as { suppressedDeliveryIds: string[] };
+    for (const payload of [before, after]) {
+      expect(payload).not.toHaveProperty("__truncated");
+      expect(Buffer.byteLength(JSON.stringify(payload))).toBeLessThan(65_536);
+    }
+    expect(after).toMatchObject({
+      cutoff: review.cutoff,
+      reason,
+      suppressedTotal: 3_000,
+      batches: records.length,
+    });
+    requested.push(...before.manifestDeliveryIds);
+    suppressed.push(...after.suppressedDeliveryIds);
+  }
+  expect([requested.sort(), suppressed.sort()]).toEqual([
+    [...ids].sort(),
+    [...ids].sort(),
+  ]);
+});
+
+it("reads a manifest only when nobody else could have replaced it", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "held-email-"));
+  try {
+    const file = path.join(directory, "manifest.json");
+    const manifest = { cutoff: null, deliveryIds: [] };
+    await writeFile(file, JSON.stringify(manifest), { mode: 0o600 });
+    expect(await readBacklogManifest(file)).toEqual(manifest);
+    const link = path.join(directory, "link.json");
+    await symlink(file, link);
+    const refused = (target: string) =>
+      expect(readBacklogManifest(target)).rejects.toThrow(/Refusing/u);
+    await refused(link);
+    await refused(directory);
+    await chmod(file, 0o620);
+    await refused(file);
+    await chmod(file, 0o600);
+    await chmod(directory, 0o1777);
+    await refused(file);
+  } finally {
+    await chmod(directory, 0o700);
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 it("clears the inbox without losing mail that is held or still waiting", async () => {

@@ -70,6 +70,7 @@ describe("historical immediate-email backlog suppression", () => {
       suppressed: 2,
       deliveryIds: ["delivery-1", "delivery-2"],
       auditId: "audit-1",
+      auditIds: ["audit-1"],
     });
     expect(mocks.transaction).toHaveBeenCalledOnce();
     expect(mocks.execute).toHaveBeenCalledOnce();

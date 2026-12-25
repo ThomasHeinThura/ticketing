@@ -770,7 +770,8 @@ export async function getImportRun(c: Context, runId: string) {
         !liveChunk &&
         pendingAttachments === 0 &&
         committedChunks > 0 &&
-        committedChunks === run.lastCommittedChunk + 1,
+        committedChunks === run.lastCommittedChunk + 1 &&
+        (await profileVersionStillMatches(tx, run)),
     };
   });
 }

@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import type { Executor } from "../database/executor";
 import {
   claimJobLease,
+  lockJobLease,
   ownsJobLease,
   releaseJobLease,
   renewJobLease,
@@ -23,6 +25,7 @@ export type JobExecutionReservation = {
   runId: string;
   runnerId: string;
   leaseOwner?: string;
+  leaseTtl?: string;
   onLeaseClaimed?: (leaseOwner: string) => void;
   onLeaseReleased?: () => Promise<void> | void;
   onLeaseHeldElsewhere?: () => void;
@@ -51,6 +54,24 @@ export async function assertJobExecutionOwned(): Promise<void> {
   ) {
     throw new JobExecutionReservationLostError();
   }
+}
+
+/**
+ * Fences a write transaction against takeover: locks this worker's lease row until `tx` ends.
+ * The renewal timer waits on that lock, so call the returned function before a long write commits
+ * to push the expiry out. No-op outside a leased reservation.
+ */
+export async function holdJobExecutionLease(
+  tx: Executor,
+): Promise<() => Promise<void>> {
+  const reservation = executionContext.getStore();
+  if (!reservation?.leaseOwner) return async () => {};
+  const { jobName, leaseOwner, leaseTtl } = reservation;
+  if (!(await lockJobLease(jobName, leaseOwner, tx)))
+    throw new JobExecutionReservationLostError();
+  return async () => {
+    if (leaseTtl) await renewJobLease(jobName, leaseOwner, leaseTtl, tx);
+  };
 }
 
 /**
@@ -113,9 +134,9 @@ export async function withJobLease<T>(
           .then((renewed) => {
             if (!renewed) lost = true;
           })
-          .catch(() => {
-            lost = true;
-          })
+          // A failed renewal proves nothing about ownership: the next tick retries, and
+          // `ownsJobLease` still fences a lease that really expired or was taken over.
+          .catch(() => {})
           .finally(() => {
             renewal = undefined;
           });
@@ -129,6 +150,7 @@ export async function withJobLease<T>(
             ...(current ?? { runId: name, runnerId: INSTANCE_ID }),
             jobName: name,
             leaseOwner,
+            leaseTtl: ttl,
             assertRunOwned: async () =>
               !lost && (!current || (await current.assertRunOwned())),
           }

@@ -45956,11 +45956,21 @@
 						"conflict": {
 							"type": "string"
 						},
+						"changed": {
+							"type": "string"
+						},
 						"error": {
 							"type": "string"
 						}
 					},
-					"required": ["action", "title", "description", "conflict", "error"]
+					"required": [
+						"action",
+						"title",
+						"description",
+						"conflict",
+						"changed",
+						"error"
+					]
 				},
 				"title": {
 					"type": "string"

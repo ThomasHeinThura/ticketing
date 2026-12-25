@@ -2714,8 +2714,8 @@
 				"contentWithoutTask": "Registro de tempo iniciado em uma {{term_work_item_one}}"
 			},
 			"operator_anomaly": {
-				"title": "An operational anomaly needs attention",
-				"content": "Review the instance health page for details."
+				"title": "Uma anomalia operacional requer atenção",
+				"content": "Consulte a página de saúde da instância para ver os detalhes."
 			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "Um aplicativo conectado foi desconectado",
@@ -10890,6 +10890,7 @@
 			"title": "Finish this import run?",
 			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
 			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"changed": "This run changed after you opened this dialog. Close it, review the run, then confirm again.",
 			"error": "The run could not be finished. Try again."
 		},
 		"title": "Imports",

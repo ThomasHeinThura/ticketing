@@ -2697,8 +2697,8 @@
 				"contentWithoutTask": "{{term_work_item_one}}の時間計測を開始しました"
 			},
 			"operator_anomaly": {
-				"title": "An operational anomaly needs attention",
-				"content": "Review the instance health page for details."
+				"title": "運用上の異常に対応が必要です",
+				"content": "詳細はインスタンスの健全性ページを確認してください。"
 			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "連携アプリがサインアウトされました",
@@ -10697,6 +10697,7 @@
 			"title": "Finish this import run?",
 			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
 			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"changed": "This run changed after you opened this dialog. Close it, review the run, then confirm again.",
 			"error": "The run could not be finished. Try again."
 		},
 		"title": "Imports",

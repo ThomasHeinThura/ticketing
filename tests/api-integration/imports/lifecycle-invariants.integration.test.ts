@@ -594,6 +594,51 @@ describe("records import lifecycle", () => {
     ]);
   });
 
+  it("withdraws finish eligibility when the mapping profile changed", async () => {
+    const w = await runFixture();
+    await commitRecords(w, "profiled", [importRecord(w.type.id, "profiled")]);
+    const [run] = await db
+      .select()
+      .from(schema.importRunTable)
+      .where(eq(schema.importRunTable.id, w.run.id));
+    if (!run) throw new Error("missing run");
+    const [profile] = await db
+      .insert(schema.importMappingProfileTable)
+      .values({
+        workspaceId: run.workspaceId,
+        pluginId: run.pluginId,
+        sourceRef: run.sourceRef,
+        name: "finish-eligibility",
+        mapping: { version: 1, mode: "canonical" },
+      })
+      .returning();
+    if (!profile) throw new Error("missing profile");
+    await db
+      .update(schema.importRunTable)
+      .set({
+        profileId: profile.id,
+        stats: { ...run.stats, profileVersion: profile.version },
+      })
+      .where(eq(schema.importRunTable.id, run.id));
+    const eligible = async () => {
+      const response = await apiKeyRequest(
+        w.app,
+        w.key.key,
+        `/api/imports/${w.run.id}`,
+        { method: "GET" },
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { finishEligible: boolean })
+        .finishEligible;
+    };
+    expect(await eligible()).toBe(true);
+    await db
+      .update(schema.importMappingProfileTable)
+      .set({ version: profile.version + 1 })
+      .where(eq(schema.importMappingProfileTable.id, profile.id));
+    expect(await eligible()).toBe(false);
+  });
+
   it("reports finish eligibility only for contiguous settled committed chunks", async () => {
     const w = await runFixture();
     const eligible = async () => {

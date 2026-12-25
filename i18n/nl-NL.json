@@ -2698,8 +2698,8 @@
 				"content": "{{taskTitle}} is over de einddatum heen"
 			},
 			"operator_anomaly": {
-				"title": "An operational anomaly needs attention",
-				"content": "Review the instance health page for details."
+				"title": "Een operationele afwijking vraagt om aandacht",
+				"content": "Bekijk de statuspagina van de instantie voor details."
 			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "Een gekoppelde app is afgemeld",
@@ -10789,6 +10789,7 @@
 			"title": "Finish this import run?",
 			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
 			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"changed": "This run changed after you opened this dialog. Close it, review the run, then confirm again.",
 			"error": "The run could not be finished. Try again."
 		},
 		"title": "Imports",

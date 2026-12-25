@@ -27,6 +27,8 @@ import {
 import { lockInstanceAdminSerializationShared } from "../../instance/users/repository";
 import {
   assertJobExecutionOwned,
+  holdJobExecutionLease,
+  JobExecutionReservationLostError,
   withJobLease,
 } from "../../scheduler/leader-lock";
 import { withCreationTransaction } from "../../work-item/create-preparation";
@@ -171,6 +173,8 @@ export type RunnerOptions = {
   afterCommit?: () => Promise<void>;
   /** Test seam: awaited right after the shared authority check and before a write transaction starts. */
   beforeWriteTx?: (stage: "chunk" | "finalize") => Promise<void>;
+  /** Test seam: awaited after the ownership check and before the pause transaction. */
+  beforePauseTx?: () => Promise<void>;
   /** Test seam: awaited at the start of each pending-publish drain ("select") and before each chunk's clear. */
   duringDrain?: (stage: "select" | "clear", chunkId?: string) => Promise<void>;
   /** Test seam: awaited before each run reload, so a test can fail the reload itself. */
@@ -259,8 +263,10 @@ async function pauseRun(
   runId: string,
   reason: ImportPausedReason,
   actor: ImportActor | null,
+  options: RunnerOptions,
 ) {
   await assertJobExecutionOwned();
+  await options.beforePauseTx?.();
   let auditFailure = false;
   await db.transaction(async (tx) => {
     const [run] = await tx
@@ -269,6 +275,7 @@ async function pauseRun(
       .where(eq(RUN.id, runId))
       .for("update")
       .limit(1);
+    await holdJobExecutionLease(tx);
     if (run?.state !== "running") return;
     await tx
       .update(RUN)
@@ -497,6 +504,7 @@ async function chunkTransaction(
     .where(eq(RUN.id, input.runId))
     .for("update")
     .limit(1);
+  const extendLease = await holdJobExecutionLease(tx);
   const run = asEngineRun(locked);
   if (run.state !== "running" || run.enginePhase !== "executing")
     return { kind: "stopped" };
@@ -670,6 +678,7 @@ async function chunkTransaction(
       updatedAt: new Date(),
     })
     .where(eq(RUN.id, run.id));
+  await extendLease();
   return { kind: "advanced", auditFailure: false };
 }
 
@@ -709,6 +718,7 @@ async function finalizeRun(
           .where(eq(RUN.id, runId))
           .for("update")
           .limit(1);
+        const extendLease = await holdJobExecutionLease(tx);
         const run = asEngineRun(locked);
         if (
           run.state !== "running" ||
@@ -792,10 +802,12 @@ async function finalizeRun(
             },
           },
         });
+        await extendLease();
         return { kind: "completed" as const, auditFailure };
       });
       await options.afterCommit?.();
     } catch (error) {
+      if (error instanceof JobExecutionReservationLostError) throw error;
       if (error instanceof EngineStop) paused = error.reason;
       else if (error instanceof HTTPException && error.status === 409)
         paused = "conflict";
@@ -815,7 +827,7 @@ async function finalizeRun(
     const actor = row?.projectId
       ? await db.transaction((tx) => loadRunActor(tx, asEngineRun(row)))
       : null;
-    await pauseRun(runId, paused, actor);
+    await pauseRun(runId, paused, actor, options);
     return { status: "paused", chunks: 0, pausedReason: paused };
   }
   if (outcome?.kind === "completed")
@@ -863,9 +875,10 @@ export async function runImportRun(
     current: null,
   };
   for (;;) {
-    await assertJobExecutionOwned();
     let snapshot: Awaited<ReturnType<typeof loadSnapshot>>;
     try {
+      // Inside the try: a transient failure of the ownership read uses the same retry budget.
+      await assertJobExecutionOwned();
       await options.beforeSnapshot?.();
       snapshot = await loadSnapshot(runId);
       // Publish events are durable on the chunk row: drain whatever earlier commits (this process's,
@@ -877,7 +890,7 @@ export async function runImportRun(
       if (!isTransientImportError(error)) throw error;
       if (retries >= TRANSIENT_RETRIES) {
         logChunkFailure(runId, error);
-        await pauseRun(runId, "chunk_failed", null);
+        await pauseRun(runId, "chunk_failed", null, options);
         return { status: "paused", chunks, pausedReason: "chunk_failed" };
       }
       await backoff(retries);
@@ -898,7 +911,7 @@ export async function runImportRun(
       unpublished.current = null;
       if (reconcileOnly && retries >= TRANSIENT_RETRIES && !snapshot.inactive) {
         // The cursor did not advance: the last attempt rolled back, so the bound applies.
-        await pauseRun(runId, "chunk_failed", snapshot.actor);
+        await pauseRun(runId, "chunk_failed", snapshot.actor, options);
         return { status: "paused", chunks, pausedReason: "chunk_failed" };
       }
       reconcileOnly = false;
@@ -918,7 +931,7 @@ export async function runImportRun(
     const pause = async (
       reason: ImportPausedReason,
     ): Promise<RunnerOutcome> => {
-      await pauseRun(run.id, reason, actor);
+      await pauseRun(run.id, reason, actor, options);
       return { status: "paused", chunks, pausedReason: reason };
     };
     if (!actor) return pause("authority_lost");
@@ -982,6 +995,7 @@ export async function runImportRun(
       });
       await options.afterCommit?.();
     } catch (error) {
+      if (error instanceof JobExecutionReservationLostError) throw error;
       if (error instanceof EngineStop) return pause(error.reason);
       if (error instanceof HTTPException && error.status === 409)
         return pause("conflict");
