@@ -32,6 +32,7 @@ import {
   portalWorkQuerySchema,
   portalWorkResponseSchema,
 } from "./portal-work-schema";
+import { isStaffPageDocumentUrl } from "./staff-page-document-url";
 
 /**
  * The customer's projects (S4c; `feature-contracts-p3.md` "Customer portal API"):
@@ -550,7 +551,13 @@ export async function getPortalProject(
       dueDate: row.dueDate?.toISOString() ?? null,
       completedAt: row.completedAt?.toISOString() ?? null,
     })),
-    documents,
+    documents: documents.filter(
+      (document) =>
+        !isStaffPageDocumentUrl(
+          document.url,
+          process.env.TASKDESK_AGENT_URL || "http://localhost:5173",
+        ),
+    ),
     contacts,
     contract: contractView,
     counts: counts.get(projectId) ?? { actionRequired: 0, outstanding: 0 },

@@ -39,6 +39,9 @@ it("grants and removes access through the project endpoint", async () => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const detail = ["work-items", "detail", "HELP-1"];
+  const detailIsStale = () => client.getQueryState(detail)?.isInvalidated;
+  client.setQueryData(detail, { customerCanRead: false });
   render(
     <QueryClientProvider client={client}>
       <CustomerProjectAccess projectId="p1" />
@@ -53,6 +56,9 @@ it("grants and removes access through the project endpoint", async () => {
       expect.objectContaining({ method: "PUT" }),
     ),
   );
+  await waitFor(() => expect(detailIsStale()).toBe(true));
+  client.setQueryData(detail, { customerCanRead: true });
+  expect(detailIsStale()).toBe(false);
   fireEvent.click(
     await screen.findByText("customerInvitations:create.revokeAccess"),
   );
@@ -62,4 +68,5 @@ it("grants and removes access through the project endpoint", async () => {
       expect.objectContaining({ method: "DELETE" }),
     ),
   );
+  await waitFor(() => expect(detailIsStale()).toBe(true));
 });

@@ -6598,6 +6598,9 @@
               "null"
             ]
           },
+          "customerCanRead": {
+            "type": "boolean"
+          },
           "assigneeActive": {
             "type": [
               "boolean",
@@ -6836,6 +6839,7 @@
           "defaultCommentVisibility",
           "assigneeName",
           "requesterName",
+          "customerCanRead",
           "customFields",
           "importProvenance"
         ]
