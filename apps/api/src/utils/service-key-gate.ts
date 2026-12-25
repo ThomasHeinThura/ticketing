@@ -23,7 +23,9 @@ import { policyRegistry } from "../policy-registry";
  *  - exactly the key's stored workspace-tier capability subset (expanded the same way a role's
  *    grants are), never a role, never instance authority, never `sees_all`;
  *  - no project reach: routes addressed by a project / work item / row lookup stay denied (404),
- *    because a service key holds no project membership;
+ *    because a service key holds no project membership. The one row-addressed read exception is
+ *    `GET /api/webhooks/{id}/deliveries`: the webhook row belongs to a workspace, and it must be
+ *    the key's own;
  *  - never a person: `userId` stays empty, so owner/self predicates cannot match and a handler
  *    that needs a person refuses (401) instead of acting as one.
  */
