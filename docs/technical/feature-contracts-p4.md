@@ -323,8 +323,10 @@ Board. Team membership and ownership participate in the existing [reach contract
 - `TM-1` A team belongs to one workspace; a person may belong to many teams.
 - `TM-2` Only staff-side people may be team members. Adding a customer-side person is
   refused.
-- `TM-3` A team may have zero or more leads. A lead may add and remove members; editing
-  the team's shared saved views is held for a later release. A lead may not change capacity
+- `TM-3` A team may have zero or more leads. A lead may add and remove members, and may edit
+  the team's shared saved views within the limits of
+  [SV-17](feature-contracts-p1.md#search-and-saved-views-saved-views). Both lead rights need a
+  browser session. A lead may not change capacity
   or the CAB flag — that is `workspace:manage_settings`. No actor may add themselves to a
   team, including through their API key; self-add returns `403 team_self_add_forbidden`.
   An otherwise authorised actor can still remove themselves.

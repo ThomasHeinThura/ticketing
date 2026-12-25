@@ -1,3 +1,5 @@
+import type { ApiKeyPermissionScope } from "../../utils/require-api-key-permission-scope";
+import { savedViewEditGrants } from "../assert-can-edit-view";
 import { listSavedViewsForWorkspace } from "../repository";
 
 // SV-15..SV-18's reach rule: private → owner only, team → the shared team's members,
@@ -8,6 +10,7 @@ async function listViews(
   personId: string,
   userId: string,
   reachableProjectIds: readonly string[],
+  apiKey?: ApiKeyPermissionScope,
 ) {
   const { views, pinnedValue } = await listSavedViewsForWorkspace(
     workspaceId,
@@ -24,6 +27,13 @@ async function listViews(
       : [],
   );
 
+  const grantFor = await savedViewEditGrants(
+    workspaceId,
+    personId,
+    userId,
+    apiKey,
+  );
+
   // The list is the read/restore path for SV-20: persist pin state per user, expose it
   // to the navigation consumer, and keep pinned views first. Pins to deleted or no-longer
   // reachable views remain inert in the generic preference value and are never returned.
@@ -31,6 +41,7 @@ async function listViews(
     .map((savedView) => ({
       ...savedView,
       isPinned: pinnedIds.has(savedView.id),
+      canEdit: grantFor(savedView) !== null,
     }))
     .sort((left, right) => Number(right.isPinned) - Number(left.isPinned));
 }

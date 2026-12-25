@@ -2026,8 +2026,12 @@ search validator, current viewer reach, and field permissions as direct work-ite
   (`saved_view.visibility`). This is a separate axis from `scope`/`scope_id`, which is the
   query's own context (a workspace or a project) and is unrelated to who can see the view.
 - `SV-16` Private is the default. Sharing is a deliberate act.
-- `SV-17` A team view is visible to team members. Team-lead editing is held for a later
-  release; this release preserves the current owner and workspace-manager editing rules.
+- `SV-17` A team view is visible to team members and editable by its owner, a caller with
+  `workspace:manage_settings`, and a lead of the team it is shared with. The lead needs
+  `saved_view:create` and a browser session (an API key gets no lead authority), and may change
+  the name, layout and query but never the visibility or the team (`403`). A lead may not delete
+  another person's view. Demoting the lead ends the edit right at once, including for an
+  idempotent replay. Paired intake-queue views are still edited through their queue (`409`).
 - `SV-18` A workspace view requires `workspace:manage_settings` to create and appears in
   everyone's navigation.
 - `SV-19` Every view has a URL that fully encodes it, so it can be shared with someone who
@@ -2067,7 +2071,8 @@ triage. See [intake queue](feature-contracts-p2.md#intake-queue).
 | Create a private view | Any authenticated session |
 | Create or publish a team view | `saved_view:share` **and** membership in the target team |
 | Create a workspace view | `workspace:manage_settings` |
-| Edit a shared view | Owner, or `workspace:manage_settings` |
+| Edit a shared view | Owner, `workspace:manage_settings`, or a lead of the shared team (`SV-17`) |
+| Delete a shared view | Owner, or `workspace:manage_settings` |
 
 <a id="search-and-saved-views-screens"></a>
 ### Screens
@@ -2111,8 +2116,8 @@ P1's saved-view screen currently renders the list layout. Other stored layout va
 round-trippable but show an explicit unsupported-layout state in this screen. A pinned view
 appears in agent navigation with its current-viewer work-item count; pinning and count queries
 are keyed by viewer identity, and the server rechecks view and work-item permissions before
-returning each count. Team-lead editing and shared-view owner transfer are held for a later
-release. Existing owner and workspace-manager access remains in force.
+returning each count. Team leads may edit their team's shared views (`SV-17`). Shared-view
+owner transfer is held for a later release.
 
 <a id="search-and-saved-views-edge-cases"></a>
 ### Edge cases
@@ -2120,7 +2125,7 @@ release. Existing owner and workspace-manager access remains in force.
 | Case | Behaviour |
 | --- | --- |
 | View references a deleted label or state | The chip renders "(deleted)" and can be removed. The view still runs |
-| Shared view whose owner leaves | Team-lead/workspace ownership transfer is held for a later release; existing owner and workspace-manager access rules remain in force |
+| Shared view whose owner leaves | Ownership transfer is held for a later release. Workspace managers can still edit and delete it, and a lead of the shared team can edit it (`SV-17`) |
 | View returns out-of-reach items for a different viewer | Filtered per viewer. Two people running one view legitimately see different results |
 | 50,000 matches | Cursor pagination; `meta.total` is an exact count after workspace and project reach |
 | Search query with only stop words | Returns recent items with an explanation rather than nothing |

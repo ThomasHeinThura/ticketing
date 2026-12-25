@@ -87,6 +87,9 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
       state.caps.manageWorkspaceSettings === true,
   }),
 }));
+vi.mock("@/hooks/use-own-person-id", () => ({
+  useOwnPersonId: () => ({ data: "person-viewer" }),
+}));
 vi.mock("@/fetchers/feature-flags", () => ({
   getWorkspaceResolvedFeatures: async () => state.features,
 }));
@@ -142,6 +145,7 @@ vi.mock("@/hooks/queries/report", () => ({
   },
 }));
 
+import { getSavedView, updateSavedView } from "@/fetchers/saved-views";
 import { HttpError } from "@/lib/http-error";
 import { DashboardView } from "./dashboard-view";
 import { ReportBuilder } from "./report-builder";
@@ -442,6 +446,35 @@ describe("report builder audiences (saved_view:share)", () => {
       }),
     ).toBeNull();
     expect(calls.teamAudiences).not.toHaveBeenCalled();
+  });
+
+  it("locks the audience of another person's report and does not send it (SV-17)", async () => {
+    state.caps = MEMBER;
+    vi.mocked(getSavedView).mockResolvedValue({
+      id: "view-1",
+      createdBy: "person-owner",
+      name: "Team report",
+      visibility: "team",
+      sharedWithTeamId: "team-1",
+      query: { entity: "work_item" },
+    } as unknown as Awaited<ReturnType<typeof getSavedView>>);
+    render(withClient(<ReportBuilder search={{ view: "view-1" }} />));
+    const update = await screen.findByRole("button", {
+      name: "reports:builder.update",
+    });
+    await waitFor(() => expect(update).toBeEnabled());
+    expect(
+      screen.getByRole("button", { name: /reports:builder.visibility/ }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: /reports:builder.team/ }),
+    ).toBeNull();
+    update.click();
+    await waitFor(() => expect(updateSavedView).toHaveBeenCalled());
+    const sent = vi.mocked(updateSavedView).mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ id: "view-1", name: "Team report" });
+    expect(sent).not.toHaveProperty("visibility");
+    expect(sent).not.toHaveProperty("sharedWithTeamId");
   });
 
   it("asks for team audiences only once a lead picks a team", async () => {

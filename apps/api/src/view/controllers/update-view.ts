@@ -11,6 +11,7 @@ import {
 } from "../../utils/require-workspace-capability";
 import { assertCanEditView } from "../assert-can-edit-view";
 import { assertCanShareView } from "../assert-can-share-view";
+import { assertTeamLeadKeepsAudience } from "../assert-team-lead-keeps-audience";
 import {
   type SavedViewAuditActor,
   savedViewAuditState,
@@ -51,7 +52,7 @@ async function updateView(
         throw new HTTPException(404, { message: "Saved view not found" });
       }
 
-      await assertCanEditView(view, personId, userId, apiKey, tx);
+      const grant = await assertCanEditView(view, personId, userId, apiKey, tx);
       await assertQueryReach?.(view, tx);
       if (input.query !== undefined)
         await assertQueryReach?.(
@@ -74,6 +75,12 @@ async function updateView(
               input.visibility !== view.visibility
             ? null
             : view.sharedWithTeamId;
+      assertTeamLeadKeepsAudience(
+        grant,
+        view,
+        nextVisibility,
+        nextSharedWithTeamId,
+      );
 
       if (nextVisibility === "team") {
         if (!nextSharedWithTeamId) {

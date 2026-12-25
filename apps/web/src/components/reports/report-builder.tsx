@@ -37,6 +37,7 @@ import {
 } from "@/hooks/queries/report";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useGetActiveWorkspaceUser } from "@/hooks/queries/workspace-users/use-active-workspace-user";
+import { useOwnPersonId } from "@/hooks/use-own-person-id";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import type { ReportBuilderSearch } from "@/lib/report-search";
 import { routes } from "@/lib/routes";
@@ -83,12 +84,14 @@ function Pick({
   value,
   options,
   onChange,
+  disabled,
 }: {
   id: string;
   label: string;
   value: string;
   options: Array<{ value: string; label: string }>;
   onChange: (value: string) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -99,6 +102,7 @@ function Pick({
         options={options}
         className="w-52"
         onChange={onChange}
+        disabled={disabled}
       />
     </div>
   );
@@ -171,6 +175,13 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
     queryFn: () => getShareableViewTeams(workspaceId),
     enabled: Boolean(workspaceId) && canShare && visibility === "team",
   });
+
+  const identity = useOwnPersonId(Boolean(existing.data) && !canShareWorkspace);
+  // SV-17: only the owner or a workspace manager may change a saved view's audience.
+  const audienceLocked =
+    Boolean(existing.data) &&
+    !canShareWorkspace &&
+    identity.data !== existing.data?.createdBy;
 
   // A saved report opens with its own definition, once.
   const loadedId = existing.data?.id;
@@ -249,8 +260,12 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
         return updateSavedView({
           id: search.view,
           name: name.trim(),
-          visibility,
-          sharedWithTeamId: visibility === "team" ? teamId : null,
+          ...(audienceLocked
+            ? {}
+            : {
+                visibility,
+                sharedWithTeamId: visibility === "team" ? teamId : null,
+              }),
           layout: "chart",
           query,
         });
@@ -507,13 +522,16 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                 label={t("reports:builder.visibility")}
                 value={visibility}
                 options={visibilityOptions}
+                disabled={audienceLocked}
                 onChange={(next) =>
                   setVisibility(
                     next === "team" || next === "workspace" ? next : "private",
                   )
                 }
               />
-              {visibility === "team" ? (
+              {visibility === "team" &&
+              (!audienceLocked ||
+                teams.data?.some((team) => team.id === teamId)) ? (
                 <Pick
                   id="builder-team"
                   label={t("reports:builder.team")}
@@ -523,6 +541,7 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                     label: team.name,
                   }))}
                   onChange={setTeamId}
+                  disabled={audienceLocked}
                 />
               ) : null}
               <Button

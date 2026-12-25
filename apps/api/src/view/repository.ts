@@ -86,6 +86,28 @@ export async function teamMemberInWorkspace(
   return Boolean(membership);
 }
 
+/** TM-3: the teams of this workspace the signed-in user leads. */
+export async function listLedTeamIds(
+  workspaceId: string,
+  userId: string,
+  executor?: Executor,
+): Promise<Set<string>> {
+  const rows = await executorOrDefault(executor)
+    .select({ teamId: teamMemberTable.teamId })
+    .from(teamMemberTable)
+    .innerJoin(teamTable, eq(teamMemberTable.teamId, teamTable.id))
+    .innerJoin(personTable, eq(personTable.userId, teamMemberTable.userId))
+    .where(
+      and(
+        eq(teamTable.workspaceId, workspaceId),
+        eq(teamMemberTable.userId, userId),
+        eq(teamMemberTable.isLead, true),
+        eq(personTable.active, true),
+      ),
+    );
+  return new Set(rows.map(({ teamId }) => teamId));
+}
+
 export type SavedViewEventActor = {
   personId: string;
   userId: string;
