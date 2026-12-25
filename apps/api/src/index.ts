@@ -409,6 +409,14 @@ type ApiVariables = {
   };
 };
 
+const REQUIRED_ENROLLMENT_STEP_UP_PATHS = new Set([
+  "/api/me/step-up/challenges",
+  "/api/me/step-up/email-otp/send",
+  "/api/me/step-up/sso/start",
+  "/api/me/step-up/sso/status",
+  "/api/me/step-up",
+]);
+
 export async function enforceLocalFactorEnrollment(c: Context<ApiVariables>) {
   // Enrollment needs its CSRF token and write route before the factor exists.
   if (
@@ -436,7 +444,17 @@ export async function enforceLocalFactorEnrollment(c: Context<ApiVariables>) {
   // A signed-in user whose first-run setup is unfinished is the pending first
   // administrator. The marker comes from the same row read as the policy, so a
   // database failure is already the 503 above and no extra query is added.
-  if (!state.setupCompleted || (state.required && !state.enabled)) {
+  if (!state.setupCompleted) {
+    throw new HTTPException(403, { message: "mfa_enrollment_required" });
+  }
+  if (state.required && !state.enabled) {
+    // Passwordless staff must reach the step-up ceremony routes to prove
+    // authenticator_enrollment; those handlers refuse every other operation.
+    if (
+      c.req.method === "POST" &&
+      REQUIRED_ENROLLMENT_STEP_UP_PATHS.has(c.req.path)
+    )
+      return;
     throw new HTTPException(403, { message: "mfa_enrollment_required" });
   }
 }

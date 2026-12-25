@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { createRequire } from "node:module";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getConfiguredAgentOrigin } from "../../apps/api/src/auth";
 import db, { schema } from "../../apps/api/src/database";
@@ -23,6 +24,16 @@ import {
 } from "./helpers/postgres-lock-wait";
 import { enableSecurityConfirmation, mintStepUpToken } from "./helpers/step-up";
 import { createWorkspaceNative } from "./helpers/workspace-write-http";
+
+const apiRequire = createRequire(
+  new URL("../../apps/api/package.json", import.meta.url),
+);
+const { base32 } = apiRequire("@better-auth/utils/base32") as {
+  base32: { decode(value: string): Uint8Array };
+};
+const { createOTP } = apiRequire("@better-auth/utils/otp") as {
+  createOTP(secret: string): { totp(): Promise<string> };
+};
 
 const capturedOtps = vi.hoisted(() => [] as Array<{ to: string; otp: string }>);
 vi.mock("@taskdesk/email", async (importOriginal) => {
@@ -1292,5 +1303,215 @@ describe("feature.security_confirmation explicit off, workspace override, email_
     );
     expect(enable.status, await enable.clone().text()).toBe(200);
     expect((await enable.json()).backupCodes).toBeDefined();
+  });
+
+  it("allows required passwordless staff to enroll TOTP with email OTP while blocking unrelated operations and auditing refused proofs", async () => {
+    await resetTestDatabase();
+    capturedOtps.length = 0;
+    await enableSecurityConfirmation();
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+    await db
+      .delete(schema.accountTable)
+      .where(eq(schema.accountTable.userId, admin.user.id));
+    await db
+      .update(schema.userTable)
+      .set({ emailVerified: true })
+      .where(eq(schema.userTable.id, admin.user.id));
+    await db
+      .update(schema.instanceSettingTable)
+      .set({
+        setupCompletedAt: new Date(),
+        localFactorPolicy: { mode: "required_staff", requiredRoleId: null },
+      })
+      .where(eq(schema.instanceSettingTable.id, "singleton"));
+
+    const protectedRoute = await app.request("/api/workspaces", {
+      headers: { cookie: admin.cookie },
+    });
+    expect(protectedRoute.status).toBe(403);
+    expect(await protectedRoute.text()).toBe("mfa_enrollment_required");
+
+    const blockedChallenge = await csrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: admin.cookie },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "metrics_token_rotate",
+          version: 1,
+        }),
+      },
+      admin.cookie,
+    );
+    expect(blockedChallenge.status).toBe(403);
+    expect(await blockedChallenge.text()).toBe("step_up_unavailable");
+
+    const blockedStatus = await csrfRequest(
+      app,
+      "/api/me/step-up/sso/status",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: admin.cookie },
+        body: JSON.stringify({ challengeId: randomUUID() }),
+      },
+      admin.cookie,
+    );
+    expect(blockedStatus.status).toBe(403);
+    expect(await blockedStatus.text()).toBe("step_up_unavailable");
+
+    const challengeResponse = await csrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: admin.cookie },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "authenticator_enrollment",
+        }),
+      },
+      admin.cookie,
+    );
+    expect(
+      challengeResponse.status,
+      await challengeResponse.clone().text(),
+    ).toBe(200);
+    const { challengeId, nonce } = (await challengeResponse.json()) as {
+      challengeId: string;
+      nonce: string;
+    };
+    const send = await csrfRequest(
+      app,
+      "/api/me/step-up/email-otp/send",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: admin.cookie },
+        body: JSON.stringify({ challengeId, nonce }),
+      },
+      admin.cookie,
+    );
+    expect(send.status, await send.clone().text()).toBe(200);
+    const otp = capturedOtps[0]?.otp ?? "";
+    expect(otp).toMatch(/^\d{6}$/);
+
+    const proof = await csrfRequest(
+      app,
+      "/api/me/step-up",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: admin.cookie },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "authenticator_enrollment",
+          challengeId,
+          nonce,
+          method: "email_otp",
+          code: otp,
+        }),
+      },
+      admin.cookie,
+    );
+    expect(proof.status, await proof.clone().text()).toBe(200);
+    const { token } = (await proof.json()) as { token: string };
+
+    const refusedEnable = await csrfRequest(
+      app,
+      "/api/auth/two-factor/enable",
+      {
+        method: "POST",
+        headers: {
+          origin: getConfiguredAgentOrigin(),
+          cookie: admin.cookie,
+          "content-type": "application/json",
+          "x-taskdesk-step-up-token": "invalid-proof-token",
+        },
+        body: JSON.stringify({ issuer: "TaskDesk" }),
+      },
+      admin.cookie,
+    );
+    expect(refusedEnable.status).toBe(403);
+    expect(await refusedEnable.text()).toContain("step_up_unavailable");
+    const [deniedAudit] = await db
+      .select({ action: schema.auditLogTable.action })
+      .from(schema.auditLogTable)
+      .where(
+        and(
+          eq(schema.auditLogTable.actorId, admin.user.id),
+          eq(schema.auditLogTable.action, "auth.step_up_denied"),
+        ),
+      );
+    expect(deniedAudit?.action).toBe("auth.step_up_denied");
+
+    const enable = await csrfRequest(
+      app,
+      "/api/auth/two-factor/enable",
+      {
+        method: "POST",
+        headers: {
+          origin: getConfiguredAgentOrigin(),
+          cookie: admin.cookie,
+          "content-type": "application/json",
+          "x-taskdesk-step-up-token": token,
+        },
+        body: JSON.stringify({ issuer: "TaskDesk" }),
+      },
+      admin.cookie,
+    );
+    expect(enable.status, await enable.clone().text()).toBe(200);
+    const enrollment = (await enable.json()) as { totpURI: string };
+    const encodedSecret = new URL(enrollment.totpURI).searchParams.get(
+      "secret",
+    );
+    if (!encodedSecret) throw new Error("TOTP enrollment URI has no secret");
+    const verified = await app.request("/api/auth/two-factor/verify-totp", {
+      method: "POST",
+      headers: {
+        origin: getConfiguredAgentOrigin(),
+        cookie: admin.cookie,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        code: await createOTP(
+          Buffer.from(base32.decode(encodedSecret)).toString("utf8"),
+        ).totp(),
+      }),
+    });
+    expect(verified.status, await verified.clone().text()).toBe(200);
+    const verifiedCookie =
+      verified.headers
+        .getSetCookie()
+        .find((value) => value.startsWith("__Host-tdk_agent_session="))
+        ?.split(";", 1)[0] ?? admin.cookie;
+
+    // Unfinished first-admin setup stays blocked even on step-up routes.
+    await db
+      .update(schema.userTable)
+      .set({ twoFactorEnabled: false })
+      .where(eq(schema.userTable.id, admin.user.id));
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ setupCompletedAt: null })
+      .where(eq(schema.instanceSettingTable.id, "singleton"));
+    const setupBlocked = await csrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: verifiedCookie,
+        },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "authenticator_enrollment",
+        }),
+      },
+      verifiedCookie,
+    );
+    expect(setupBlocked.status).toBe(403);
+    expect(await setupBlocked.text()).toBe("mfa_enrollment_required");
   });
 });

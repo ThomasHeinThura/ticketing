@@ -1121,6 +1121,78 @@ describe("GET/PUT /api/instance/auth/local-methods (S6)", () => {
         .where(eq(schema.accountTable.userId, customer.id)),
     ).toHaveLength(0);
 
+    // Customer portal does not expose authenticator enrollment; reject it at every step-up route.
+    const deniedChallenge = await portalCsrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "authenticator_enrollment",
+        }),
+      },
+      sessionCookie,
+    );
+    expect(deniedChallenge.status).toBe(403);
+    const deniedProve = await portalCsrfRequest(
+      app,
+      "/api/me/step-up",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "authenticator_enrollment",
+          challengeId: randomUUID(),
+          nonce: "A".repeat(43),
+          method: "email_otp",
+          code: "123456",
+        }),
+      },
+      sessionCookie,
+    );
+    expect(deniedProve.status).toBe(403);
+    const [customerPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, customer.id));
+    const [customerSession] = await db
+      .select({ id: schema.sessionTable.id })
+      .from(schema.sessionTable)
+      .where(eq(schema.sessionTable.userId, customer.id));
+    if (!customerPerson || !customerSession)
+      throw new Error("Customer fixture missing");
+    const enrollmentChallengeId = randomUUID();
+    await db.insert(schema.stepUpConfirmationTable).values({
+      id: enrollmentChallengeId,
+      personId: customerPerson.id,
+      sessionId: customerSession.id,
+      bindingKind: "operation",
+      operationKey: "authenticator_enrollment",
+      routeKey: "POST /api/auth/two-factor/enable",
+      expectedVersion: 1,
+      bodyHash: Buffer.alloc(32, 2),
+      challengeNonceHash: Buffer.alloc(32, 1),
+      challengeExpiresAt: new Date(Date.now() + 5 * 60_000),
+      state: "challenge",
+    });
+    const deniedSend = await portalCsrfRequest(
+      app,
+      "/api/me/step-up/email-otp/send",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          challengeId: enrollmentChallengeId,
+          nonce: "A".repeat(43),
+        }),
+      },
+      sessionCookie,
+    );
+    expect(deniedSend.status).toBe(403);
+
     const challengeResponse = await portalCsrfRequest(
       app,
       "/api/me/step-up/challenges",

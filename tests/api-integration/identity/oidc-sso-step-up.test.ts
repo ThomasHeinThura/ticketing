@@ -590,6 +590,97 @@ describe("PA-15 Entra prompt=login step-up", () => {
     expect(user?.enabled).toBe(true);
   });
 
+  it("allows required passwordless staff to enroll TOTP through Entra while blocking unrelated step-up operations", async () => {
+    const sessionCookie = await signInThroughOidc();
+    await mockCurrentOidcSession();
+    await db
+      .update(schema.instanceSettingTable)
+      .set({
+        setupCompletedAt: new Date(),
+        localFactorPolicy: { mode: "required_staff", requiredRoleId: null },
+      })
+      .where(eq(schema.instanceSettingTable.id, "singleton"));
+
+    const protectedRoute = await app.request(`${origin}/api/workspaces`, {
+      headers: { cookie: sessionCookie, "x-forwarded-for": clientIp },
+    });
+    expect(protectedRoute.status).toBe(403);
+    expect(await protectedRoute.text()).toBe("mfa_enrollment_required");
+
+    const blocked = await post(sessionCookie, "/api/me/step-up/challenges", {
+      kind: "operation",
+      operation: "metrics_token_rotate",
+      version: 1,
+    });
+    expect(blocked.status).toBe(403);
+    expect(await blocked.text()).toBe("step_up_unavailable");
+
+    const { challenge, finished } = await authorizeSsoProof({
+      sessionCookie,
+      binding: { operation: "authenticator_enrollment" },
+    });
+    expect(finished.status).toBe(200);
+
+    const status = await post(sessionCookie, "/api/me/step-up/sso/status", {
+      challengeId: challenge.challengeId,
+    });
+    expect(status.status, await status.clone().text()).toBe(200);
+    expect(await status.json()).toEqual({ status: "verified" });
+
+    const proof = await post(sessionCookie, "/api/me/step-up", {
+      kind: "operation",
+      operation: "authenticator_enrollment",
+      challengeId: challenge.challengeId,
+      nonce: challenge.nonce,
+      method: "sso_prompt_login",
+    });
+    expect(proof.status, await proof.clone().text()).toBe(200);
+    const { token } = (await proof.json()) as { token: string };
+
+    const enabled = await csrfRequest(
+      app,
+      "/api/auth/two-factor/enable",
+      {
+        method: "POST",
+        headers: {
+          origin: getConfiguredAgentOrigin(),
+          cookie: sessionCookie,
+          "content-type": "application/json",
+          "x-forwarded-for": clientIp,
+          "x-taskdesk-step-up-token": token,
+        },
+        body: JSON.stringify({ issuer: "TaskDesk" }),
+      },
+      sessionCookie,
+    );
+    expect(enabled.status, await enabled.clone().text()).toBe(200);
+    const enrollment = (await enabled.json()) as { totpURI: string };
+    const encodedSecret = new URL(enrollment.totpURI).searchParams.get(
+      "secret",
+    );
+    if (!encodedSecret) throw new Error("TOTP enrollment URI has no secret");
+    const verified = await app.request("/api/auth/two-factor/verify-totp", {
+      method: "POST",
+      headers: {
+        origin: getConfiguredAgentOrigin(),
+        cookie: sessionCookie,
+        "content-type": "application/json",
+        "x-forwarded-for": clientIp,
+      },
+      body: JSON.stringify({
+        code: await createOTP(
+          Buffer.from(base32.decode(encodedSecret)).toString("utf8"),
+        ).totp(),
+      }),
+    });
+    expect(verified.status, await verified.clone().text()).toBe(200);
+    const [user] = await db
+      .select({ enabled: schema.userTable.twoFactorEnabled })
+      .from(schema.userTable)
+      .where(eq(schema.userTable.id, ADMIN_ID));
+    expect(user?.enabled).toBe(true);
+  });
+
   it("refuses passwordless enrollment when no eligible proof method remains", async () => {
     const sessionCookie = await signInThroughOidc();
     await mockCurrentOidcSession();

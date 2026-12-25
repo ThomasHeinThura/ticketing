@@ -1387,10 +1387,18 @@ function createAuth(
               });
               if (!consumed) throw refused;
             } catch (error) {
-              if (error === refused)
+              if (error === refused) {
+                await appendStepUpAudit(db, {
+                  action: "auth.step_up_denied",
+                  actorId: current.user.id,
+                  personId: state.personId,
+                  operation: AUTHENTICATOR_ENROLLMENT_OPERATION,
+                  traceId: ctx.headers?.get("x-request-id"),
+                });
                 throw new APIError("FORBIDDEN", {
                   message: "step_up_unavailable",
                 });
+              }
               throw error;
             }
           }

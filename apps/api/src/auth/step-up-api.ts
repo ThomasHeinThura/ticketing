@@ -970,9 +970,19 @@ const routes = apiRouter()
     const input = c.req.valid("json");
     const allowCustomer =
       input.kind === "operation" &&
-      (input.operation === INITIAL_PASSWORD_SET_OPERATION ||
-        input.operation === AUTHENTICATOR_ENROLLMENT_OPERATION);
+      input.operation === INITIAL_PASSWORD_SET_OPERATION;
     const actor = await requireCurrentStepUpSession(c, allowCustomer);
+    const enrollmentOperation =
+      input.kind === "operation" &&
+      input.operation === AUTHENTICATOR_ENROLLMENT_OPERATION;
+    if (
+      actor.factor.required &&
+      !actor.factor.enabled &&
+      !enrollmentOperation
+    ) {
+      setShadowLegacyAuthorization(c, "denied");
+      throw new HTTPException(403, { message: "step_up_unavailable" });
+    }
     // PA-15 / P0R1-02: one budget per session, person and address across every pending
     // action and operation, so cancelling and re-requesting cannot reset the allowance.
     const challengeBudget = await consumeStepUpChallengeBudget({
@@ -1750,7 +1760,14 @@ const routes = apiRouter()
     const operation = await operationForChallenge(input.challengeId, actor);
     if (
       actor.session.portal === "customer" &&
-      operation !== INITIAL_PASSWORD_SET_OPERATION &&
+      operation !== INITIAL_PASSWORD_SET_OPERATION
+    ) {
+      setShadowLegacyAuthorization(c, "denied");
+      throw new HTTPException(403, { message: "step_up_unavailable" });
+    }
+    if (
+      actor.factor.required &&
+      !actor.factor.enabled &&
       operation !== AUTHENTICATOR_ENROLLMENT_OPERATION
     ) {
       setShadowLegacyAuthorization(c, "denied");
@@ -1786,6 +1803,15 @@ const routes = apiRouter()
     c.header("Cache-Control", "no-store");
     const actor = await requireCurrentAgentSession(c);
     const input = c.req.valid("json");
+    if (
+      actor.factor.required &&
+      !actor.factor.enabled &&
+      (await operationForChallenge(input.challengeId, actor)) !==
+        AUTHENTICATOR_ENROLLMENT_OPERATION
+    ) {
+      setShadowLegacyAuthorization(c, "denied");
+      throw new HTTPException(403, { message: "step_up_unavailable" });
+    }
     const status = await getOidcStepUpStatus({
       challengeId: input.challengeId,
       sessionId: actor.session.id,
@@ -1800,9 +1826,19 @@ const routes = apiRouter()
     const input = c.req.valid("json");
     const allowCustomer =
       input.kind === "operation" &&
-      (input.operation === INITIAL_PASSWORD_SET_OPERATION ||
-        input.operation === AUTHENTICATOR_ENROLLMENT_OPERATION);
+      input.operation === INITIAL_PASSWORD_SET_OPERATION;
     const actor = await requireCurrentStepUpSession(c, allowCustomer);
+    const enrollmentOperation =
+      input.kind === "operation" &&
+      input.operation === AUTHENTICATOR_ENROLLMENT_OPERATION;
+    if (
+      actor.factor.required &&
+      !actor.factor.enabled &&
+      !enrollmentOperation
+    ) {
+      setShadowLegacyAuthorization(c, "denied");
+      throw new HTTPException(403, { message: "step_up_unavailable" });
+    }
     const budgetSubject = {
       personId: actor.factor.personId,
       sessionId: actor.session.id,
