@@ -206,6 +206,7 @@ const patchWorkspaceRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Updated workspace flags", levelFeaturesSchema),
+    400: errorResponse("Invalid or reserved feature flag"),
     403: errorResponse("Missing workspace:manage_settings permission"),
     409: jsonResponse("Locked flag or version conflict", featureConflictSchema),
     422: jsonResponse(
@@ -253,6 +254,7 @@ const patchProjectRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Updated project flags", levelFeaturesSchema),
+    400: errorResponse("Invalid or reserved feature flag"),
     403: errorResponse("Missing project:manage_settings permission"),
     404: errorResponse("Project not found or out of reach"),
     409: jsonResponse(

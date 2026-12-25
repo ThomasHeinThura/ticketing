@@ -12,6 +12,7 @@ import {
 } from "../../database/schema";
 import { enqueueOutboxEvent, eventScope } from "../../events/outbox";
 import { isCurrentInstanceAdmin } from "../../instance/observability/audit-failure-notifier";
+import { ensureGeneralRequestTypes } from "../../intake/general-request-type.repository";
 import type { IdempotentWriteReservation } from "../../middleware/idempotency";
 import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { isUniqueViolation } from "../../utils/is-unique-violation";
@@ -402,6 +403,12 @@ async function createProjectRow(
       });
     }
 
+    if (
+      createdProject?.organisationId &&
+      !createdProject.archivedAt &&
+      !createdProject.deletedAt
+    )
+      await ensureGeneralRequestTypes(tx);
     await completeIdempotentWrite(tx, reservation, createdProject);
     return createdProject;
   });

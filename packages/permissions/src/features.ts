@@ -30,6 +30,11 @@ export const FEATURE_FLAGS = [
 
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 
+export const RESERVED_FEATURE_FLAGS = new Set<FeatureFlag>([
+  "feature.public_boards",
+  "feature.dev_links",
+]);
+
 export const FEATURE_FLAG_DEFAULTS: Readonly<Record<FeatureFlag, boolean>> = {
   "feature.cycles": false,
   "feature.modules": false,

@@ -60,7 +60,7 @@ const GENERAL_FORM = {
  * - the key is globally unique, so a taken key (another workspace's) picks the next free suffix.
  * The type is assigned to every organisation with a portal-enabled project in the workspace that
  * was never offered it (`general_request_type_offer` marks each pair once), so an organisation
- * onboarded later gets it on the next boot while an unassignment, which keeps its marker, sticks.
+ * onboarded later gets it when its project is saved while an unassignment, which keeps its marker, sticks.
  * It is published, customer-visible and never `auto_accept`, so every request lands in triage.
  */
 export async function ensureGeneralRequestTypes(
@@ -70,7 +70,7 @@ export async function ensureGeneralRequestTypes(
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtext('general-request-type-seed'))`,
   );
-  const scope = await customerPortalScope();
+  const scope = await customerPortalScope(tx);
   const projects = await tx
     .select({
       id: schema.projectTable.id,

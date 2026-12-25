@@ -10,6 +10,7 @@ import {
 } from "../../database/schema";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
+import { ensureGeneralRequestTypes } from "../../intake/general-request-type.repository";
 import type { IdempotentWriteReservation } from "../../middleware/idempotency";
 import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { isUniqueViolation } from "../../utils/is-unique-violation";
@@ -347,6 +348,12 @@ async function writeProject(
             })
           : false;
       const receipt = { projectId: id, changedFields };
+      if (
+        updatedProject?.organisationId &&
+        !updatedProject.archivedAt &&
+        !updatedProject.deletedAt
+      )
+        await ensureGeneralRequestTypes(tx);
       await completeIdempotentWrite(tx, attempt, receipt);
       return {
         updatedProject,

@@ -8,8 +8,9 @@ import {
   writeWorkItemResponse,
 } from "@/components/work-item/work-item-save";
 import updateWorkItem from "@/fetchers/work-item/update-work-item";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
-import { dayMoved, dayToIso } from "@/lib/work-item-date";
+import { dayMoved, validateScheduleMove } from "@/lib/work-item-date";
 
 export function CanonicalGanttTaskBar(
   props: ComponentProps<typeof GanttTaskBar> & { workspaceId: string },
@@ -17,22 +18,18 @@ export function CanonicalGanttTaskBar(
   const { task, workspaceId } = props;
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const timeZone = useInstanceTimezone();
   const permission = useWorkspacePermission(workspaceId, task.projectId);
   const save = useMutation({
     scope: workItemMutationScope(task.id),
-    mutationFn: async ({ start, end }: { start: Date; end: Date }) => {
-      // Send only an endpoint whose day moved; the untouched one is never rewritten.
-      const startMoved = dayMoved(start, task.startDate ?? task.dueDate);
-      const endMoved = dayMoved(end, task.dueDate ?? task.startDate);
-      if (!startMoved && !endMoved) return;
+    mutationFn: async (fields: { startDate?: string; dueDate?: string }) => {
       const updated = await updateWorkItem({
         key: task.id,
         version: currentWorkItemVersion(queryClient, {
           key: task.id,
           version: task.version,
         }),
-        ...(startMoved ? { startDate: dayToIso(start, task.startDate) } : {}),
-        ...(endMoved ? { dueDate: dayToIso(end, task.dueDate) } : {}),
+        ...fields,
       });
       writeWorkItemResponse(queryClient, task.id, updated, {
         startDate: updated.startDate,
@@ -62,8 +59,29 @@ export function CanonicalGanttTaskBar(
         !save.isPending
       }
       onDatesChange={async (start, end) => {
+        const startMoved = dayMoved(
+          start,
+          task.startDate ?? task.dueDate,
+          task.startDate ? undefined : timeZone,
+        );
+        const endMoved = dayMoved(
+          end,
+          task.dueDate ?? task.startDate,
+          task.dueDate ? timeZone : undefined,
+        );
+        if (!startMoved && !endMoved) return;
+        const fields = validateScheduleMove(
+          task,
+          {
+            ...(startMoved ? { start } : {}),
+            ...(endMoved ? { due: end } : {}),
+          },
+          timeZone,
+        );
+        if (!fields)
+          throw new Error(t("workItems:journey.invalidScheduleMove"));
         try {
-          await save.mutateAsync({ start, end });
+          await save.mutateAsync(fields);
         } catch {
           throw new Error(t("workItems:journey.saveError"));
         }

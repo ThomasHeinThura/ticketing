@@ -49,6 +49,107 @@ async function createTimelineItem(input: {
 }
 
 describe("workspace timeline bounded read", () => {
+  it.each([
+    [
+      "Asia/Tokyo",
+      "2025-12-31T15:30:00Z",
+      "2026-01-31T14:30:00Z",
+      "2025-12-31T14:30:00Z",
+      "2026-01-31T15:30:00Z",
+    ],
+    [
+      "America/Los_Angeles",
+      "2026-01-01T08:30:00Z",
+      "2026-02-01T07:30:00Z",
+      "2026-01-01T07:30:00Z",
+      "2026-02-01T08:30:00Z",
+    ],
+  ])(
+    "uses %s calendar days for timed and date-only due dates",
+    async (timeZone, first, last, before, after) => {
+      const actor = await createWorkspaceMember({ role: "member" });
+      await seedWorkspaceDefaults(actor.workspace.id);
+      const { project } = await createProjectFixture({
+        workspaceId: actor.workspace.id,
+      });
+      await grantProjectRole(actor.user.id, project.id, [
+        "project:read",
+        "work_item:read",
+      ]);
+      await seedProjectStates(project.id, actor.workspace.id);
+      const type = requireRow(
+        await db
+          .select()
+          .from(schema.workItemTypeTable)
+          .where(
+            and(
+              eq(schema.workItemTypeTable.workspaceId, actor.workspace.id),
+              eq(schema.workItemTypeTable.key, "task"),
+            ),
+          ),
+        "work item type",
+      );
+      await db
+        .insert(schema.instanceSettingTable)
+        .values({ id: "singleton", timezone: timeZone })
+        .onConflictDoUpdate({
+          target: schema.instanceSettingTable.id,
+          set: { timezone: timeZone },
+        });
+      const items = [];
+      for (const [index, due] of [
+        first,
+        last,
+        before,
+        after,
+        "2026-01-01T00:00:00Z",
+        "2026-01-31T00:00:00Z",
+      ].entries()) {
+        items.push(
+          await createTimelineItem({
+            projectId: project.id,
+            workspaceId: actor.workspace.id,
+            typeId: type.id,
+            title: `Zone item ${index}`,
+            actorId: actor.user.id,
+            startDate: null,
+            dueDate: new Date(due),
+          }),
+        );
+      }
+      const query = {
+        userId: actor.user.id,
+        workspaceId: actor.workspace.id,
+        reachableProjectIds: [project.id],
+        from: "2026-01-01",
+        to: "2026-01-31",
+        limit: 50,
+        includeUndated: false,
+      };
+      const result = await getWorkspaceTimeline(query);
+      expect(result.items.map((item) => item.id).sort()).toEqual(
+        items
+          .filter((_, index) => [0, 1, 4, 5].includes(index))
+          .map((item) => item.id)
+          .sort(),
+      );
+      expect(result.outsideRangeCount).toBe(2);
+      const page = await getWorkspaceTimeline({ ...query, limit: 1 });
+      expect(page.nextCursor).toBeTruthy();
+      await db
+        .update(schema.instanceSettingTable)
+        .set({ timezone: "UTC" })
+        .where(eq(schema.instanceSettingTable.id, "singleton"));
+      await expect(
+        getWorkspaceTimeline({
+          ...query,
+          limit: 1,
+          cursor: page.nextCursor ?? undefined,
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+    },
+  );
+
   it("rechecks workspace reach, skips archived rows, and binds cursors to the query", async () => {
     const actor = await createWorkspaceMember({ role: "member" });
     await seedWorkspaceDefaults(actor.workspace.id);

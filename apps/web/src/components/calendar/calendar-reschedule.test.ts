@@ -111,3 +111,34 @@ describe("shiftStoredDate and rescheduledFields", () => {
     ).toEqual({ startDate: "2026-10-17", dueDate: "2026-10-21" });
   });
 });
+
+describe("instance timezone schedule moves", () => {
+  it("refuses a skipped calendar day and a reversed persisted range", () => {
+    expect(
+      rescheduledFields(
+        { dueDate: "2011-12-29T10:00:00.000Z" },
+        1,
+        "Pacific/Apia",
+      ),
+    ).toBeNull();
+    expect(
+      rescheduledFields(
+        {
+          startDate: "2026-01-01T23:00:00.000Z",
+          dueDate: "2026-01-01T02:00:00.000Z",
+        },
+        1,
+        "UTC",
+      ),
+    ).toBeNull();
+  });
+  it("moves a timed due date according to the instance day", () => {
+    expect(
+      rescheduledFields(
+        { dueDate: "2026-01-01T18:00:00.000Z" },
+        1,
+        "Asia/Tokyo",
+      ),
+    ).toEqual({ dueDate: "2026-01-02T18:00:00.000Z" });
+  });
+});

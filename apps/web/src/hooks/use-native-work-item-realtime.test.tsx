@@ -270,6 +270,7 @@ function wrapperFor(client: QueryClient) {
 }
 
 beforeEach(() => {
+  vi.spyOn(Math, "random").mockReturnValue(0);
   vi.stubGlobal("WebSocket", MockWebSocket);
   MockWebSocket.instances = [];
   mocks.useSession.mockReset();
@@ -305,6 +306,46 @@ afterEach(() => {
 });
 
 describe("work-item list realtime composition", () => {
+  it("jitter separates invalidation flushes for two tabs", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0.8);
+    const firstClient = new QueryClient();
+    const secondClient = new QueryClient();
+    const firstInvalidation = vi.spyOn(firstClient, "invalidateQueries");
+    const secondInvalidation = vi.spyOn(secondClient, "invalidateQueries");
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(firstClient),
+    });
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(secondClient),
+    });
+    const [first, second] = MockWebSocket.instances;
+    if (!first || !second) throw new Error("Expected two sockets");
+    act(() => {
+      first.open();
+      second.open();
+      first.frame({ type: "subscribed", topic: "project:project-1" });
+      second.frame({ type: "subscribed", topic: "project:project-1" });
+    });
+    firstInvalidation.mockClear();
+    secondInvalidation.mockClear();
+    act(() => {
+      const event = {
+        type: "work_item.updated",
+        topic: "project:project-1",
+        eventId: "evt-jitter",
+        payload: { key: "WI-1" },
+      };
+      first.frame(event);
+      second.frame(event);
+      vi.advanceTimersByTime(150);
+    });
+    expect(firstInvalidation).toHaveBeenCalled();
+    expect(secondInvalidation).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(280));
+    expect(secondInvalidation).toHaveBeenCalled();
+  });
+
   it("refreshes the original grouped item's detail after the project changes while saving", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },

@@ -553,23 +553,25 @@ let portalScopeCache: { value: CustomerPortalScope; expiresAt: number } | null =
  * The stored portal flag values, cached for {@link FEATURE_CACHE_TTL_MS}. `null` when they
  * cannot be read: callers then show nothing (fail closed).
  */
-export async function customerPortalScope(): Promise<CustomerPortalScope | null> {
+export async function customerPortalScope(
+  executor?: Executor,
+): Promise<CustomerPortalScope | null> {
   const now = Date.now();
-  if (portalScopeCache && portalScopeCache.expiresAt > now)
+  if (!executor && portalScopeCache && portalScopeCache.expiresAt > now)
     return portalScopeCache.value;
   const feature = "feature.customer_portal" as const;
   const generation = cacheGeneration;
   try {
     const [instance, workspaceRows, projectRows] = await Promise.all([
-      instanceView(feature),
-      db
+      instanceView(feature, executor),
+      (executor ?? db)
         .select({
           id: schema.workspaceFeatureFlagTable.workspaceId,
           enabled: schema.workspaceFeatureFlagTable.enabled,
         })
         .from(schema.workspaceFeatureFlagTable)
         .where(eq(schema.workspaceFeatureFlagTable.featureKey, feature)),
-      db
+      (executor ?? db)
         .select({
           id: schema.projectFeatureFlagTable.projectId,
           enabled: schema.projectFeatureFlagTable.enabled,
@@ -582,7 +584,7 @@ export async function customerPortalScope(): Promise<CustomerPortalScope | null>
       workspaces: new Map(workspaceRows.map((row) => [row.id, row.enabled])),
       projects: new Map(projectRows.map((row) => [row.id, row.enabled])),
     };
-    if (generation === cacheGeneration)
+    if (!executor && generation === cacheGeneration)
       portalScopeCache = { value, expiresAt: now + FEATURE_CACHE_TTL_MS };
     return value;
   } catch {

@@ -27,6 +27,7 @@ export type InstanceSettings = {
 };
 
 export type InstanceSettingsResponse = {
+  hasWorkspaces: boolean;
   updatedAt: string;
   settings: InstanceSettings;
 };

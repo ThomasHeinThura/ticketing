@@ -6,6 +6,7 @@ import {
   INSTANCE_ONLY_FEATURES,
   LOCKED_FEATURE_DEFAULTS,
   NO_PROJECT_OVERRIDE_FEATURES,
+  RESERVED_FEATURE_FLAGS,
   resolveFeatureFlag,
 } from "@taskdesk/permissions";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -16,6 +17,7 @@ import db, { schema } from "../database";
 import type { Executor, Transaction } from "../database/executor";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
+import { ensureGeneralRequestTypes } from "../intake/general-request-type.repository";
 import { requireActiveProject } from "../project/require-active-project";
 import { invalidateFeatureFlagCache } from "./enforce";
 
@@ -45,7 +47,16 @@ export class FeatureFlagScopeError extends Error {
   }
 }
 
+function assertNotReserved(changes: Array<{ key: FeatureFlag }>) {
+  for (const change of changes)
+    if (RESERVED_FEATURE_FLAGS.has(change.key))
+      throw new HTTPException(400, {
+        message: "Reserved feature flag cannot be changed",
+      });
+}
+
 function assertLowerLevelWritable(changes: LevelChange[]) {
+  assertNotReserved(changes);
   for (const change of changes)
     if (INSTANCE_ONLY_FEATURES.has(change.key))
       throw new FeatureFlagScopeError(change.key, "feature_instance_only");
@@ -176,23 +187,25 @@ export async function listInstanceFeatures(
     executor,
     [...rows.values()].map((r) => r.updatedBy),
   );
-  return FEATURE_FLAGS.map((key) => {
-    const row = rows.get(key);
-    const resolved = resolveFeatureFlag({
-      feature: key,
-      instance: instanceView(row),
-    });
-    return {
-      key,
-      enabled: resolved.enabled,
-      source: resolved.source,
-      locked: row?.locked ?? LOCKED_FEATURE_DEFAULTS.has(key),
-      defaultEnabled: FEATURE_FLAG_DEFAULTS[key],
-      version: row?.version ?? 0,
-      updatedAt: row?.updatedAt.toISOString() ?? null,
-      updatedBy: actor(names, row?.updatedBy ?? null),
-    };
-  });
+  return FEATURE_FLAGS.filter((key) => !RESERVED_FEATURE_FLAGS.has(key)).map(
+    (key) => {
+      const row = rows.get(key);
+      const resolved = resolveFeatureFlag({
+        feature: key,
+        instance: instanceView(row),
+      });
+      return {
+        key,
+        enabled: resolved.enabled,
+        source: resolved.source,
+        locked: row?.locked ?? LOCKED_FEATURE_DEFAULTS.has(key),
+        defaultEnabled: FEATURE_FLAG_DEFAULTS[key],
+        version: row?.version ?? 0,
+        updatedAt: row?.updatedAt.toISOString() ?? null,
+        updatedBy: actor(names, row?.updatedBy ?? null),
+      };
+    },
+  );
 }
 
 function levelFeatureView(
@@ -251,15 +264,16 @@ export async function listWorkspaceFeatures(
     executor,
     [...rows.values()].map((r) => r.updatedBy),
   );
-  return FEATURE_FLAGS.map((key) =>
-    levelFeatureView(
-      key,
-      instanceRows,
-      new Map(),
-      rows.get(key),
-      "workspace",
-      names,
-    ),
+  return FEATURE_FLAGS.filter((key) => !RESERVED_FEATURE_FLAGS.has(key)).map(
+    (key) =>
+      levelFeatureView(
+        key,
+        instanceRows,
+        new Map(),
+        rows.get(key),
+        "workspace",
+        names,
+      ),
   );
 }
 
@@ -277,15 +291,16 @@ export async function listProjectFeatures(
     executor,
     [...rows.values()].map((r) => r.updatedBy),
   );
-  return FEATURE_FLAGS.map((key) =>
-    levelFeatureView(
-      key,
-      instanceRows,
-      workspaceRows,
-      rows.get(key),
-      "project",
-      names,
-    ),
+  return FEATURE_FLAGS.filter((key) => !RESERVED_FEATURE_FLAGS.has(key)).map(
+    (key) =>
+      levelFeatureView(
+        key,
+        instanceRows,
+        workspaceRows,
+        rows.get(key),
+        "project",
+        names,
+      ),
   );
 }
 
@@ -424,6 +439,7 @@ export async function patchInstanceFeatures(
   actorInfo: FeatureActor,
   spend: StepUpSpender,
 ) {
+  assertNotReserved(changes);
   const audits: Array<Parameters<typeof appendAuditLog>[1]> = [];
   const features = await db.transaction(async (tx: Transaction) => {
     await tx.execute(FLAG_WRITE_LOCK);
@@ -498,6 +514,8 @@ export async function patchInstanceFeatures(
         after: { feature: change.key, enabled, locked } as JsonValue,
       });
     }
+    if (changes.some((change) => change.key === "feature.customer_portal"))
+      await ensureGeneralRequestTypes(tx);
     return listInstanceFeatures(tx);
   });
   invalidateFeatureFlagCache();
@@ -586,6 +604,8 @@ export async function patchWorkspaceFeatures(
         after: { feature: change.key, enabled: change.enabled },
       });
     }
+    if (changes.some((change) => change.key === "feature.customer_portal"))
+      await ensureGeneralRequestTypes(tx);
     return listWorkspaceFeatures(workspaceId, tx);
   });
   invalidateFeatureFlagCache();
@@ -660,6 +680,8 @@ export async function patchProjectFeatures(
         after: { feature: change.key, enabled: change.enabled },
       });
     }
+    if (changes.some((change) => change.key === "feature.customer_portal"))
+      await ensureGeneralRequestTypes(tx);
     return listProjectFeatures(projectId, workspaceId, tx);
   });
   invalidateFeatureFlagCache();

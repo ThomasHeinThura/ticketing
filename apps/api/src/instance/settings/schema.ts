@@ -58,6 +58,7 @@ export const patchSettingsBody = z
   .strict();
 
 export const settingsResponseSchema = z.object({
+  hasWorkspaces: z.boolean(),
   updatedAt: z.string().datetime(),
   settings: z.object({
     approvalDefaultExpiryDays: z.number().int(),

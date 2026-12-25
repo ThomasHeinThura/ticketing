@@ -1,5 +1,5 @@
 import { addDays, format } from "date-fns";
-import { dayToIso, isoToDay } from "@/lib/work-item-date";
+import { dayToIso, isoToDay, validateScheduleMove } from "@/lib/work-item-date";
 import { DAYS_PER_WEEK } from "./month-grid-model";
 
 /** A rectangle reduced to the numbers the calendar's drag arithmetic needs. */
@@ -105,10 +105,17 @@ export function shiftStoredDate(value: string, days: number): string {
 export function rescheduledFields(
   task: { startDate?: string | null; dueDate?: string | null },
   dayShift: number,
-): { startDate?: string; dueDate?: string } {
-  const fields: { startDate?: string; dueDate?: string } = {};
-  if (task.startDate)
-    fields.startDate = shiftStoredDate(task.startDate, dayShift);
-  if (task.dueDate) fields.dueDate = shiftStoredDate(task.dueDate, dayShift);
-  return fields;
+  timeZone?: string,
+): { startDate?: string; dueDate?: string } | null {
+  const start = task.startDate ? isoToDay(task.startDate) : undefined;
+  const due = task.dueDate ? isoToDay(task.dueDate, timeZone) : undefined;
+  if ((task.startDate && !start) || (task.dueDate && !due)) return null;
+  return validateScheduleMove(
+    task,
+    {
+      ...(start ? { start: addDays(start, dayShift) } : {}),
+      ...(due ? { due: addDays(due, dayShift) } : {}),
+    },
+    timeZone,
+  );
 }

@@ -66,9 +66,14 @@ async function readSettings(): Promise<SettingsResponse> {
     .limit(1);
   if (!row)
     throw new HTTPException(503, { message: "Instance settings unavailable" });
+  const [workspace] = await db
+    .select({ id: schema.workspaceTable.id })
+    .from(schema.workspaceTable)
+    .limit(1);
   const { updatedAt, ...settings } = row;
   return settingsResponseSchema.parse({
     updatedAt: updatedAt.toISOString(),
+    hasWorkspaces: Boolean(workspace),
     settings,
   });
 }

@@ -46,6 +46,32 @@ describe("feature flag administration (ST-1, ST-2, ST-4, ST-5)", () => {
     await resetTestDatabase();
   });
 
+  it("hides reserved flags and refuses writes at every level", async () => {
+    const { workspace, project, actor } = await world();
+    for (const key of ["feature.public_boards", "feature.dev_links"] as const) {
+      for (const rows of [
+        await listInstanceFeatures(),
+        await listWorkspaceFeatures(workspace.id),
+        await listProjectFeatures(project.id, workspace.id),
+      ])
+        expect(rows.some((entry) => entry.key === key)).toBe(false);
+      await expect(
+        patchInstanceFeatures([{ key, enabled: true }], actor),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        patchWorkspaceFeatures(workspace.id, [{ key, enabled: true }], actor),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        patchProjectFeatures(
+          project.id,
+          workspace.id,
+          [{ key, enabled: true }],
+          actor,
+        ),
+      ).rejects.toMatchObject({ status: 400 });
+    }
+  });
+
   it("lists every flag with its built-in default before anything is written", async () => {
     const flags = await listInstanceFeatures();
     expect(row(flags, "feature.cycles")).toMatchObject({

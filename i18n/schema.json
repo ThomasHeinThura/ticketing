@@ -16512,6 +16512,9 @@
 						"saveError": {
 							"type": "string"
 						},
+						"invalidScheduleMove": {
+							"type": "string"
+						},
 						"reloadLatest": {
 							"type": "string"
 						},
@@ -16656,6 +16659,7 @@
 						"saveAttention",
 						"editConflict",
 						"saveError",
+						"invalidScheduleMove",
 						"reloadLatest",
 						"editUnavailable",
 						"transitionPlaceholder",

@@ -6,6 +6,10 @@ import { and, eq, like, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { invalidateFeatureFlagCache } from "../../apps/api/src/feature-flag/enforce";
+import {
+  patchProjectFeatures,
+  patchWorkspaceFeatures,
+} from "../../apps/api/src/feature-flag/repository";
 import { ensureGeneralRequestTypes } from "../../apps/api/src/intake/general-request-type.repository";
 import { portalRequest } from "./helpers/approval-fixtures";
 import { resetTestDatabase } from "./helpers/database";
@@ -376,6 +380,34 @@ describe("ensureGeneralRequestTypes", () => {
     expect((await typesOf(a.t.workspaceId)).map((row) => row.key)).toEqual([
       `general-${slugA}-2`,
     ]);
+  });
+
+  it("offers General immediately when a project inherits an enabled portal", async () => {
+    const a = await seedIntake("immediate");
+    await addServiceRequestType(a);
+    const actor = {
+      userId: a.t.requester.user.id,
+      personId: a.t.requesterPerson.id,
+    };
+    await db.insert(schema.projectFeatureFlagTable).values({
+      projectId: a.t.project.id,
+      featureKey: "feature.customer_portal",
+      enabled: false,
+    });
+    await patchWorkspaceFeatures(
+      a.t.workspaceId,
+      [{ key: "feature.customer_portal", enabled: true }],
+      actor,
+    );
+    expect(await typesOf(a.t.workspaceId)).toHaveLength(0);
+    await patchProjectFeatures(
+      a.t.project.id,
+      a.t.workspaceId,
+      [{ key: "feature.customer_portal", enabled: null }],
+      actor,
+    );
+    const general = await generalTypeOf(a.t.workspaceId);
+    expect(await catalogueKeys(a)).toContain(general.key);
   });
 
   it("gives a workspace without a portal-enabled customer project none", async () => {

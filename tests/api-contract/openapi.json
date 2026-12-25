@@ -274,7 +274,7 @@
           },
           "archiveProjects": {
             "type": "boolean",
-            "description": "Strict project:archive; gates Archive, Unarchive and Restore of a project. Absent means denied."
+            "description": "Archive, unarchive and restore require project reach, project:archive and workspace-level project:update; API keys also require the project:update scope. Absent means denied."
           },
           "manageRoles": {
             "type": "boolean",
@@ -15092,7 +15092,7 @@
         "tags": [
           "Projects"
         ],
-        "summary": "Archive project",
+        "summary": "Archive project (requires project reach, project:archive and workspace-level project:update)",
         "description": "Hide a project from the default list without deleting it. Reversible with unarchive.",
         "parameters": [
           {
@@ -15129,7 +15129,7 @@
             "description": "Missing or invalid credentials"
           },
           "403": {
-            "description": "Missing project:archive capability",
+            "description": "Project reach, project:archive and workspace-level project:update are required; API keys also need the project:update scope",
             "content": {
               "text/plain": {
                 "schema": {
@@ -15167,7 +15167,7 @@
         "tags": [
           "Projects"
         ],
-        "summary": "Unarchive project",
+        "summary": "Unarchive project (requires project reach, project:archive and workspace-level project:update)",
         "description": "Return an archived project to the default list.",
         "parameters": [
           {
@@ -15204,7 +15204,7 @@
             "description": "Missing or invalid credentials"
           },
           "403": {
-            "description": "Missing project:archive capability",
+            "description": "Project reach, project:archive and workspace-level project:update are required; API keys also need the project:update scope",
             "content": {
               "text/plain": {
                 "schema": {
@@ -15242,7 +15242,7 @@
         "tags": [
           "Projects"
         ],
-        "summary": "Restore a soft-deleted project",
+        "summary": "Restore a soft-deleted project (requires project reach, project:archive and workspace-level project:update)",
         "description": "Return a soft-deleted project to ordinary use during its 30-day recovery window. A soft-deleted or archived parent must be restored first. The project's prior archive state is preserved.",
         "parameters": [
           {
@@ -15279,7 +15279,7 @@
             "description": "Missing or invalid credentials"
           },
           "403": {
-            "description": "Missing project:archive capability",
+            "description": "Project reach, project:archive and workspace-level project:update are required; API keys also need the project:update scope",
             "content": {
               "text/plain": {
                 "schema": {
@@ -107638,6 +107638,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "hasWorkspaces": {
+                      "type": "boolean"
+                    },
                     "updatedAt": {
                       "type": "string",
                       "format": "date-time"
@@ -107742,6 +107745,7 @@
                     }
                   },
                   "required": [
+                    "hasWorkspaces",
                     "updatedAt",
                     "settings"
                   ]
@@ -107941,6 +107945,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "hasWorkspaces": {
+                      "type": "boolean"
+                    },
                     "updatedAt": {
                       "type": "string",
                       "format": "date-time"
@@ -108045,6 +108052,7 @@
                     }
                   },
                   "required": [
+                    "hasWorkspaces",
                     "updatedAt",
                     "settings"
                   ]
@@ -109589,6 +109597,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid or reserved feature flag",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Missing or invalid credentials"
           },
@@ -110208,6 +110226,16 @@
                   "required": [
                     "features"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or reserved feature flag",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }

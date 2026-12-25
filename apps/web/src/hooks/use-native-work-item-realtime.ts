@@ -18,6 +18,7 @@ type NativeFrame = {
 
 const MAX_SEEN_EVENTS = 512;
 const INVALIDATION_DEBOUNCE_MS = 150;
+const INVALIDATION_JITTER_MS = 350;
 
 export type WorkItemRealtimeStatus =
   | "connecting"
@@ -203,6 +204,9 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     const expectedUserId = session.user.id;
     let socket: WebSocket | null = null;
     let invalidationTimer: ReturnType<typeof setTimeout> | null = null;
+    const invalidationDelay =
+      INVALIDATION_DEBOUNCE_MS +
+      Math.floor(Math.random() * INVALIDATION_JITTER_MS);
     const pendingInvalidations = new Map<string, readonly unknown[]>();
 
     function flushInvalidations(refetchType: "active" | "none" = "active") {
@@ -221,10 +225,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       if (isDisposed || socketRef.current !== sourceSocket) return;
       pendingInvalidations.set(JSON.stringify(queryKey), queryKey);
       if (invalidationTimer) clearTimeout(invalidationTimer);
-      invalidationTimer = setTimeout(
-        flushInvalidations,
-        INVALIDATION_DEBOUNCE_MS,
-      );
+      invalidationTimer = setTimeout(flushInvalidations, invalidationDelay);
     }
 
     function setStatus(nextStatus: WorkItemRealtimeStatus) {

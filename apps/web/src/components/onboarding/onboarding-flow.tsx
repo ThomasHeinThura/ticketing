@@ -1,6 +1,7 @@
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "@tanstack/react-router";
+import { isIanaTimeZone } from "@taskdesk/domain";
 import {
   Button,
   Form,
@@ -10,8 +11,14 @@ import {
   FormLabel,
   FormMessage,
   Input,
+  Label,
   motionBezierOut,
   motionDurationMs,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@taskdesk/ui";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2 } from "lucide-react";
@@ -25,11 +32,17 @@ import { NoWorkspaceEmpty } from "@/components/onboarding/no-workspace-empty";
 import PageTitle from "@/components/page-title";
 import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
 import { WorkspaceOwnerPicker } from "@/components/workspace/workspace-owner-picker";
+import {
+  getInstanceSettings,
+  patchInstanceSettings,
+} from "@/fetchers/god-mode/instance-settings";
 import activateWorkspace from "@/fetchers/workspace/activate-workspace";
 import useCreateWorkspace from "@/hooks/queries/workspace/use-create-workspace";
 import useGetWorkspaces from "@/hooks/queries/workspace/use-get-workspaces";
 import useCanCreateWorkspace from "@/hooks/use-can-create-workspace";
+import { HttpError } from "@/lib/http-error";
 import { routes } from "@/lib/routes";
+import { timezoneOptions } from "@/lib/timezone-options";
 import { toast } from "@/lib/toast";
 
 type OnboardingStep = "workspace" | "success";
@@ -67,6 +80,16 @@ export function OnboardingFlow() {
   // Only an instance administrator creates a workspace (owner decision D-A, 12 Nov 2026).
   const canCreateWorkspace = useCanCreateWorkspace();
   const [ownerUserId, setOwnerUserId] = useState<string | null>(null);
+  const [timeZone, setTimeZone] = useState(() => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return zone && isIanaTimeZone(zone) ? zone : "UTC";
+  });
+  const instanceSettings = useQuery({
+    queryKey: ["instance", "settings"],
+    queryFn: getInstanceSettings,
+    enabled: canCreateWorkspace,
+  });
+  const [saving, setSaving] = useState(false);
 
   const workspaceSchema = useMemo(
     () =>
@@ -88,8 +111,31 @@ export function OnboardingFlow() {
   });
 
   const onSubmit = async (data: WorkspaceFormValues) => {
-    if (!ownerUserId) return;
+    if (!ownerUserId || !instanceSettings.data || saving) return;
+    setSaving(true);
     try {
+      if (
+        !instanceSettings.data.hasWorkspaces &&
+        timeZone !== instanceSettings.data.settings.timezone
+      ) {
+        try {
+          await patchInstanceSettings({
+            expectedUpdatedAt: instanceSettings.data.updatedAt,
+            changes: { timezone: timeZone },
+          });
+        } catch (error) {
+          if (error instanceof HttpError && error.status === 409) {
+            await instanceSettings.refetch();
+            toast.error(t("godModeSettings:conflict"));
+            return;
+          }
+          throw error;
+        }
+        await queryClient.invalidateQueries({
+          queryKey: ["instance", "settings"],
+        });
+        await queryClient.invalidateQueries({ queryKey: ["config"] });
+      }
       const workspace = await createWorkspace({
         name: data.name.trim(),
         description: data.description?.trim() || "",
@@ -120,6 +166,8 @@ export function OnboardingFlow() {
           ? error.message
           : t("auth:onboarding.toast.createFailed"),
       );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -194,6 +242,30 @@ export function OnboardingFlow() {
                 )}
               />
 
+              {instanceSettings.data &&
+                !instanceSettings.data.hasWorkspaces && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="onboarding-timezone">
+                      {t("godModeSettings:fields.timezone.label")}
+                    </Label>
+                    <Select
+                      value={timeZone}
+                      onValueChange={(value) => value && setTimeZone(value)}
+                      disabled={saving}
+                    >
+                      <SelectTrigger id="onboarding-timezone">
+                        <SelectValue>{timeZone}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {timezoneOptions(timeZone).map((zone) => (
+                          <SelectItem key={zone} value={zone}>
+                            {zone}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               <div className="space-y-1.5">
                 <p className="text-sm font-medium">
                   {t("workspace:create.ownerLabel")}
@@ -211,7 +283,9 @@ export function OnboardingFlow() {
 
             <Button
               type="submit"
-              disabled={isPending || !ownerUserId}
+              disabled={
+                isPending || saving || !ownerUserId || !instanceSettings.data
+              }
               className="w-full mt-4"
             >
               {isPending
@@ -288,7 +362,14 @@ export function OnboardingFlow() {
         className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-background p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <div className="my-auto w-full">
-          {isLoading ? null : canCreateWorkspace ? (
+          {isLoading ? null : canCreateWorkspace &&
+            instanceSettings.isPending ? null : canCreateWorkspace &&
+            instanceSettings.error ? (
+            <ErrorDisplay
+              error={instanceSettings.error}
+              onRetry={() => void instanceSettings.refetch()}
+            />
+          ) : canCreateWorkspace ? (
             <AnimatePresence mode="wait">
               {step === "workspace" && renderWorkspaceStep()}
               {step === "success" && renderSuccessStep()}
