@@ -5,6 +5,10 @@ import {
   setShadowLegacyAuthorization,
 } from "../permissions/shadow-context";
 import { rejectNulByte } from "../utils/reject-nul-byte";
+import {
+  serviceKeyHolds,
+  serviceKeyOfRequest,
+} from "../utils/service-key-gate";
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 
 /**
@@ -17,7 +21,9 @@ import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 export async function workspaceFromHeader(c: Context, next: Next) {
   markShadowLegacyAuthorizationUnknown(c);
   const userId = c.get("userId");
-  if (!userId) throw new HTTPException(401, { message: "Unauthorized" });
+  const service = serviceKeyOfRequest(c);
+  if (!userId && !service)
+    throw new HTTPException(401, { message: "Unauthorized" });
   const raw = c.req.header("x-workspace-id");
   if (!raw || raw.trim() === "") {
     throw new HTTPException(400, {
@@ -25,6 +31,15 @@ export async function workspaceFromHeader(c: Context, next: Next) {
     });
   }
   rejectNulByte(raw, "X-Workspace-Id");
+  if (service) {
+    if (!serviceKeyHolds(service, raw, "webhook:manage")) {
+      throw new HTTPException(403, { message: "Insufficient permissions" });
+    }
+    c.set("workspaceId", raw);
+    c.set("workspaceIdSource", "request");
+    await next();
+    return;
+  }
   try {
     await validateWorkspaceAccess(userId, raw, c.get("apiKey")?.id);
     setShadowLegacyAuthorization(c, "allowed");

@@ -17,12 +17,13 @@ import {
   registeredDeletionRequestSchema,
   requestRegisteredDeletion,
 } from "../pending-action/deletion-targets";
+import { resolveRequestIdentity } from "../permissions/resolve-request-identity";
 import { callerReach } from "../utils/caller-reach";
-import { resolveCallerIdentity } from "../utils/has-project-reach";
 import { rejectNulByte } from "../utils/reject-nul-byte";
 import { requireApiKeyPermissionScope } from "../utils/require-api-key-permission-scope";
 import { requireSessionOnly } from "../utils/require-session-only";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
+import { serviceKeyOfRequest } from "../utils/service-key-gate";
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { WEBHOOK_DELETION_ROUTE } from "./deletion-target";
 import { deliverWebhookNow } from "./delivery";
@@ -72,13 +73,18 @@ function instanceUrl(): string {
   );
 }
 
-async function webhookRowReach(c: Context, next: Next) {
+async function webhookRowReach(c: Context, next: Next, allowService = false) {
   const id = c.req.param("id");
   if (!id) throw new HTTPException(400, { message: "Missing webhook id" });
   rejectNulByte(id, "Webhook id");
   const row = await findWebhookWorkspace(id);
   if (!row) throw new HTTPException(404, { message: "Webhook not found" });
-  await maskedWorkspaceAccess(c, row.workspaceId, "Webhook not found");
+  await maskedWorkspaceAccess(
+    c,
+    row.workspaceId,
+    "Webhook not found",
+    allowService,
+  );
   await next();
 }
 
@@ -97,7 +103,17 @@ async function maskedWorkspaceAccess(
   c: Context,
   workspaceId: string,
   notFound: string,
+  allowService = false,
 ) {
+  const service = allowService ? serviceKeyOfRequest(c) : null;
+  if (service) {
+    if (workspaceId !== service.workspaceId) {
+      throw new HTTPException(404, { message: notFound });
+    }
+    c.set("workspaceId", workspaceId);
+    c.set("workspaceIdSource", "row");
+    return;
+  }
   try {
     await validateWorkspaceAccess(
       c.get("userId"),
@@ -114,7 +130,11 @@ async function maskedWorkspaceAccess(
 }
 
 async function callerIdentity(c: Context) {
-  const identity = await resolveCallerIdentity(c, c.get("userId"));
+  const identity = await resolveRequestIdentity({
+    userId: c.get("userId"),
+    apiKey: c.get("apiKey"),
+    impersonatedBy: c.get("session")?.impersonatedBy,
+  });
   if (identity?.side !== "staff")
     throw new HTTPException(403, { message: "Insufficient permissions" });
   return identity;
@@ -365,7 +385,10 @@ const deliveriesRoute = createRoute({
   operationId: "listWebhookDeliveries",
   tags: ["Webhooks"],
   summary: "Delivery history",
-  middleware: [webhookRowReach, ...baseMiddleware] as const,
+  middleware: [
+    (c, next) => webhookRowReach(c, next, true),
+    ...baseMiddleware,
+  ] as const,
   request: { params: webhookIdParam, query: deliveriesQuery },
   responses: {
     200: jsonResponse("Deliveries, newest first", webhookDeliveryListSchema),
