@@ -3,19 +3,29 @@
  * portal-enabled customer project, with a distinct key, and never touched again.
  */
 import { and, eq, like, sql } from "drizzle-orm";
+import { Client } from "pg";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { invalidateFeatureFlagCache } from "../../apps/api/src/feature-flag/enforce";
 import {
+  patchInstanceFeatures,
   patchProjectFeatures,
   patchWorkspaceFeatures,
 } from "../../apps/api/src/feature-flag/repository";
 import { ensureGeneralRequestTypes } from "../../apps/api/src/intake/general-request-type.repository";
+import createProjectCtrl from "../../apps/api/src/project/controllers/create-project";
+import restoreProjectCtrl from "../../apps/api/src/project/controllers/restore-project";
+import unarchiveProjectCtrl from "../../apps/api/src/project/controllers/unarchive-project";
 import { portalRequest } from "./helpers/approval-fixtures";
 import { resetTestDatabase } from "./helpers/database";
 import { createProjectFixture } from "./helpers/fixtures";
 import { addServiceRequestType, generalTypeOf } from "./helpers/free-form";
 import { seedIntake } from "./helpers/intake-http";
+import {
+  backendPid,
+  waitForBackendBlockedBy,
+} from "./helpers/postgres-lock-wait";
+import { projectKey } from "./helpers/project-key";
 
 const run = () => db.transaction((tx) => ensureGeneralRequestTypes(tx));
 
@@ -429,6 +439,104 @@ describe("ensureGeneralRequestTypes", () => {
     expect(result.created).toEqual([]);
     expect(await typesOf(noOrg.t.workspaceId)).toEqual([]);
     expect(await typesOf(off.t.workspaceId)).toEqual([]);
+  });
+
+  it("lets two parallel first customer-project creates both succeed with one General type", async () => {
+    const a = await seedIntake("parallel-create");
+    await addServiceRequestType(a);
+    // The tenant fixture hands the workspace to the customer; only an internal one serves it.
+    const [internal] = await db
+      .select({ id: schema.organisationTable.id })
+      .from(schema.organisationTable)
+      .where(eq(schema.organisationTable.isInternal, true));
+    await db
+      .update(schema.workspaceTable)
+      .set({ organisationId: internal?.id })
+      .where(eq(schema.workspaceTable.id, a.t.workspaceId));
+    const create = () =>
+      createProjectCtrl(
+        a.t.workspaceId,
+        "Customer support",
+        "Folder",
+        projectKey(),
+        {
+          kind: "project",
+          supportLevel: null,
+          organisationId: a.customer.orgId,
+        },
+        a.t.requester.user.id,
+      );
+    const connectionString = process.env.TASKDESK_DATABASE_URL;
+    const holder = new Client({ connectionString });
+    const observer = new Client({ connectionString });
+    await Promise.all([holder.connect(), observer.connect()]);
+    try {
+      // Both creates hold the workspace share lock and queue on project ordering.
+      await holder.query("BEGIN");
+      await holder.query("SELECT pg_advisory_xact_lock(1524, hashtext($1))", [
+        a.t.workspaceId,
+      ]);
+      const holderPid = await backendPid(holder);
+      const both = Promise.allSettled([create(), create()]);
+      const first = await waitForBackendBlockedBy(observer, holderPid);
+      await waitForBackendBlockedBy(observer, holderPid, [first]);
+      await holder.query("COMMIT");
+      expect((await both).map((result) => result.status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+      ]);
+    } finally {
+      await Promise.all([holder.end(), observer.end()]);
+    }
+    expect(await typesOf(a.t.workspaceId)).toHaveLength(1);
+  });
+
+  it("seeds General when a customer project is unarchived", async () => {
+    const a = await seedIntake("unarchive-seed");
+    await addServiceRequestType(a);
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, a.t.project.id));
+    await run();
+    expect(await typesOf(a.t.workspaceId)).toHaveLength(0);
+    await unarchiveProjectCtrl(a.t.project.id, a.t.workspaceId);
+    expect(await typesOf(a.t.workspaceId)).toHaveLength(1);
+  });
+
+  it("seeds General when a customer project is restored", async () => {
+    const a = await seedIntake("restore-seed");
+    await addServiceRequestType(a);
+    await db
+      .update(schema.projectTable)
+      .set({
+        deletedAt: new Date(),
+        purgeAfter: new Date(Date.now() + 86_400_000),
+      })
+      .where(eq(schema.projectTable.id, a.t.project.id));
+    await restoreProjectCtrl(
+      a.t.project.id,
+      a.t.workspaceId,
+      a.t.requesterPerson.id,
+      "person",
+    );
+    expect(await typesOf(a.t.workspaceId)).toHaveLength(1);
+  });
+
+  it("seeds every workspace when the instance turns the portal on", async () => {
+    const a = await seedIntake("instance-a");
+    const b = await seedIntake("instance-b");
+    await addServiceRequestType(a);
+    await addServiceRequestType(b);
+    await patchInstanceFeatures(
+      [{ key: "feature.customer_portal", enabled: true }],
+      { userId: a.t.requester.user.id, personId: a.t.requesterPerson.id },
+      async () => {
+        throw new Error("unexpected step-up");
+      },
+    );
+    expect(await typesOf(a.t.workspaceId)).toHaveLength(1);
+    expect(await typesOf(b.t.workspaceId)).toHaveLength(1);
   });
 
   it("is honoured by the catalogue: unassigning the type removes it", async () => {

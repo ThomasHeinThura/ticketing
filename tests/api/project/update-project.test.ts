@@ -82,9 +82,6 @@ vi.mock("../../../apps/api/src/project/effective-settings", () => ({
 vi.mock("../../../apps/api/src/project/members/roster.repository", () => ({
   lockPersonsInOrder: async () => [],
 }));
-vi.mock("../../../apps/api/src/intake/general-request-type.repository", () => ({
-  ensureGeneralRequestTypes: async () => {},
-}));
 
 import updateProjectWithActor from "../../../apps/api/src/project/controllers/update-project";
 

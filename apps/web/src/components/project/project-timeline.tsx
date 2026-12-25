@@ -187,9 +187,10 @@ export default function ProjectTimeline({
         query: searchQuery,
         projectSlug: project?.slug,
         weekStartsOn,
+        timeZone,
         matchStatusText: true,
       }),
-    [filters, parsedTasks, project?.slug, searchQuery, weekStartsOn],
+    [filters, parsedTasks, project?.slug, searchQuery, timeZone, weekStartsOn],
   );
 
   // `VW-27`: group the bars by assignee, or by module when `feature.modules` is on. It lives in

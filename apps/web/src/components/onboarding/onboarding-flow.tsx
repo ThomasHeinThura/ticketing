@@ -81,7 +81,8 @@ export function OnboardingFlow() {
   // Only an instance administrator creates a workspace (owner decision D-A, 12 Nov 2026).
   const canCreateWorkspace = useCanCreateWorkspace();
   const [ownerUserId, setOwnerUserId] = useState<string | null>(null);
-  const [timeZone, setTimeZone] = useState(() => {
+  const [pickedTimeZone, setTimeZone] = useState<string | null>(null);
+  const [browserTimeZone] = useState(() => {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     return zone && isIanaTimeZone(zone) ? zone : "UTC";
   });
@@ -90,6 +91,13 @@ export function OnboardingFlow() {
     queryFn: getInstanceSettings,
     enabled: canCreateWorkspace,
   });
+  // A zone already saved in God Mode wins over the browser's until the administrator picks one.
+  const savedTimeZone = instanceSettings.data?.settings.timezone;
+  const timeZone =
+    pickedTimeZone ??
+    (savedTimeZone && savedTimeZone !== "UTC"
+      ? savedTimeZone
+      : browserTimeZone);
   const { mutateAsync: updateInstanceSettings } = useMutation({
     meta: {
       audits: {

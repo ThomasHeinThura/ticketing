@@ -6,7 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@/lib/http-error";
 import { Route as InvitationsRoute } from "@/routes/agent/_layout/_authenticated/invitations";
 import { translate } from "@/test/en-translation";
@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   workspaceError: null as Error | null,
   workspacesLoading: false,
   workspacesFetching: false,
+  savedTimezone: "UTC",
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -41,7 +42,7 @@ vi.mock("@tanstack/react-query", () => ({
     data: {
       hasWorkspaces: mocks.hasWorkspaces,
       updatedAt: "2026-01-01T00:00:00.000Z",
-      settings: { timezone: "Pacific/Honolulu" },
+      settings: { timezone: mocks.savedTimezone },
     },
     isPending: false,
     error: null,
@@ -106,7 +107,13 @@ vi.mock("@/fetchers/workspace/activate-workspace", () => ({
   default: vi.fn(),
 }));
 
+beforeEach(() => {
+  vi.stubEnv("TZ", "Europe/London");
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
+  mocks.savedTimezone = "UTC";
   cleanup();
   mocks.navigate.mockClear();
   mocks.canCreate = false;
@@ -207,6 +214,29 @@ describe("OnboardingFlow (D-A, 12 Nov 2026)", () => {
     await waitFor(() => expect(mocks.createWorkspace).toHaveBeenCalled());
     expect(mocks.patchSettings.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.createWorkspace.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("keeps a saved instance timezone instead of the browser zone", async () => {
+    mocks.canCreate = true;
+    mocks.savedTimezone = "Asia/Yangon";
+    mocks.createWorkspace.mockRejectedValue(new Error("stop after create"));
+    render(<OnboardingFlow />);
+    expect(screen.getByLabelText("Time zone")).toHaveTextContent("Asia/Yangon");
+    fireEvent.change(screen.getByLabelText("Workspace name"), {
+      target: { value: "Operations" },
+    });
+    fireEvent.click(screen.getByTestId("owner-picker"));
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(mocks.createWorkspace).toHaveBeenCalled());
+    expect(mocks.patchSettings).not.toHaveBeenCalled();
+  });
+
+  it("preselects the browser zone while the saved zone is UTC", () => {
+    mocks.canCreate = true;
+    render(<OnboardingFlow />);
+    expect(screen.getByLabelText("Time zone")).toHaveTextContent(
+      "Europe/London",
     );
   });
 

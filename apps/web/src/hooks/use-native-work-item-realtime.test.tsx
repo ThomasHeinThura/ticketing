@@ -346,6 +346,38 @@ describe("work-item list realtime composition", () => {
     expect(secondInvalidation).toHaveBeenCalled();
   });
 
+  it("still flushes while events keep arriving faster than the delay", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.8);
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(client),
+    });
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected a socket");
+    act(() => {
+      socket.open();
+      socket.frame({ type: "subscribed", topic: "project:project-1" });
+    });
+    invalidate.mockClear();
+    // One event every 100 ms; the delay is 430 ms.
+    for (let index = 0; index < 6; index += 1)
+      act(() => {
+        socket.frame({
+          type: "work_item.updated",
+          topic: "project:project-1",
+          eventId: `evt-steady-${index}`,
+          payload: { key: "WI-1" },
+        });
+        vi.advanceTimersByTime(100);
+      });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ["work-items", "project-1"],
+      refetchType: "active",
+    });
+  });
+
   it("refreshes the original grouped item's detail after the project changes while saving", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },

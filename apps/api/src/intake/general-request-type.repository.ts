@@ -15,6 +15,8 @@ import {
   customerPortalOnFor,
   customerPortalScope,
 } from "../feature-flag/enforce";
+import { logDatabaseFailure } from "../instance/observability/http-lifecycle";
+import { retryDatabaseDeadlock } from "../utils/retry-database-deadlock";
 import { appendIntakeAudit } from "./audit";
 import {
   lockRequestTypeGroupOrder,
@@ -60,11 +62,13 @@ const GENERAL_FORM = {
  * - the key is globally unique, so a taken key (another workspace's) picks the next free suffix.
  * The type is assigned to every organisation with a portal-enabled project in the workspace that
  * was never offered it (`general_request_type_offer` marks each pair once), so an organisation
- * onboarded later gets it when its project is saved while an unassignment, which keeps its marker, sticks.
+ * onboarded later gets it when its project is created or brought back, while an unassignment, which
+ * keeps its marker, sticks.
  * It is published, customer-visible and never `auto_accept`, so every request lands in triage.
  */
 export async function ensureGeneralRequestTypes(
   tx: DbTransaction,
+  onlyWorkspaceId?: string,
 ): Promise<{ created: string[]; skipped: string[] }> {
   // Several replicas boot at once; the key's unique index would otherwise decide the race.
   await tx.execute(
@@ -84,6 +88,9 @@ export async function ensureGeneralRequestTypes(
     )
     .where(
       and(
+        onlyWorkspaceId
+          ? eq(schema.projectTable.workspaceId, onlyWorkspaceId)
+          : undefined,
         isNotNull(schema.projectTable.organisationId),
         isNull(schema.projectTable.deletedAt),
         isNull(schema.projectTable.archivedAt),
@@ -367,4 +374,30 @@ function escapeRegExp(value: string) {
 /** Boot entry: its own transaction, so a failure leaves no half-seeded workspace. */
 export function seedGeneralRequestTypes() {
   return db.transaction((tx) => ensureGeneralRequestTypes(tx));
+}
+
+/**
+ * Request paths call this after their write has committed: seeding locks the workspace row, so
+ * inside that write it could deadlock. One transaction per workspace, and a failure is only
+ * logged because the write already stands and the next boot repairs a missed run.
+ */
+export async function ensureGeneralRequestTypesAfterCommit(
+  workspaceId?: string,
+) {
+  try {
+    const workspaceIds = workspaceId
+      ? [workspaceId]
+      : (
+          await db
+            .selectDistinct({ id: schema.projectTable.workspaceId })
+            .from(schema.projectTable)
+            .where(isNotNull(schema.projectTable.organisationId))
+        ).map((row) => row.id);
+    for (const id of workspaceIds)
+      await retryDatabaseDeadlock(() =>
+        db.transaction((tx) => ensureGeneralRequestTypes(tx, id)),
+      );
+  } catch {
+    logDatabaseFailure();
+  }
 }

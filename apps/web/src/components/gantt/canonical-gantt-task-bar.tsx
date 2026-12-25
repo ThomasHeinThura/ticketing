@@ -70,11 +70,13 @@ export function CanonicalGanttTaskBar(
           task.dueDate ? timeZone : undefined,
         );
         if (!startMoved && !endMoved) return;
+        // A whole-bar move of a one-date item moves that date and adds no other.
+        const wholeMove = startMoved && endMoved;
         const fields = validateScheduleMove(
           task,
           {
-            ...(startMoved ? { start } : {}),
-            ...(endMoved ? { due: end } : {}),
+            ...(startMoved && (task.startDate || !wholeMove) ? { start } : {}),
+            ...(endMoved && (task.dueDate || !wholeMove) ? { due: end } : {}),
           },
           timeZone,
         );

@@ -224,8 +224,8 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     ) {
       if (isDisposed || socketRef.current !== sourceSocket) return;
       pendingInvalidations.set(JSON.stringify(queryKey), queryKey);
-      if (invalidationTimer) clearTimeout(invalidationTimer);
-      invalidationTimer = setTimeout(flushInvalidations, invalidationDelay);
+      // Keep a scheduled flush: restarting it would let steady events postpone it forever.
+      invalidationTimer ??= setTimeout(flushInvalidations, invalidationDelay);
     }
 
     function setStatus(nextStatus: WorkItemRealtimeStatus) {

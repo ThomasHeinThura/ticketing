@@ -150,6 +150,63 @@ describe("workspace timeline bounded read", () => {
     },
   );
 
+  it("keeps an item whose local due day is before its start day at both window edges", async () => {
+    const actor = await createWorkspaceMember({ role: "member" });
+    await seedWorkspaceDefaults(actor.workspace.id);
+    const { project } = await createProjectFixture({
+      workspaceId: actor.workspace.id,
+    });
+    await grantProjectRole(actor.user.id, project.id, [
+      "project:read",
+      "work_item:read",
+    ]);
+    await seedProjectStates(project.id, actor.workspace.id);
+    const type = requireRow(
+      await db
+        .select()
+        .from(schema.workItemTypeTable)
+        .where(
+          and(
+            eq(schema.workItemTypeTable.workspaceId, actor.workspace.id),
+            eq(schema.workItemTypeTable.key, "task"),
+          ),
+        ),
+      "work item type",
+    );
+    await db
+      .insert(schema.instanceSettingTable)
+      .values({ id: "singleton", timezone: "America/Los_Angeles" })
+      .onConflictDoUpdate({
+        target: schema.instanceSettingTable.id,
+        set: { timezone: "America/Los_Angeles" },
+      });
+    const item = await createTimelineItem({
+      projectId: project.id,
+      workspaceId: actor.workspace.id,
+      typeId: type.id,
+      title: "Inverted boundary",
+      actorId: actor.user.id,
+      startDate: new Date("2026-01-02T00:00:00Z"),
+      dueDate: new Date("2026-01-02T03:00:00Z"),
+    });
+    for (const [from, to] of [
+      ["2026-01-02", "2026-01-31"],
+      ["2025-12-01", "2026-01-01"],
+    ] as const) {
+      const result = await getWorkspaceTimeline({
+        userId: actor.user.id,
+        workspaceId: actor.workspace.id,
+        reachableProjectIds: [project.id],
+        from,
+        to,
+        limit: 50,
+        includeUndated: false,
+      });
+      expect(result.items.map((row) => row.id)).toEqual([item.id]);
+      expect(result.outsideRangeCount).toBe(0);
+    }
+  });
+
   it("rechecks workspace reach, skips archived rows, and binds cursors to the query", async () => {
     const actor = await createWorkspaceMember({ role: "member" });
     await seedWorkspaceDefaults(actor.workspace.id);

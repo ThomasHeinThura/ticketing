@@ -2,13 +2,21 @@ import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import {
+  featureEnabledSomewhere,
+  invalidateFeatureFlagCache,
+  projectFeatureEnabled,
+  workspaceFeatureEnabled,
+} from "../../apps/api/src/feature-flag/enforce";
+import {
   FeatureFlagConflictError,
   listInstanceFeatures,
   listProjectFeatures,
   listWorkspaceFeatures,
   patchProjectFeatures,
   patchWorkspaceFeatures,
+  projectsWithFeature,
   resolveProjectFeatures,
+  resolveWorkspaceFeatureValues,
   patchInstanceFeatures as writeInstanceFeatures,
 } from "../../apps/api/src/feature-flag/repository";
 import { resolveRequestIdentity } from "../../apps/api/src/permissions/resolve-request-identity";
@@ -69,6 +77,40 @@ describe("feature flag administration (ST-1, ST-2, ST-4, ST-5)", () => {
           actor,
         ),
       ).rejects.toMatchObject({ status: 400 });
+    }
+  });
+
+  it("resolves a stored enabled reserved flag row to false", async () => {
+    const { workspace, project } = await world();
+    for (const featureKey of [
+      "feature.public_boards",
+      "feature.dev_links",
+    ] as const) {
+      await db
+        .insert(schema.instanceFeatureFlagTable)
+        .values({ featureKey, enabled: true, locked: false });
+      await db
+        .insert(schema.workspaceFeatureFlagTable)
+        .values({ workspaceId: workspace.id, featureKey, enabled: true });
+      await db
+        .insert(schema.projectFeatureFlagTable)
+        .values({ projectId: project.id, featureKey, enabled: true });
+      invalidateFeatureFlagCache();
+      for (const rows of [
+        await resolveWorkspaceFeatureValues(workspace.id),
+        await resolveProjectFeatures(project.id, workspace.id),
+      ])
+        expect(rows.find((r) => r.key === featureKey)?.enabled ?? false).toBe(
+          false,
+        );
+      expect(await workspaceFeatureEnabled(featureKey, workspace.id)).toBe(
+        false,
+      );
+      expect(await projectFeatureEnabled(featureKey, project.id)).toBe(false);
+      expect(
+        await projectsWithFeature(featureKey, workspace.id, [project.id]),
+      ).toEqual([]);
+      expect(await featureEnabledSomewhere(featureKey)).toBe(false);
     }
   });
 

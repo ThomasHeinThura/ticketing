@@ -105,6 +105,9 @@ export function resolveFeatureFlag(input: {
   enabled: boolean;
   source: "project" | "workspace" | "instance" | "default";
 } {
+  // Reserved flags have no code behind them, so a stored row never turns one on.
+  if (RESERVED_FEATURE_FLAGS.has(input.feature))
+    return { enabled: false, source: "default" };
   if (input.instance?.locked) {
     return { enabled: input.instance.enabled, source: "instance" };
   }

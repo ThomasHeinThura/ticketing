@@ -1,4 +1,8 @@
-import { type FeatureFlag, resolveFeatureFlag } from "@taskdesk/permissions";
+import {
+  type FeatureFlag,
+  RESERVED_FEATURE_FLAGS,
+  resolveFeatureFlag,
+} from "@taskdesk/permissions";
 import {
   and,
   eq,
@@ -357,7 +361,7 @@ async function cachedLookup(
 async function enabledSomewhere(feature: FeatureFlag): Promise<boolean> {
   const instance = await instanceView(feature);
   if (resolveFeatureFlag({ feature, instance }).enabled) return true;
-  if (instance?.locked) return false;
+  if (instance?.locked || RESERVED_FEATURE_FLAGS.has(feature)) return false;
   const workspaces = await db
     .select({
       workspaceId: schema.workspaceFeatureFlagTable.workspaceId,

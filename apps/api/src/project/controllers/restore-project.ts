@@ -3,7 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import { projectTable } from "../../database/schema";
-import { ensureGeneralRequestTypes } from "../../intake/general-request-type.repository";
+import { ensureGeneralRequestTypesAfterCommit } from "../../intake/general-request-type.repository";
 import { dbClockUtc } from "../../utils/db-time";
 import { invalidateNativeAuthorization } from "../../ws";
 import {
@@ -96,12 +96,12 @@ export default async function restoreProject(
         remainsArchived: restored.archivedAt !== null,
       },
     });
-    if (restored.organisationId && !restored.archivedAt)
-      await ensureGeneralRequestTypes(tx);
     invalidateProjectAncestry(tx);
     return restored;
   });
 
   await invalidateNativeAuthorization({ projectId: id });
+  if (restored.organisationId && !restored.archivedAt)
+    await ensureGeneralRequestTypesAfterCommit(workspaceId);
   return restored;
 }

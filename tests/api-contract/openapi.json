@@ -109119,7 +109119,7 @@
             }
           },
           "400": {
-            "description": "A weakening change requires expectedVersion",
+            "description": "Reserved feature flag, or a weakening change without expectedVersion",
             "content": {
               "text/plain": {
                 "schema": {

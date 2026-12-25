@@ -17,7 +17,7 @@ import db, { schema } from "../database";
 import type { Executor, Transaction } from "../database/executor";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
-import { ensureGeneralRequestTypes } from "../intake/general-request-type.repository";
+import { ensureGeneralRequestTypesAfterCommit } from "../intake/general-request-type.repository";
 import { requireActiveProject } from "../project/require-active-project";
 import { invalidateFeatureFlagCache } from "./enforce";
 
@@ -514,12 +514,12 @@ export async function patchInstanceFeatures(
         after: { feature: change.key, enabled, locked } as JsonValue,
       });
     }
-    if (changes.some((change) => change.key === "feature.customer_portal"))
-      await ensureGeneralRequestTypes(tx);
     return listInstanceFeatures(tx);
   });
   invalidateFeatureFlagCache();
   await auditAfterCommit(audits);
+  if (changes.some((change) => change.key === "feature.customer_portal"))
+    await ensureGeneralRequestTypesAfterCommit();
   return features;
 }
 
@@ -604,12 +604,12 @@ export async function patchWorkspaceFeatures(
         after: { feature: change.key, enabled: change.enabled },
       });
     }
-    if (changes.some((change) => change.key === "feature.customer_portal"))
-      await ensureGeneralRequestTypes(tx);
     return listWorkspaceFeatures(workspaceId, tx);
   });
   invalidateFeatureFlagCache();
   await auditAfterCommit(audits);
+  if (changes.some((change) => change.key === "feature.customer_portal"))
+    await ensureGeneralRequestTypesAfterCommit(workspaceId);
   return features;
 }
 
@@ -680,12 +680,12 @@ export async function patchProjectFeatures(
         after: { feature: change.key, enabled: change.enabled },
       });
     }
-    if (changes.some((change) => change.key === "feature.customer_portal"))
-      await ensureGeneralRequestTypes(tx);
     return listProjectFeatures(projectId, workspaceId, tx);
   });
   invalidateFeatureFlagCache();
   await auditAfterCommit(audits);
+  if (changes.some((change) => change.key === "feature.customer_portal"))
+    await ensureGeneralRequestTypesAfterCommit(workspaceId);
   return features;
 }
 

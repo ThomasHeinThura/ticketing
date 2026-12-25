@@ -126,6 +126,7 @@ export default function ProjectCalendarView({
       query: search.q,
       projectSlug: project.slug,
       weekStartsOn,
+      timeZone,
     };
     return toScheduledTasks(
       {

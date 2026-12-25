@@ -176,8 +176,9 @@ export async function getWorkspaceTimeline(input: {
   );
   const startDay = sql`${w.startDate}::date`;
   const dueDay = sql`CASE WHEN ${w.dueDate} IS NULL THEN NULL WHEN ${w.dueDate}::time = TIME '00:00:00' THEN ${w.dueDate}::date ELSE ((${w.dueDate} AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone})::date END`;
-  const effStart = sql`coalesce(${startDay}, ${dueDay})`;
-  const effEnd = sql`coalesce(${dueDay}, ${startDay})`;
+  // A west-of-UTC due time can fall on the local day before the start day.
+  const effStart = sql`least(${startDay}, ${dueDay})`;
+  const effEnd = sql`greatest(${startDay}, ${dueDay})`;
   const sortDateExpr = effStart;
   const sortDate = sql<string | null>`to_char(${effStart}, 'YYYY-MM-DD')`;
   const overlaps = and(
