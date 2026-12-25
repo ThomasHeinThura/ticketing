@@ -66,12 +66,25 @@ export async function completePendingFirstAdminViaApi(
 ) {
   try {
     await assertPending(context, fixture.origin);
+    const csrf = await privateRequest(() =>
+      context.get(new URL("/api/me/csrf-token", fixture.origin).toString(), {
+        headers: { Origin: fixture.origin },
+      }),
+    );
+    if (csrf.status() !== 200) throw new Error("CSRF token request failed.");
+    const csrfPayload = (await csrf.json()) as { token?: unknown };
+    const csrfToken = csrfPayload.token;
+    if (typeof csrfToken !== "string" || !csrfToken)
+      throw new Error("CSRF token response was invalid.");
     const enabled = await privateRequest(() =>
       context.post(
         new URL("/api/auth/two-factor/enable", fixture.origin).toString(),
         {
           data: { password: fixture.password, issuer: "TaskDesk" },
-          headers: { Origin: fixture.origin },
+          headers: {
+            Origin: fixture.origin,
+            "x-taskdesk-csrf": csrfToken,
+          },
         },
       ),
     );

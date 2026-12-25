@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getConfiguredAgentOrigin } from "../../apps/api/src/auth";
 import db, { schema } from "../../apps/api/src/database";
 import { isSecurityConfirmationRequired } from "../../apps/api/src/feature-flag/enforce";
 import { createApp } from "../../apps/api/src/index";
@@ -16,6 +17,10 @@ import {
   registerClient,
 } from "./helpers/mcp-oauth";
 import { signUpUser } from "./helpers/organization-http";
+import {
+  captureBackendPid,
+  waitForLockBlockedBy,
+} from "./helpers/postgres-lock-wait";
 import { enableSecurityConfirmation, mintStepUpToken } from "./helpers/step-up";
 import { createWorkspaceNative } from "./helpers/workspace-write-http";
 
@@ -204,11 +209,11 @@ describe("security confirmation protection", () => {
     );
     await db
       .update(schema.stepUpConfirmationTable)
-      .set({ tokenExpiresAt: new Date(Date.now() + 1000) })
+      .set({ tokenExpiresAt: new Date(Date.now() + 10_000) })
       .where(eq(schema.stepUpConfirmationTable.state, "issued"));
     let release!: () => void;
-    let locked!: () => void;
-    const acquired = new Promise<void>((resolve) => {
+    let locked!: (pid: number) => void;
+    const acquired = new Promise<number>((resolve) => {
       locked = resolve;
     });
     const hold = new Promise<void>((resolve) => {
@@ -218,10 +223,10 @@ describe("security confirmation protection", () => {
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtext('feature_flag_write'))`,
       );
-      locked();
+      locked(await captureBackendPid(tx));
       await hold;
     });
-    await acquired;
+    const blockerPid = await acquired;
     const response = csrfRequest(
       app,
       "/api/instance/features",
@@ -236,9 +241,21 @@ describe("security confirmation protection", () => {
       },
       admin.cookie,
     );
-    await new Promise((resolve) => setTimeout(resolve, 1600));
-    release();
-    await blocker;
+    try {
+      await waitForLockBlockedBy(blockerPid);
+      const valid = await db.execute<{ valid: boolean }>(sql`
+        SELECT token_expires_at > clock_timestamp() AS valid
+        FROM step_up_confirmation WHERE state = 'issued'
+      `);
+      expect(valid.rows[0]?.valid).toBe(true);
+      await db.execute(sql`SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM (
+        SELECT token_expires_at - clock_timestamp()
+        FROM step_up_confirmation WHERE state = 'issued'
+      ))) + 0.1)`);
+    } finally {
+      release();
+      await blocker;
+    }
     expect((await response).status).toBe(403);
   });
 
@@ -963,7 +980,115 @@ describe("feature.security_confirmation explicit off, workspace override, email_
     );
     expect(replayProof.status).toBe(403);
 
-    // Initial password setup succeeds once, then rejects second call with 409
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({
+        featureKey: "feature.security_confirmation",
+        enabled: false,
+        locked: false,
+      })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: false, locked: false },
+      });
+
+    const initialPasswordFactors = await app.request(
+      "/api/me/security/factors?operation=initial_password_set",
+      { headers: { cookie: admin.cookie } },
+    );
+    expect(initialPasswordFactors.status).toBe(200);
+    expect(await initialPasswordFactors.json()).toMatchObject({
+      stepUpRequired: true,
+      availableMethods: expect.arrayContaining(["email_otp"]),
+    });
+
+    // A fresh session alone must not authorize a new credential.
+    const unprovedPassword = await csrfRequest(
+      app,
+      "/api/me/security/password",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: admin.cookie },
+        body: JSON.stringify({ newPassword: "unproved-initial-password-123" }),
+      },
+      admin.cookie,
+    );
+    expect(unprovedPassword.status).toBe(403);
+
+    const passwordChallengeRes = await csrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "initial_password_set",
+        }),
+      },
+      admin.cookie,
+    );
+    expect(
+      passwordChallengeRes.status,
+      await passwordChallengeRes.clone().text(),
+    ).toBe(200);
+    const { challengeId: passwordChallengeId, nonce: passwordChallengeNonce } =
+      (await passwordChallengeRes.json()) as {
+        challengeId: string;
+        nonce: string;
+      };
+    const passwordOtpSend = await csrfRequest(
+      app,
+      "/api/me/step-up/email-otp/send",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          challengeId: passwordChallengeId,
+          nonce: passwordChallengeNonce,
+        }),
+      },
+      admin.cookie,
+    );
+    expect(passwordOtpSend.status, await passwordOtpSend.clone().text()).toBe(
+      200,
+    );
+    const passwordOtp = capturedOtps[2]?.otp ?? "";
+    expect(passwordOtp).toMatch(/^\d{6}$/);
+    const passwordProofRes = await csrfRequest(
+      app,
+      "/api/me/step-up",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "initial_password_set",
+          challengeId: passwordChallengeId,
+          nonce: passwordChallengeNonce,
+          method: "email_otp",
+          code: passwordOtp,
+        }),
+      },
+      admin.cookie,
+    );
+    expect(passwordProofRes.status, await passwordProofRes.clone().text()).toBe(
+      200,
+    );
+    const { token: passwordStepUpToken } = (await passwordProofRes.json()) as {
+      token: string;
+    };
+
+    // Initial password setup consumes the proof once, then rejects a second call.
     const setPw1 = await csrfRequest(
       app,
       "/api/me/security/password",
@@ -972,6 +1097,7 @@ describe("feature.security_confirmation explicit off, workspace override, email_
         headers: {
           "content-type": "application/json",
           cookie: admin.cookie,
+          "x-taskdesk-step-up-token": passwordStepUpToken,
         },
         body: JSON.stringify({ newPassword: "correct-initial-password-123" }),
       },
@@ -1001,7 +1127,32 @@ describe("feature.security_confirmation explicit off, workspace override, email_
     );
     expect(setPw2.status).toBe(409);
 
-    // Stale (>15m old) session is rejected for initial password setup
+    await db
+      .delete(schema.accountTable)
+      .where(eq(schema.accountTable.userId, admin.user.id));
+    const passwordReplay = await csrfRequest(
+      app,
+      "/api/me/security/password",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+          "x-taskdesk-step-up-token": passwordStepUpToken,
+        },
+        body: JSON.stringify({ newPassword: "replayed-initial-password-234" }),
+      },
+      admin.cookie,
+    );
+    expect(passwordReplay.status).toBe(403);
+    expect(
+      await db
+        .select({ id: schema.accountTable.id })
+        .from(schema.accountTable)
+        .where(eq(schema.accountTable.userId, admin.user.id)),
+    ).toHaveLength(0);
+
+    // Stale (>15m old) session remains rejected for initial password setup.
     await db
       .delete(schema.accountTable)
       .where(eq(schema.accountTable.userId, admin.user.id));
@@ -1026,5 +1177,120 @@ describe("feature.security_confirmation explicit off, workspace override, email_
     expect(await setPwStale.json()).toMatchObject({
       message: "fresh_session_required",
     });
+  });
+
+  it("allows a passwordless account to enroll TOTP with email OTP proof while confirmation is off", async () => {
+    await resetTestDatabase();
+    await enableSecurityConfirmation();
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+    await db
+      .delete(schema.accountTable)
+      .where(eq(schema.accountTable.userId, admin.user.id));
+    await db
+      .update(schema.userTable)
+      .set({ emailVerified: true })
+      .where(eq(schema.userTable.id, admin.user.id));
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({
+        featureKey: "feature.security_confirmation",
+        enabled: false,
+        locked: false,
+      })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: false, locked: false },
+      });
+
+    const factors = await app.request(
+      "/api/me/security/factors?operation=authenticator_enrollment",
+      { headers: { cookie: admin.cookie } },
+    );
+    expect(factors.status).toBe(200);
+    expect(await factors.json()).toMatchObject({
+      stepUpRequired: true,
+      passwordRequiredForEnrollment: false,
+      availableMethods: expect.arrayContaining(["email_otp"]),
+    });
+    const challengeResponse = await csrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "authenticator_enrollment",
+        }),
+      },
+      admin.cookie,
+    );
+    expect(
+      challengeResponse.status,
+      await challengeResponse.clone().text(),
+    ).toBe(200);
+    const { challengeId, nonce } = (await challengeResponse.json()) as {
+      challengeId: string;
+      nonce: string;
+    };
+    const send = await csrfRequest(
+      app,
+      "/api/me/step-up/email-otp/send",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({ challengeId, nonce }),
+      },
+      admin.cookie,
+    );
+    expect(send.status, await send.clone().text()).toBe(200);
+    const enrollmentOtp = capturedOtps[0]?.otp ?? "";
+    expect(enrollmentOtp).toMatch(/^\d{6}$/);
+    const proof = await csrfRequest(
+      app,
+      "/api/me/step-up",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "authenticator_enrollment",
+          challengeId,
+          nonce,
+          method: "email_otp",
+          code: enrollmentOtp,
+        }),
+      },
+      admin.cookie,
+    );
+    expect(proof.status, await proof.clone().text()).toBe(200);
+    const { token } = (await proof.json()) as { token: string };
+    const enable = await csrfRequest(
+      app,
+      "/api/auth/two-factor/enable",
+      {
+        method: "POST",
+        headers: {
+          origin: getConfiguredAgentOrigin(),
+          cookie: admin.cookie,
+          "content-type": "application/json",
+          "x-taskdesk-step-up-token": token,
+        },
+        body: JSON.stringify({ issuer: "TaskDesk" }),
+      },
+      admin.cookie,
+    );
+    expect(enable.status, await enable.clone().text()).toBe(200);
+    expect((await enable.json()).backupCodes).toBeDefined();
   });
 });

@@ -116,6 +116,13 @@ export const AUTH_LOCAL_METHODS_UPDATE_ROUTE =
 /** Remote MCP write consent, bound to the client and the exact capability set (consent-binding.ts). */
 export const MCP_OAUTH_WRITE_CONSENT_OPERATION =
   "mcp_oauth_write_consent" as const;
+export const AUTHENTICATOR_ENROLLMENT_OPERATION =
+  "authenticator_enrollment" as const;
+export const AUTHENTICATOR_ENROLLMENT_ROUTE =
+  "POST /api/auth/two-factor/enable" as const;
+export const INITIAL_PASSWORD_SET_OPERATION = "initial_password_set" as const;
+export const INITIAL_PASSWORD_SET_ROUTE =
+  "POST /api/me/security/password" as const;
 export const CHANGE_FREEZE_OVERRIDE_REASON_MIN = 12;
 export const CHANGE_FREEZE_OVERRIDE_REASON_MAX = 500;
 
@@ -214,6 +221,8 @@ const shapes = {
     clientId: id,
     capabilities: z.array(z.string().min(1).max(64)).min(1).max(256),
   },
+  [AUTHENTICATOR_ENROLLMENT_OPERATION]: {},
+  [INITIAL_PASSWORD_SET_OPERATION]: {},
 } as const;
 
 export type ExtOperation = keyof typeof shapes;
@@ -311,7 +320,9 @@ export type ExtInput =
       operation: typeof MCP_OAUTH_WRITE_CONSENT_OPERATION;
       clientId: string;
       capabilities: string[];
-    };
+    }
+  | { operation: typeof AUTHENTICATOR_ENROLLMENT_OPERATION }
+  | { operation: typeof INITIAL_PASSWORD_SET_OPERATION };
 
 const sortedUnique = (values: readonly string[]) => [...new Set(values)].sort();
 
@@ -677,6 +688,28 @@ function binding(input: ExtInput): {
           },
         ),
       };
+    case AUTHENTICATOR_ENROLLMENT_OPERATION:
+      return {
+        operation: input.operation,
+        route: AUTHENTICATOR_ENROLLMENT_ROUTE,
+        body: canonicalOperationBody(
+          input.operation,
+          AUTHENTICATOR_ENROLLMENT_ROUTE,
+          1,
+          {},
+        ),
+      };
+    case INITIAL_PASSWORD_SET_OPERATION:
+      return {
+        operation: input.operation,
+        route: INITIAL_PASSWORD_SET_ROUTE,
+        body: canonicalOperationBody(
+          input.operation,
+          INITIAL_PASSWORD_SET_ROUTE,
+          1,
+          {},
+        ),
+      };
     case INSTANCE_FEATURES_UPDATE_OPERATION:
       return {
         operation: input.operation,
@@ -762,6 +795,7 @@ export function issueExtToken(
     personId: string;
     sessionId: string;
     userId: string;
+    portal: "agent" | "customer";
   },
   input: ExtInput,
   verifyAuthentication: (
@@ -836,6 +870,11 @@ export async function extAuthority(
   // Any active staff member may prove a write consent, but only for capabilities they hold now.
   if (input.operation === MCP_OAUTH_WRITE_CONSENT_OPERATION)
     return mayConsentTo(userId, input.capabilities, executor);
+  if (
+    input.operation === AUTHENTICATOR_ENROLLMENT_OPERATION ||
+    input.operation === INITIAL_PASSWORD_SET_OPERATION
+  )
+    return true;
   try {
     await assertCallerHasCapability(
       input.workspaceId,

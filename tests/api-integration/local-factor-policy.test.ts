@@ -146,16 +146,21 @@ async function prepareTotpEnrollmentFailureFixture(id: string) {
     .find((value) => value.startsWith("__Host-tdk_agent_session="))
     ?.split(";", 1)[0];
   if (!cookie) throw new Error("TOTP failure session cookie was not issued");
-  const enabled = await app.request("/api/auth/two-factor/enable", {
-    method: "POST",
-    headers: {
-      origin: getConfiguredAgentOrigin(),
-      cookie,
-      "content-type": "application/json",
-      "x-forwarded-for": nextTotpTestIp(),
+  const enabled = await csrfRequest(
+    app,
+    "/api/auth/two-factor/enable",
+    {
+      method: "POST",
+      headers: {
+        origin: getConfiguredAgentOrigin(),
+        cookie,
+        "content-type": "application/json",
+        "x-forwarded-for": nextTotpTestIp(),
+      },
+      body: JSON.stringify({ password, issuer: "TaskDesk" }),
     },
-    body: JSON.stringify({ password, issuer: "TaskDesk" }),
-  });
+    cookie,
+  );
   expect(enabled.status).toBe(200);
   const enrollment = (await enabled.json()) as {
     totpURI: string;
@@ -301,16 +306,21 @@ async function prepareTotpLifecycleRaceFixture(id: string) {
     .find((value) => value.startsWith("__Host-tdk_agent_session="))
     ?.split(";", 1)[0];
   if (!cookie) throw new Error("TOTP lifecycle race cookie was not issued");
-  const enabled = await app.request("/api/auth/two-factor/enable", {
-    method: "POST",
-    headers: {
-      origin: getConfiguredAgentOrigin(),
-      cookie,
-      "content-type": "application/json",
-      "x-forwarded-for": nextTotpTestIp(),
+  const enabled = await csrfRequest(
+    app,
+    "/api/auth/two-factor/enable",
+    {
+      method: "POST",
+      headers: {
+        origin: getConfiguredAgentOrigin(),
+        cookie,
+        "content-type": "application/json",
+        "x-forwarded-for": nextTotpTestIp(),
+      },
+      body: JSON.stringify({ password, issuer: "TaskDesk" }),
     },
-    body: JSON.stringify({ password, issuer: "TaskDesk" }),
-  });
+    cookie,
+  );
   expect(enabled.status, await enabled.clone().text()).toBe(200);
   const enrollment = (await enabled.json()) as { totpURI: string };
   const secret = new URL(enrollment.totpURI).searchParams.get("secret");
@@ -863,16 +873,21 @@ describe("instance local-factor policy API", () => {
     await db
       .delete(schema.sessionTable)
       .where(eq(schema.sessionTable.id, expiredCleanedId));
-    const enabled = await app.request("/api/auth/two-factor/enable", {
-      method: "POST",
-      headers: {
-        origin: getConfiguredAgentOrigin(),
-        cookie: initialCookie,
-        "content-type": "application/json",
-        "x-forwarded-for": clientIp,
+    const enabled = await csrfRequest(
+      app,
+      "/api/auth/two-factor/enable",
+      {
+        method: "POST",
+        headers: {
+          origin: getConfiguredAgentOrigin(),
+          cookie: initialCookie,
+          "content-type": "application/json",
+          "x-forwarded-for": clientIp,
+        },
+        body: JSON.stringify({ password, issuer: "TaskDesk" }),
       },
-      body: JSON.stringify({ password, issuer: "TaskDesk" }),
-    });
+      initialCookie,
+    );
     expect(enabled.status).toBe(200);
     const enrollment = (await enabled.json()) as {
       totpURI: string;
@@ -1015,15 +1030,20 @@ describe("instance local-factor policy API", () => {
       .find((value) => value.startsWith("__Host-tdk_agent_session="))
       ?.split(";", 1)[0];
     if (!initialCookie) throw new Error("step-up TOTP login cookie is missing");
-    const enabled = await app.request("/api/auth/two-factor/enable", {
-      method: "POST",
-      headers: {
-        origin: getConfiguredAgentOrigin(),
-        cookie: initialCookie,
-        "content-type": "application/json",
+    const enabled = await csrfRequest(
+      app,
+      "/api/auth/two-factor/enable",
+      {
+        method: "POST",
+        headers: {
+          origin: getConfiguredAgentOrigin(),
+          cookie: initialCookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ password, issuer: "TaskDesk" }),
       },
-      body: JSON.stringify({ password, issuer: "TaskDesk" }),
-    });
+      initialCookie,
+    );
     expect(enabled.status).toBe(200);
     const enrollment = (await enabled.json()) as {
       totpURI: string;

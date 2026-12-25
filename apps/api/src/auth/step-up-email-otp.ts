@@ -51,6 +51,7 @@ export async function sendStepUpEmailOtp(input: {
   userId: string;
   personId: string;
   clientIp: string | null;
+  allowRequiredFactor?: boolean;
 }): Promise<SendStepUpEmailOtpResult> {
   if (!/^[A-Za-z0-9_-]{43}$/u.test(input.nonce)) {
     return { ok: false, status: 403, message: "step_up_unavailable" };
@@ -70,7 +71,11 @@ export async function sendStepUpEmailOtp(input: {
     return { ok: false, status: 403, message: "email_otp_unavailable" };
   }
   const factor = await loadLocalFactorState(input.userId);
-  if (factor.enabled || factor.required || factor.personId !== input.personId) {
+  if (
+    factor.enabled ||
+    (factor.required && !input.allowRequiredFactor) ||
+    factor.personId !== input.personId
+  ) {
     return { ok: false, status: 403, message: "email_otp_unavailable" };
   }
   const userRow = await getUserEmailForStepUp(input.userId);

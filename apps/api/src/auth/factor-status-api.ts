@@ -23,6 +23,11 @@ import {
   listLocalAuthPluginConfigRows,
   setInitialLocalPasswordForUser,
 } from "./repository";
+import {
+  AUTHENTICATOR_ENROLLMENT_OPERATION,
+  INITIAL_PASSWORD_SET_OPERATION,
+} from "./step-up-ext";
+import { runWithStepUp, stepUpTokenHeader } from "./step-up-spend";
 
 const availableMethodSchema = z.enum([
   "password",
@@ -93,8 +98,9 @@ const setPasswordRoute = createRoute({
   tags: ["Authentication"],
   summary: "Set an initial local password for a passwordless signed-in user",
   description:
-    "Allows an authenticated user without a local password to set one when local password sign-in is enabled for their portal.",
+    "Allows an authenticated user without a local password to set one when local password sign-in is enabled for their portal and no local factor is enabled or required. The request must come from a fresh session and include an operation-bound step-up proof.",
   request: {
+    headers: stepUpTokenHeader,
     body: {
       required: true,
       content: { "application/json": { schema: setPasswordBody } },
@@ -107,7 +113,7 @@ const setPasswordRoute = createRoute({
       z.object({ message: z.string() }),
     ),
     403: jsonResponse(
-      "Forbidden or local password sign-in is disabled",
+      "Forbidden, local password sign-in is disabled, or a fresh session or valid proof is required",
       z.object({ message: z.string() }),
     ),
     409: jsonResponse(
@@ -133,8 +139,10 @@ const factorStatus = apiRouter()
     setShadowLegacyAuthorization(c, "allowed");
     try {
       const state = await loadLocalFactorState(c.get("userId"));
-      const required =
-        state.required || (await isIncompleteBootstrapSession(c.get("userId")));
+      const incompleteBootstrap = await isIncompleteBootstrapSession(
+        c.get("userId"),
+      );
+      const required = state.required || incompleteBootstrap;
       const credentials = await getPasswordCredential(c.get("userId"));
       const hasLocalPassword = credentials.some((credential) =>
         Boolean(credential.password),
@@ -147,21 +155,31 @@ const factorStatus = apiRouter()
           : "agent";
       const localPasswordEnabled = await isLocalPasswordEnabled(portal);
       const stepUpRequired =
-        operation === "auth_local_methods_update" ||
-        operation === "instance_features_update"
-          ? true
-          : await isSecurityConfirmationRequired(
-              workspaceId
-                ? { level: "workspace", workspaceId }
-                : { level: "instance" },
-            );
+        operation === AUTHENTICATOR_ENROLLMENT_OPERATION
+          ? !state.enabled && !hasLocalPassword && !incompleteBootstrap
+          : operation === INITIAL_PASSWORD_SET_OPERATION
+            ? !state.enabled && !hasLocalPassword && !state.required
+            : operation === "auth_local_methods_update" ||
+                operation === "instance_features_update"
+              ? true
+              : await isSecurityConfirmationRequired(
+                  workspaceId
+                    ? { level: "workspace", workspaceId }
+                    : { level: "instance" },
+                );
       const availableMethods: Array<
         "password" | "totp" | "backup_code" | "sso_prompt_login" | "email_otp"
       > = [];
+      const passwordlessEnrollmentProof =
+        operation === AUTHENTICATOR_ENROLLMENT_OPERATION &&
+        !state.enabled &&
+        !hasLocalPassword &&
+        !incompleteBootstrap;
       if (state.enabled) {
         availableMethods.push("totp", "backup_code");
-      } else if (!required) {
-        if (passwordRequiredForEnrollment) availableMethods.push("password");
+      } else if (!required || passwordlessEnrollmentProof) {
+        if (passwordRequiredForEnrollment && !passwordlessEnrollmentProof)
+          availableMethods.push("password");
         const session = c.get("session") as { id?: string } | null;
         if (session?.id) {
           const connection = await resolveEligibleSsoStepUpIdentity(db, {
@@ -234,14 +252,20 @@ const factorStatus = apiRouter()
     const userId = c.get("userId");
     const hashed = await hashPassword(newPassword);
     try {
-      const outcome = await setInitialLocalPasswordForUser({
-        userId,
-        sessionId,
-        hashedPassword: hashed,
-        portal,
-        traceId: normaliseTraceId(c.req.header("x-request-id")),
-        checkFactorState: (tx) => loadLocalFactorState(userId, tx),
-      });
+      const outcome = await runWithStepUp(
+        c,
+        { operation: INITIAL_PASSWORD_SET_OPERATION },
+        (spend) =>
+          setInitialLocalPasswordForUser({
+            userId,
+            sessionId,
+            hashedPassword: hashed,
+            portal,
+            traceId: normaliseTraceId(c.req.header("x-request-id")),
+            checkFactorState: (tx) => loadLocalFactorState(userId, tx),
+            spend,
+          }),
+      );
       if (outcome === "forbidden") {
         setShadowLegacyAuthorization(c, "denied");
         return c.json({ message: "Forbidden" }, 403);

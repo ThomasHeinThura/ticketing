@@ -35,10 +35,22 @@ export const factorStatusPolicies = {
     authenticated: true,
     self: true,
     sessionOnly: true,
+    elevated: true,
     personParam: {
       exempt: "no_person_parameter",
       reason:
         "sets an initial local password on the signed-in session user's own account when none exists",
+    },
+  },
+  "POST /api/auth/two-factor/enable": {
+    authenticated: true,
+    self: true,
+    sessionOnly: true,
+    elevated: true,
+    personParam: {
+      exempt: "no_person_parameter",
+      reason:
+        "enables an authenticator only for the signed-in session user's own account",
     },
   },
   "POST /api/me/step-up/challenges": {

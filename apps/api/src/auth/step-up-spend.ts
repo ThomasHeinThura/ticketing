@@ -6,7 +6,12 @@ import { z } from "../openapi";
 import { loadLocalFactorState } from "./local-factor-service";
 import type { StepUpExecutor } from "./repository";
 import { appendStepUpAudit } from "./step-up-audit";
-import { consumeExtProof, type ExtInput } from "./step-up-ext";
+import {
+  AUTHENTICATOR_ENROLLMENT_OPERATION,
+  consumeExtProof,
+  type ExtInput,
+  INITIAL_PASSWORD_SET_OPERATION,
+} from "./step-up-ext";
 
 /** The request header that carries a one-use, operation-bound PA-15 proof. */
 export const STEP_UP_TOKEN_HEADER = "x-taskdesk-step-up-token";
@@ -37,7 +42,17 @@ export function proofMethodAcceptable(
     | "email_otp",
   factor: { required: boolean; enabled: boolean },
   requireSecondFactor = false,
+  operation?: ExtInput["operation"],
 ): boolean {
+  if (
+    operation === AUTHENTICATOR_ENROLLMENT_OPERATION ||
+    operation === INITIAL_PASSWORD_SET_OPERATION
+  )
+    return (
+      !factor.enabled &&
+      (operation === AUTHENTICATOR_ENROLLMENT_OPERATION || !factor.required) &&
+      (authMethod === "sso_prompt_login" || authMethod === "email_otp")
+    );
   if (
     requireSecondFactor &&
     authMethod !== "totp" &&
@@ -141,6 +156,7 @@ export async function runWithStepUp<T>(
         proof.authMethod,
         currentFactor,
         options?.requireSecondFactor,
+        input.operation,
       )
     )
       throw new StepUpUnavailableError();

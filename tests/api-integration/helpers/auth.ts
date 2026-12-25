@@ -4,21 +4,27 @@ import { auth, portalAuth } from "../../../apps/api/src/auth";
 
 function createSession(
   userId: string,
-  overrides: { impersonatedBy?: string; portal?: "agent" | "customer" } = {},
+  overrides: {
+    createdAt?: Date;
+    impersonatedBy?: string;
+    portal?: "agent" | "customer";
+    sessionId?: string;
+  } = {},
 ): Session & { impersonatedBy?: string; portal: "agent" | "customer" } {
   const now = new Date();
+  const { sessionId, ...sessionOverrides } = overrides;
 
   return {
-    id: `session-${userId}`,
+    id: sessionId ?? `session-${userId}`,
     token: `token-${userId}`,
     userId,
     expiresAt: new Date(now.getTime() + 60 * 60 * 1000),
-    createdAt: now,
+    createdAt: sessionOverrides.createdAt ?? now,
     updatedAt: now,
     ipAddress: null,
     userAgent: null,
-    portal: overrides.portal ?? "agent",
-    ...overrides,
+    portal: sessionOverrides.portal ?? "agent",
+    ...sessionOverrides,
   };
 }
 
@@ -105,8 +111,10 @@ afterEach(() => {
 export function mockAuthenticatedSession(
   user: MockSessionUser,
   sessionOverrides: {
+    createdAt?: Date;
     impersonatedBy?: string;
     portal?: "agent" | "customer";
+    sessionId?: string;
   } = {},
 ) {
   if (activeSessionMock) {

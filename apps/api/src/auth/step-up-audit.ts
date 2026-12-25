@@ -35,7 +35,9 @@ export type StepUpOperation =
   | "storage_config_save"
   | "storage_config_test"
   | "notification_provider_save"
-  | "mcp_oauth_write_consent";
+  | "mcp_oauth_write_consent"
+  | "authenticator_enrollment"
+  | "initial_password_set";
 
 export type StepUpAuditAction =
   | "auth.step_up_issued"
@@ -84,6 +86,8 @@ export const STEP_UP_OPERATION_ROUTES: Record<StepUpOperation, string> = {
   notification_provider_save:
     "PATCH /api/instance/notification-providers/email",
   mcp_oauth_write_consent: "POST /api/oauth/consent/{id}",
+  authenticator_enrollment: "POST /api/auth/two-factor/enable",
+  initial_password_set: "POST /api/me/security/password",
 };
 
 /**

@@ -165,7 +165,9 @@ export type IdentityOperationBinding =
       operation: "mcp_oauth_write_consent";
       clientId: string;
       capabilities: string[];
-    };
+    }
+  | { operation: "authenticator_enrollment" }
+  | { operation: "initial_password_set" };
 
 export type IdentityStepUpFactor = {
   method: StepUpMethod;

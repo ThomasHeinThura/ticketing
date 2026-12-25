@@ -24,10 +24,15 @@ import {
 import { useTranslation } from "react-i18next";
 import { ChangePasswordCard } from "@/components/account/change-password-card";
 import { SetPasswordCard } from "@/components/account/set-password-card";
+import {
+  FailureAlert,
+  StepUpFields,
+} from "@/components/god-mode/step-up-fields";
 import PageTitle from "@/components/page-title";
 import { ConnectedAccountsPanel } from "@/components/settings/connected-accounts-panel";
 import { getApiUrl } from "@/fetchers/get-api-url";
 import useChangePassword from "@/hooks/mutations/use-change-password";
+import { useStepUpAction } from "@/hooks/use-step-up-action";
 import { authClient } from "@/lib/auth-client";
 import { parseAccountSecuritySearch, routes } from "@/lib/routes";
 import { runSessionRotation } from "@/query-client";
@@ -57,6 +62,9 @@ type FactorStatus = {
 function AccountSecurity() {
   const { t } = useTranslation();
   const passwordChange = useChangePassword();
+  const enrollmentStepUp = useStepUpAction({
+    operation: "authenticator_enrollment",
+  });
   const pendingCode = useRef<string | null>(null);
   const verifyTotp = useMutation({
     mutationFn: async () => {
@@ -111,18 +119,45 @@ function AccountSecurity() {
     setPending(true);
     setError(null);
     try {
-      const result = await authClient.twoFactor.enable({
-        ...(status?.passwordRequiredForEnrollment ? { password } : {}),
-        issuer: "TaskDesk",
-      });
-      if (result.error?.message === "stale_session") {
-        setError(t("common:error.messages.auth"));
-        return;
+      const enable = async (token: string) => {
+        const request = {
+          ...(status?.passwordRequiredForEnrollment ? { password } : {}),
+          issuer: "TaskDesk",
+        };
+        const csrfResponse = await fetch(getApiUrl("me/csrf-token"), {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!csrfResponse.ok)
+          throw new Error(t("auth:accountSecurity.enrollmentStartError"));
+        const csrfPayload = (await csrfResponse.json()) as {
+          token?: unknown;
+        };
+        if (typeof csrfPayload.token !== "string" || !csrfPayload.token)
+          throw new Error(t("auth:accountSecurity.enrollmentStartError"));
+        const headers: Record<string, string> = {
+          "x-taskdesk-csrf": csrfPayload.token,
+        };
+        if (token) headers["x-taskdesk-step-up-token"] = token;
+        const result = await authClient.twoFactor.enable(request, { headers });
+        if (result.error || !result.data || result.data.method !== "totp")
+          throw new Error(t("auth:accountSecurity.enrollmentStartError"));
+        return result.data;
+      };
+      let data: { totpURI: string; backupCodes: string[] };
+      if (status?.passwordRequiredForEnrollment) {
+        data = await enable("");
+      } else {
+        const result = await enrollmentStepUp.run(
+          { operation: "authenticator_enrollment" },
+          enable,
+          { writeErrors: "rethrow" },
+        );
+        if (!result.ok) return;
+        data = result.value;
       }
-      if (result.error || !result.data || result.data.method !== "totp")
-        throw new Error(t("auth:accountSecurity.enrollmentStartError"));
-      setTotpUri(result.data.totpURI);
-      setPendingBackupCodes(result.data.backupCodes);
+      setTotpUri(data.totpURI);
+      setPendingBackupCodes(data.backupCodes);
       setPassword("");
     } catch {
       setError(t("auth:accountSecurity.enrollmentStartError"));
@@ -339,11 +374,28 @@ function AccountSecurity() {
                     />
                   </div>
                 ) : null}
+                {!status.passwordRequiredForEnrollment ? (
+                  <>
+                    <StepUpFields
+                      action={enrollmentStepUp}
+                      idPrefix="authenticator-enrollment"
+                      showAuthenticatorLink={false}
+                    />
+                    <FailureAlert
+                      failure={enrollmentStepUp.failure}
+                      title={t("auth:accountSecurity.enrollmentStartError")}
+                    />
+                  </>
+                ) : null}
                 <Button
                   disabled={
                     pending ||
                     (status.passwordRequiredForEnrollment &&
-                      password.length === 0)
+                      password.length === 0) ||
+                    (!status.passwordRequiredForEnrollment &&
+                      (enrollmentStepUp.isPending ||
+                        (enrollmentStepUp.stepUpRequired !== false &&
+                          enrollmentStepUp.availableMethods.length === 0)))
                   }
                   onClick={() => void beginEnrollment()}
                 >
