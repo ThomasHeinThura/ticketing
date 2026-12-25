@@ -1,3 +1,14 @@
+const CLOCK_SKEW_MS = 60_000;
+const MAX_AUTH_TIME_AGE_MS = 5 * 60_000;
+/** Microsoft Entra ID backdates `iat`/`nbf` by 5 minutes for clock-skew tolerance. */
+const ENTRA_IAT_BACKDATE_MS = 5 * 60_000;
+
+export type SsoStepUpTimestampSource = "auth_time" | "iat";
+export type SignedStepUpTimestamp = {
+  timestamp: Date;
+  source: SsoStepUpTimestampSource;
+};
+
 /** SSO step-up rules that can be checked without trusting browser supplied claims. */
 export function readSignedAuthTime(
   claims: Record<string, unknown>,
@@ -25,35 +36,102 @@ export function isFreshSignedAuthTime(input: {
     Number.isFinite(authTime) &&
     Number.isFinite(created) &&
     Number.isFinite(callback) &&
-    authTime >= created - 60_000 &&
-    authTime <= callback + 60_000 &&
-    callback - authTime <= 5 * 60_000
+    authTime >= created - CLOCK_SKEW_MS &&
+    authTime <= callback + CLOCK_SKEW_MS &&
+    callback - authTime <= MAX_AUTH_TIME_AGE_MS
   );
 }
 
 /**
- * Reads a fresh signed timestamp from the ID token: prefers `auth_time` when fresh, and falls
- * back to signed `iat` when `prompt=select_account` reuses an active Entra SSO session where
- * `auth_time` is omitted or reflects an earlier sign-in.
+ * Validates a freshly minted ID-token `iat` for `prompt=select_account` flows where Microsoft
+ * Entra ID backdates `iat` by ~5 minutes for clock-skew tolerance.
+ */
+export function isFreshSignedIssuedAt(input: {
+  issuedAt: Date;
+  challengeCreatedAt: Date;
+  callbackReceivedAt: Date;
+}): boolean {
+  const issuedAt = input.issuedAt.getTime();
+  const created = input.challengeCreatedAt.getTime();
+  const callback = input.callbackReceivedAt.getTime();
+  const maxSkewedBackdateMs = ENTRA_IAT_BACKDATE_MS + CLOCK_SKEW_MS;
+  return (
+    Number.isFinite(issuedAt) &&
+    Number.isFinite(created) &&
+    Number.isFinite(callback) &&
+    callback >= created - CLOCK_SKEW_MS &&
+    issuedAt >= created - maxSkewedBackdateMs &&
+    issuedAt <= callback + CLOCK_SKEW_MS &&
+    callback - issuedAt <= maxSkewedBackdateMs
+  );
+}
+
+/**
+ * Parses stored step-up timestamp provenance. Missing legacy values default strictly to
+ * `"auth_time"`; any unexpected value fails closed.
+ */
+export function parseSsoStepUpTimestampSource(
+  value: unknown,
+): SsoStepUpTimestampSource | null {
+  if (value === undefined || value === "auth_time") return "auth_time";
+  if (value === "iat") return "iat";
+  return null;
+}
+
+/** Single shared freshness check across callback, issuance, and consumption. */
+export function isFreshSignedStepUpTimestamp(input: {
+  timestamp: Date;
+  source: SsoStepUpTimestampSource;
+  challengeCreatedAt: Date;
+  callbackReceivedAt: Date;
+}): boolean {
+  if (input.source === "auth_time") {
+    return isFreshSignedAuthTime({
+      authTime: input.timestamp,
+      challengeCreatedAt: input.challengeCreatedAt,
+      callbackReceivedAt: input.callbackReceivedAt,
+    });
+  }
+  if (input.source === "iat") {
+    return isFreshSignedIssuedAt({
+      issuedAt: input.timestamp,
+      challengeCreatedAt: input.challengeCreatedAt,
+      callbackReceivedAt: input.callbackReceivedAt,
+    });
+  }
+  return false;
+}
+
+/**
+ * Reads a fresh signed timestamp from the ID token: prefers fresh `auth_time`, and falls back
+ * to signed `iat` when `prompt=select_account` reuses an active Entra SSO session where
+ * `auth_time` is omitted or reflects an earlier sign-in. Malformed or future `auth_time` fails
+ * closed instead of falling back.
  */
 export function readSignedStepUpTimestamp(
   claims: Record<string, unknown>,
   window: { challengeCreatedAt: Date; callbackReceivedAt: Date },
-): Date | null {
+): SignedStepUpTimestamp | null {
   if (claims.auth_time !== undefined) {
     const authTime = readSignedAuthTime(claims);
-    return authTime && isFreshSignedAuthTime({ authTime, ...window })
-      ? authTime
-      : null;
+    if (
+      !authTime ||
+      authTime.getTime() > window.callbackReceivedAt.getTime() + CLOCK_SKEW_MS
+    ) {
+      return null;
+    }
+    if (isFreshSignedAuthTime({ authTime, ...window })) {
+      return { timestamp: authTime, source: "auth_time" };
+    }
   }
   const iat = claims.iat;
   if (typeof iat === "number" && Number.isSafeInteger(iat) && iat >= 0) {
     const issuedAt = new Date(iat * 1000);
     if (
       !Number.isNaN(issuedAt.getTime()) &&
-      isFreshSignedAuthTime({ authTime: issuedAt, ...window })
+      isFreshSignedIssuedAt({ issuedAt, ...window })
     ) {
-      return issuedAt;
+      return { timestamp: issuedAt, source: "iat" };
     }
   }
   return null;
