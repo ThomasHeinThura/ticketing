@@ -133,12 +133,17 @@ vi.mock("@/fetchers/god-mode/instance-users", () => ({
   getCurrentFactorStatus: vi.fn(),
   getInstanceUser: vi.fn(),
 }));
-vi.mock("@/fetchers/pending-actions", () => ({
-  approveOwnPendingAction: (value: unknown) => mocks.approve(value),
-  cancelOwnPendingAction: (value: unknown) => mocks.cancel(value),
-  createPendingActionProof: (...args: unknown[]) => mocks.proof(...args),
-  getOwnPendingAction: vi.fn(),
-}));
+vi.mock("@/fetchers/pending-actions", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/fetchers/pending-actions")>();
+  return {
+    ...actual,
+    approveOwnPendingAction: (value: unknown) => mocks.approve(value),
+    cancelOwnPendingAction: (value: unknown) => mocks.cancel(value),
+    createPendingActionProof: (...args: unknown[]) => mocks.proof(...args),
+    getOwnPendingAction: vi.fn(),
+  };
+});
 vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
   default: () => ({ data: { id: "workspace-1" } }),
 }));
@@ -965,7 +970,7 @@ describe("pending action detail intent lifecycle", () => {
   });
 
   it.each([
-    [429, "step_up_attempt_limit", "pendingActions:stepUp.attemptLimit"],
+    [429, "step_up_attempt_limit", "pendingActions:rateLimited"],
     [403, "step_up_unavailable", "pendingActions:stepUp.proofRejected"],
     [403, "Forbidden", "pendingActions:stepUp.forbidden"],
     [409, "Pending action unavailable", "pendingActions:staleApproval"],

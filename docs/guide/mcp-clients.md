@@ -250,7 +250,21 @@ Status: RFC 7591 Dynamic Client Registration (DCR), OAuth discovery, PKCE consen
 3. Administrators can edit **Allowed client redirect domains** under **God Mode → MCP usage** to add custom connector domains, or clear the list to disable DCR while keeping existing registered clients working.
 4. You need a staff account. Customers cannot connect.
 
-Sign-in, consent and limits are described in [API and MCP](api-and-mcp.md#remote-mcp). In short, consent starts read-only, write access needs fresh step-up verification, grants last at most 30 days, and deletes still wait for your approval in Pending actions.
+Sign-in, consent and limits are described in [API and MCP](api-and-mcp.md#remote-mcp). In short, consent starts read-only, write access needs fresh step-up verification, grants last at most 30 days, and deletions, approval decisions and workspace member changes still wait for your approval in Pending actions.
+
+### Workspace member changes
+
+Remote OAuth exposes `add_workspace_member` and `invite_workspace_member`. Each requests a
+workspace-access change and returns `request_recorded` with a `pendingActionId`. This confirms
+only that TaskDesk recorded the request; it does not add the member, create the invitation or
+send email. Only the requester can open and approve the action in the TaskDesk web app. TaskDesk
+rechecks the OAuth grant, key scope and current workspace authority before applying it. The
+browser-session routes keep their immediate behavior.
+
+Poll `get_pending_action` with the returned ID before reporting the request's state or outcome.
+For a timeout, retry the same request with the same `idempotencyKey`; use a new key for a
+different request. An invitation email is sent only after approval, and the pending response
+does not include an acceptance link.
 
 ### ChatGPT, Perplexity and claude.ai
 
@@ -352,7 +366,7 @@ Expand the `201` response in the Console and copy:
 2. Search for your connector name (for example `TaskDesk`) and select **Continue to TaskDesk**.
 3. Sign in with your staff account (such as Microsoft Entra ID) and click **Approve** on `/agent/oauth/consent`.
    - Every user authenticates as themselves and only sees the workspaces and projects their own TaskDesk role allows.
-   - Access starts **read-only** by default. Even if write access is approved, deletions (`delete_work_item`, `delete_comment`, `delete_relation`, `decide_approval`) still wait for manual approval under **Pending actions** in TaskDesk.
+   - Access starts **read-only** by default. Even if write access is approved, deletions, approval decisions and workspace member or invitation requests still wait for approval under **Pending actions** in TaskDesk.
 4. Test in Copilot Chat with prompts such as:
    - `"Check my identity in TaskDesk using whoami"`
    - `"List my workspaces and projects in TaskDesk"`

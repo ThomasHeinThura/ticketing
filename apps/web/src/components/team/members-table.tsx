@@ -316,10 +316,10 @@ function MembersTable({ workspaceId, invitations, users }: Props) {
           queryKey: ["workspace-users", workspaceId],
         }),
       ]);
-      if (resent?.delivered !== false) {
+      if ("delivered" in resent && resent.delivered !== false) {
         toast.success(t("team:membersTable.resendSuccess"));
       }
-      if (resent?.id) {
+      if ("id" in resent) {
         setResentInvitation({
           id: resent.id,
           email: invitationToResend.email,

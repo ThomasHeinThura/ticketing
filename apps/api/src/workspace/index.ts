@@ -17,12 +17,15 @@ import {
   registeredDeletionRequestSchema,
   requestRegisteredDeletion,
 } from "../pending-action/deletion-targets";
+import { requestMcpWorkspaceAccess } from "../pending-action/mcp-workspace-access";
+import { pendingMcpActionRequestSchema } from "../pending-action/response";
 import {
   ensurePolicyRequestId,
   markShadowLegacyAuthorizationUnknown,
   setShadowLegacyAuthorization,
 } from "../permissions/shadow-context";
 import { checkWorkspaceName } from "../utils/check-workspace-name";
+import { resolveCallerIdentity } from "../utils/has-project-reach";
 import { requireAgentBrowserSession } from "../utils/require-agent-browser-session";
 import { requireCopyInvitationLinkRateLimit } from "../utils/require-copy-link-rate-limit";
 import { requireInvitationCopyAccess } from "../utils/require-invitation-copy-access";
@@ -98,7 +101,6 @@ import {
   activatedWorkspaceSchema,
   invitedWorkspaceMemberSchema,
   leftWorkspaceSchema,
-  remoteInvitedWorkspaceMemberSchema,
   removedWorkspaceMemberSchema,
   roleRefusalSchema,
   transferredWorkspaceOwnershipSchema,
@@ -448,7 +450,7 @@ const addWorkspaceMemberRoute = createRoute({
   tags: ["Workspaces"],
   summary: "Add a member to a workspace",
   description:
-    "Add an existing platform user directly to a workspace by id. New surface -- the inherited plugin never exposed this as a public route.",
+    "Browser sessions add an existing platform user directly. Remote OAuth MCP requests create a pending action; only the requester can approve it in the browser, and no membership is added before approval.",
   middleware: [
     requireSessionOnly({ allowRemoteMcpOAuth: true }),
     workspaceAccess.fromParam("workspaceId"),
@@ -466,12 +468,16 @@ const addWorkspaceMemberRoute = createRoute({
   },
   responses: {
     200: jsonResponse("The added member", workspaceMemberSchema),
+    202: jsonResponse(
+      "A pending action for the requester to approve in the browser",
+      pendingMcpActionRequestSchema,
+    ),
     400: errorResponse(
       "Invalid body, an unknown role, or the role was 'owner'",
     ),
     401: errorResponse("No credential at all"),
     403: errorResponse(
-      "An API key or impersonation session (session_required), no workspace access, or missing member:create permission",
+      "A non-exempt API key or impersonation session (session_required), no workspace access, or missing member:create permission",
     ),
     404: errorResponse("The target user does not exist"),
     409: errorResponse("The target user is already a member"),
@@ -645,7 +651,7 @@ const inviteWorkspaceMemberRoute = createRoute({
   tags: ["Workspaces"],
   summary: "Invite a user to a workspace",
   description:
-    "Invite a user, by email, into a workspace. Native replacement for authClient.organization.inviteMember(). Reports `delivered: boolean` indicating whether the email was handed to the configured mail provider.",
+    "Browser sessions invite a user by email. Remote OAuth MCP requests create a pending action; only the requester can approve it in the browser, and no invitation or email is sent before approval.",
   middleware: [
     requireSessionOnly({ allowRemoteMcpOAuth: true }),
     workspaceAccess.fromParam("workspaceId"),
@@ -668,9 +674,9 @@ const inviteWorkspaceMemberRoute = createRoute({
       "The created (or resent) invitation (browser sessions)",
       invitedWorkspaceMemberSchema,
     ),
-    201: jsonResponse(
-      "Secret-free delivery receipt returned to approved remote OAuth MCP callers (omits the acceptance-link invitation identifier)",
-      remoteInvitedWorkspaceMemberSchema,
+    202: jsonResponse(
+      "A pending action for the requester to approve in the browser",
+      pendingMcpActionRequestSchema,
     ),
     400: errorResponse(
       "Invalid body, an unknown role, or the role was 'owner'",
@@ -682,18 +688,14 @@ const inviteWorkspaceMemberRoute = createRoute({
     409: errorResponse(
       "The target email is already a member, or already has a pending invitation and resend was not set",
     ),
-    429: errorResponse("Too many invitations from this client recently"),
+    429: {
+      description: "Too many invitations from this client recently",
+      content: {
+        "text/plain": { schema: z.string() },
+      },
+    },
   },
 });
-
-// The browser Hono client must keep inferring the unchanged 200 body; the remote 201 schema
-// remains on this same runtime route for OpenAPI export and is selected only by transport.
-const inviteWorkspaceMemberClientRoute = inviteWorkspaceMemberRoute as Omit<
-  typeof inviteWorkspaceMemberRoute,
-  "responses"
-> & {
-  responses: Omit<typeof inviteWorkspaceMemberRoute.responses, 201>;
-};
 
 const assignableInvitationRolesRoute = createRoute({
   method: "get",
@@ -1240,6 +1242,24 @@ const workspace = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(addWorkspaceMemberRoute, async (c) => {
     const body = c.req.valid("json");
     try {
+      if (isRemoteMcpOAuthRequest(c)) {
+        const identity = await resolveCallerIdentity(c, c.get("userId"));
+        if (!identity)
+          throw new HTTPException(403, { message: "session_required" });
+        const pending = await requestMcpWorkspaceAccess({
+          workspaceId: c.get("workspaceId"),
+          identity,
+          apiKeyId: c.get("apiKey")?.id ?? "",
+          intent: {
+            kind: "workspace_member_add",
+            user_id: body.userId,
+            role: body.role,
+          },
+          userAgent: c.req.header("user-agent"),
+          reservation: idempotentWriteReservation(c),
+        });
+        return c.json(pendingMcpActionRequestSchema.parse(pending), 202);
+      }
       const added = await addWorkspaceMemberCtrl({
         workspaceId: c.get("workspaceId"),
         userId: body.userId,
@@ -1404,10 +1424,28 @@ const workspace = apiRouter<BaseVariables & { workspaceId: string }>()
       throw error;
     }
   })
-  .openapi(inviteWorkspaceMemberClientRoute, async (c) => {
+  .openapi(inviteWorkspaceMemberRoute, async (c) => {
     const body = c.req.valid("json");
     try {
-      const remoteRequest = isRemoteMcpOAuthRequest(c);
+      if (isRemoteMcpOAuthRequest(c)) {
+        const identity = await resolveCallerIdentity(c, c.get("userId"));
+        if (!identity)
+          throw new HTTPException(403, { message: "session_required" });
+        const pending = await requestMcpWorkspaceAccess({
+          workspaceId: c.get("workspaceId"),
+          identity,
+          apiKeyId: c.get("apiKey")?.id ?? "",
+          intent: {
+            kind: "workspace_invitation",
+            email: body.email,
+            role: body.role,
+            resend: body.resend ?? false,
+          },
+          userAgent: c.req.header("user-agent"),
+          reservation: idempotentWriteReservation(c),
+        });
+        return c.json(pendingMcpActionRequestSchema.parse(pending), 202);
+      }
       const invitation = await inviteWorkspaceMemberCtrl({
         workspaceId: c.get("workspaceId"),
         email: body.email,
@@ -1417,25 +1455,8 @@ const workspace = apiRouter<BaseVariables & { workspaceId: string }>()
         actorType: c.get("apiKey") ? "api_key" : "person",
         apiKeyId: c.get("apiKey")?.id ?? null,
         traceId: ensurePolicyRequestId(c),
-        idempotentWriteReservation: remoteRequest
-          ? idempotentWriteReservation(c)
-          : undefined,
       });
-      const browserResponse = c.json(invitation, 200);
-      if (remoteRequest)
-        return c.json(
-          {
-            email: invitation.email,
-            role: invitation.role,
-            status: invitation.status,
-            expiresAt: invitation.expiresAt,
-            createdAt: invitation.createdAt,
-            inviterId: invitation.inviterId,
-            delivered: invitation.delivered,
-          },
-          201,
-        ) as unknown as typeof browserResponse;
-      return browserResponse;
+      return c.json(invitation, 200);
     } catch (error) {
       if (
         error instanceof RoleRankError ||

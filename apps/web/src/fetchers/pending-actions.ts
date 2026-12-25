@@ -7,6 +7,19 @@ import { HttpError } from "@/lib/http-error";
 const pendingActions = client.me["pending-actions"];
 const MAX_RETRY_AFTER_SECONDS = 86_400;
 const MAX_ERROR_DETAIL_LENGTH = 512;
+const PENDING_ACTION_REFUSAL_CODES = [
+  ...ROLE_REFUSAL_CODES,
+  "rank_guard",
+  "beyond_own_authority",
+  "owner_role_not_assignable",
+  "workspace_role_not_found",
+  "workspace_user_already_member",
+  "workspace_invitation_already_pending",
+  "workspace_invitation_limit_reached",
+  "target_user_not_found",
+  "guest_invitation_forbidden",
+  "disposable_invitation_email",
+];
 
 export type OwnPendingActions = InferResponseType<
   typeof pendingActions.$get,
@@ -30,18 +43,21 @@ export class PendingActionRefusal extends HttpError {
   }
 }
 
-/** A step-up refusal carrying an optional `Retry-After` delay on `429`. */
+/** A step-up or approval error with an optional code and `Retry-After` delay. */
 export class PendingActionStepUpError extends HttpError {
   readonly retryAfterSeconds: number | null;
+  readonly code: string | null;
 
   constructor(
     status: number,
     message: string,
     retryAfterSeconds: number | null = null,
+    code: string | null = null,
   ) {
     super(status, message);
     this.name = "PendingActionStepUpError";
     this.retryAfterSeconds = retryAfterSeconds;
+    this.code = code;
   }
 }
 
@@ -75,9 +91,7 @@ function sanitizeErrorDetail(value: unknown, fallback: string): string {
 }
 
 /**
- * Step-up refusals carry the API's code (`step_up_unavailable` for a wrong proof,
- * `step_up_attempt_limit` on `429`, `Forbidden`), which the approval UI maps to a specific
- * message; any other failure keeps the generic one.
+ * Preserve the invitation rate-limit code and Retry-After delay for approval errors.
  */
 async function ensureProofOk(response: Response, message: string) {
   if (response.ok) return;
@@ -97,13 +111,17 @@ async function ensureProofOk(response: Response, message: string) {
   }
   let rawDetail: unknown = text;
   let bodyRetryAfter: number | null = null;
+  let bodyCode: string | null = null;
   try {
     const body = JSON.parse(text) as {
+      code?: unknown;
       message?: unknown;
       detail?: unknown;
       retryAfterSeconds?: unknown;
     };
     rawDetail = body.message ?? body.detail;
+    if (body.code === "invitation_rate_limited")
+      bodyCode = "invitation_rate_limited";
     if (response.status === 429)
       bodyRetryAfter = parsePositiveRetrySeconds(body.retryAfterSeconds);
   } catch {
@@ -114,6 +132,7 @@ async function ensureProofOk(response: Response, message: string) {
     response.status,
     response.status === 403 || response.status === 429 ? detail : message,
     response.status === 429 ? (headerRetryAfter ?? bodyRetryAfter) : null,
+    bodyCode,
   );
 }
 
@@ -274,14 +293,19 @@ export async function approveOwnPendingAction(input: {
         : { typedCount: input.typedCount }),
     },
   });
-  if (response.status === 400 || response.status === 409) {
+  if (
+    response.status === 400 ||
+    response.status === 403 ||
+    response.status === 404 ||
+    response.status === 409
+  ) {
     const body: unknown = await response
       .clone()
       .json()
       .catch(() => null);
     const code =
       body && typeof body === "object" && "error" in body ? body.error : null;
-    if (typeof code === "string" && ROLE_REFUSAL_CODES.includes(code))
+    if (typeof code === "string" && PENDING_ACTION_REFUSAL_CODES.includes(code))
       throw new PendingActionRefusal(
         response.status,
         "Unable to approve this pending action",
@@ -289,6 +313,8 @@ export async function approveOwnPendingAction(input: {
         body as Record<string, unknown>,
       );
   }
+  if ((response.status as number) === 429)
+    await ensureProofOk(response, "Unable to approve this pending action");
   await ensureOk(response, "Unable to approve this pending action");
   return response.json();
 }

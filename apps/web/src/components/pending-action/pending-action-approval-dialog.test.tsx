@@ -10,10 +10,16 @@ import {
 } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PendingActionStepUpError } from "@/fetchers/pending-actions";
+import {
+  PendingActionRefusal,
+  PendingActionStepUpError,
+} from "@/fetchers/pending-actions";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
 import usePendingActionDialogStore from "@/store/pending-action-dialog";
-import { PendingActionApproval } from "./pending-action-approval";
+import {
+  approvalErrorKey,
+  PendingActionApproval,
+} from "./pending-action-approval";
 import PendingActionApprovalDialog from "./pending-action-approval-dialog";
 
 const mocks = vi.hoisted(() => ({
@@ -1058,7 +1064,7 @@ describe("in-place deletion approval", () => {
         "identityConnections:stepUp.sendCode (120s)",
       );
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "pendingActions:stepUp.attemptLimit",
+        "pendingActions:rateLimited",
       );
       fireEvent.click(sendButton);
       expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(1);
@@ -2001,4 +2007,206 @@ describe("in-place deletion approval", () => {
       expect(mocks.approve).toHaveBeenCalledWith({ id: "pa-bulk-unassign" }),
     );
   });
+
+  it("shows an MCP member-add request and approves it with one click", async () => {
+    mocks.action.current = {
+      id: "pa-member-add",
+      action: "mcp_destructive",
+      targetType: "workspace_member_add",
+      targetIds: ["ws-1", "user-1"],
+      targetWorkspaceId: "ws-1",
+      summary: {
+        kind: "workspace_member_add",
+        workspaceId: "ws-1",
+        workspaceName: "Support",
+        userId: "user-1",
+        name: "Ari Agent",
+        email: "ari@example.test",
+        role: "member",
+      },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "mcp",
+      expiresAt: "2026-11-16T00:00:00.000Z",
+    };
+    usePendingActionDialogStore.setState({ pendingActionId: "pa-member-add" });
+    render(<PendingActionApprovalDialog />);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "pendingActions:workspaceAccess.addAction",
+      }),
+    ).toBeVisible();
+    const approveButton = screen.getByRole("button", {
+      name: "pendingActions:workspaceAccess.approveAdd",
+    });
+    expect(approveButton).toBeEnabled();
+    fireEvent.click(approveButton);
+    await waitFor(() =>
+      expect(mocks.approve).toHaveBeenCalledWith({ id: "pa-member-add" }),
+    );
+  });
+
+  it("shows an MCP invitation request and approves it without asking for step-up", async () => {
+    mocks.action.current = {
+      id: "pa-invitation",
+      action: "mcp_destructive",
+      targetType: "workspace_invitation",
+      targetIds: ["ws-1", "hashed-email-target"],
+      targetWorkspaceId: "ws-1",
+      summary: {
+        kind: "workspace_invitation",
+        workspaceId: "ws-1",
+        workspaceName: "Support",
+        email: "invitee@example.test",
+        role: "member",
+        resend: false,
+      },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "mcp",
+      expiresAt: "2026-11-16T00:00:00.000Z",
+    };
+    usePendingActionDialogStore.setState({ pendingActionId: "pa-invitation" });
+    render(<PendingActionApprovalDialog />);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "pendingActions:workspaceAccess.invitationAction",
+      }),
+    ).toBeVisible();
+    const approveButton = screen.getByRole("button", {
+      name: "pendingActions:workspaceAccess.approveInvitation",
+    });
+    expect(approveButton).toBeEnabled();
+    fireEvent.click(approveButton);
+    await waitFor(() =>
+      expect(mocks.approve).toHaveBeenCalledWith({ id: "pa-invitation" }),
+    );
+    expect(mocks.proof).not.toHaveBeenCalled();
+  });
+
+  it("uses the resend summary for an MCP invitation resend", async () => {
+    mocks.action.current = {
+      id: "pa-invitation-resend",
+      action: "mcp_destructive",
+      targetType: "workspace_invitation",
+      targetIds: ["ws-1", "hashed-email-target"],
+      targetWorkspaceId: "ws-1",
+      summary: {
+        kind: "workspace_invitation",
+        workspaceId: "ws-1",
+        workspaceName: "Support",
+        email: "invitee@example.test",
+        role: "member",
+        resend: true,
+      },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "mcp",
+      expiresAt: "2026-11-16T00:00:00.000Z",
+    };
+    usePendingActionDialogStore.setState({
+      pendingActionId: "pa-invitation-resend",
+    });
+    render(<PendingActionApprovalDialog />);
+
+    await screen.findByRole("heading", {
+      name: "pendingActions:workspaceAccess.invitationAction",
+    });
+    expect(
+      screen.getByText("pendingActions:workspaceAccess.resendSummary"),
+    ).toBeInTheDocument();
+  });
+
+  it("does not approve workspace access when the validated workspace is unavailable", async () => {
+    mocks.action.current = {
+      id: "pa-workspace-access-hidden",
+      action: "mcp_destructive",
+      targetType: "workspace_member_add",
+      targetIds: ["ws-1", "user-1"],
+      targetWorkspaceId: null,
+      summary: {
+        kind: "workspace_member_add",
+        workspaceId: "ws-1",
+        workspaceName: "Support",
+        userId: "user-1",
+        name: "Ari Agent",
+        email: "ari@example.test",
+        role: "member",
+      },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "mcp",
+      expiresAt: "2026-11-16T00:00:00.000Z",
+    };
+    usePendingActionDialogStore.setState({
+      pendingActionId: "pa-workspace-access-hidden",
+    });
+    render(<PendingActionApprovalDialog />);
+    await screen.findByRole("dialog");
+
+    expect(
+      screen.getByText("pendingActions:workspaceAccess.hidden"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "pendingActions:workspaceAccess.approveAdd",
+      }),
+    ).toBeNull();
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
+
+  it("uses invitation-specific rate-limit copy only for its quota code", () => {
+    expect(
+      approvalErrorKey(
+        new PendingActionStepUpError(
+          429,
+          "rate limited",
+          45,
+          "invitation_rate_limited",
+        ),
+        false,
+      ),
+    ).toBe("pendingActions:workspaceAccess.rateLimited");
+    expect(
+      approvalErrorKey(
+        new PendingActionStepUpError(429, "rate limited", 45),
+        false,
+      ),
+    ).toBe("pendingActions:rateLimited");
+    expect(
+      approvalErrorKey(
+        new PendingActionStepUpError(429, "rate limited", 45),
+        false,
+      ),
+    ).toBe("pendingActions:rateLimited");
+  });
+
+  it.each([
+    {
+      status: 403,
+      code: "rank_guard",
+      expectedKey: "pendingActions:workspaceAccess.rankChanged",
+    },
+    {
+      status: 409,
+      code: "workspace_invitation_already_pending",
+      expectedKey: "pendingActions:workspaceAccess.invitationAlreadyPending",
+    },
+  ])(
+    "localizes workspace-access refusal $code",
+    ({ status, code, expectedKey }) => {
+      expect(
+        approvalErrorKey(
+          new PendingActionRefusal(status, "private server message", code, {}),
+          false,
+        ),
+      ).toBe(expectedKey);
+    },
+  );
 });

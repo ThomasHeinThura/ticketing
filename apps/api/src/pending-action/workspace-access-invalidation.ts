@@ -18,8 +18,8 @@ type AccessSnapshot = {
 };
 
 /**
- * Capture canonical access for current calendar/view deletion requests before a workspace
- * authority writer changes membership or role data. Call only after the global pending-action
+ * Capture access for calendar/view deletion requests and MCP workspace-access actions before
+ * a workspace authority writer changes membership or role data. Call after the pending-action
  * lifecycle gate and before the workspace membership/role locks.
  */
 export async function captureWorkspaceDeletionAccess(
@@ -46,6 +46,7 @@ export async function captureWorkspaceDeletionAccessForWorkspaces(
     const decision = await evaluateActionRequiredAccess(
       tx,
       {
+        origin: row.origin,
         requestedByPersonId: row.requestedByPersonId,
         credentialType: row.credentialType,
         credentialId: row.credentialId,
@@ -61,7 +62,10 @@ export async function captureWorkspaceDeletionAccessForWorkspaces(
         payloadHash: row.payloadHash,
         targetVersions: row.targetVersions,
       },
-      { existingPendingAction: true },
+      {
+        existingPendingAction: true,
+        ignoreTemporaryMcpGatesForLifecycleInvalidation: true,
+      },
     );
     snapshots.push({ row, allowedBefore: decision.allowed });
   }
@@ -85,6 +89,7 @@ export async function invalidateWorkspaceDeletionAccessLosses(
     const decision = await evaluateActionRequiredAccess(
       tx,
       {
+        origin: row.origin,
         requestedByPersonId: row.requestedByPersonId,
         credentialType: row.credentialType,
         credentialId: row.credentialId,
@@ -100,7 +105,10 @@ export async function invalidateWorkspaceDeletionAccessLosses(
         payloadHash: row.payloadHash,
         targetVersions: row.targetVersions,
       },
-      { existingPendingAction: true },
+      {
+        existingPendingAction: true,
+        ignoreTemporaryMcpGatesForLifecycleInvalidation: true,
+      },
     );
     if (decision.allowed) continue;
     const reason:

@@ -1264,6 +1264,7 @@ function withCredentialRevocationWrites<
           for (const row of pendingRows) {
             if (row.credentialType !== "api_key") continue;
             const requiredAccessInput = {
+              origin: row.origin,
               requestedByPersonId: row.requestedByPersonId,
               credentialType: "api_key" as const,
               credentialId: row.credentialId,
@@ -1282,13 +1283,19 @@ function withCredentialRevocationWrites<
             const beforeDecision = await evaluateActionRequiredAccess(
               tx,
               requiredAccessInput,
-              { apiKeyPermissions: before.permissions },
+              {
+                apiKeyPermissions: before.permissions,
+                ignoreTemporaryMcpGatesForLifecycleInvalidation: true,
+              },
             );
             if (!beforeDecision.allowed) continue;
             const afterDecision = await evaluateActionRequiredAccess(
               tx,
               requiredAccessInput,
-              { apiKeyPermissions: permissionsAfter },
+              {
+                apiKeyPermissions: permissionsAfter,
+                ignoreTemporaryMcpGatesForLifecycleInvalidation: true,
+              },
             );
             const reason =
               afterDecision.failure === "reach"

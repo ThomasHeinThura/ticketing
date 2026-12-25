@@ -25,6 +25,8 @@ const SERVER_KINDS = [
   { action: "mcp_destructive", targetType: "approval_decision" },
   { action: "mcp_destructive", targetType: "import_chunk" },
   { action: "mcp_destructive", targetType: "import_run" },
+  { action: "mcp_destructive", targetType: "workspace_member_add" },
+  { action: "mcp_destructive", targetType: "workspace_invitation" },
   { action: "mcp_destructive", targetType: "work_item_bulk_assign" },
 ];
 
@@ -60,6 +62,18 @@ describe("pending action labels", () => {
       "saved-views",
       "saved-view",
       "saved-view-count",
+    ]);
+  });
+
+  it("refreshes workspace membership and invitation lists after approval", () => {
+    expect(PENDING_ACTION_TARGET_QUERY_PREFIXES.workspace_member_add).toEqual([
+      "workspace-users",
+      "active-workspace-users",
+      "workspace-members",
+    ]);
+    expect(PENDING_ACTION_TARGET_QUERY_PREFIXES.workspace_invitation).toEqual([
+      "workspace-invites",
+      "workspace-users",
     ]);
   });
 });

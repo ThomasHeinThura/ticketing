@@ -520,9 +520,13 @@ const routes = apiRouter()
           userId: schema.sessionTable.userId,
         });
       // Audited grant revocation first: the key delete below would otherwise cascade it silently.
-      invalidation.auditFailures += (
-        await revokeAllGrantsForUserIn(tx, id, "deactivation")
-      ).auditFailures;
+      const revokedGrants = await revokeAllGrantsForUserIn(
+        tx,
+        id,
+        "deactivation",
+      );
+      invalidation.auditFailures +=
+        revokedGrants.auditFailures + revokedGrants.pendingActionAuditFailures;
       await tx
         .delete(schema.apikeyTable)
         .where(eq(schema.apikeyTable.referenceId, id));

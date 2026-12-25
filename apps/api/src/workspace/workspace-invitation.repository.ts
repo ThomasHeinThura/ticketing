@@ -1,6 +1,7 @@
 import { and, count, eq, gt } from "drizzle-orm";
 import db, { schema } from "../database";
 import type { Executor } from "../database/executor";
+import { dbClockUtc } from "../utils/db-time";
 
 /** The workspace role named by a manager invitation, scoped to that workspace. */
 export async function findWorkspaceInvitationRole(
@@ -94,11 +95,29 @@ export async function refreshWorkspaceInvitation(
   expiresAt: Date,
   role: string,
   inviterId: string,
+  requirePending = false,
 ) {
+  if (requirePending) {
+    await executor
+      .select({ id: schema.invitationTable.id })
+      .from(schema.invitationTable)
+      .where(eq(schema.invitationTable.id, invitationId))
+      .for("update");
+  }
   return await executor
     .update(schema.invitationTable)
     .set({ expiresAt, role, inviterId })
-    .where(eq(schema.invitationTable.id, invitationId))
+    .where(
+      and(
+        eq(schema.invitationTable.id, invitationId),
+        ...(requirePending
+          ? [
+              eq(schema.invitationTable.status, "pending"),
+              gt(schema.invitationTable.expiresAt, dbClockUtc()),
+            ]
+          : []),
+      ),
+    )
     .returning();
 }
 

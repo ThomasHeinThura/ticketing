@@ -5,9 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  evaluateApprovedBreaksAgainstRelease,
   githubRepositoryFromOrigin,
   hasStableV2Release,
   isMissingBaseFileError,
+  latestStableV2ReleaseTag,
   oasdiffAssetFor,
   oasdiffExitError,
   parseApprovedBreaks,
@@ -19,8 +21,10 @@ import {
   readBaseApprovedBreaks,
   readBaseApprovedRedoclyFindings,
   readGitFile,
+  readReleaseOpenApiSpec,
   redoclyApprovedFindingIdentity,
   stableV2ReleaseExists,
+  stableV2ReleaseTag,
   unapprovedProblems,
 } from "./test-contract.mjs";
 
@@ -370,6 +374,318 @@ test("empty release pages yield no stable release; malformed metadata fails clos
   assert.throws(() => hasStableV2Release("v2.0.0\tfalse\tnull\n"), /malformed/);
   assert.throws(() => hasStableV2Release("null\tfalse\tfalse\n"), /malformed/);
   assert.throws(() => hasStableV2Release("\tfalse\tfalse\n"), /malformed/);
+});
+
+test("latestStableV2ReleaseTag picks the highest published v2+ semver tag", () => {
+  assert.equal(
+    latestStableV2ReleaseTag(
+      [
+        "v1.9.9\tfalse\tfalse",
+        "v2.0.0\tfalse\tfalse",
+        "v2.10.0\tfalse\ttrue",
+        "v2.3.0\ttrue\tfalse",
+        "v2.1.2\tfalse\tfalse",
+        "v2.1.10\tfalse\tfalse",
+        "v2.2.0-rc.1\tfalse\tfalse",
+      ].join("\n"),
+    ),
+    "v2.1.10",
+  );
+  assert.equal(latestStableV2ReleaseTag("v1.9.9\tfalse\tfalse\n"), null);
+});
+
+test("stableV2ReleaseTag returns both the repository and selected release tag", async () => {
+  const runner = (command) =>
+    command === "git"
+      ? { status: 0, stdout: "https://github.com/owner/repo", stderr: "" }
+      : { status: 0, stdout: "v2.0.0\tfalse\tfalse\n", stderr: "" };
+  assert.deepEqual(await stableV2ReleaseTag(runner), {
+    repository: "owner/repo",
+    tag: "v2.0.0",
+  });
+});
+
+test("readReleaseOpenApiSpec verifies refs/tags/<tag> object ids, resolves GitHub tag commits, and fails closed", async () => {
+  const localTagOid = "d".repeat(40);
+  const seenRefs = [];
+  const seenShowRef = [];
+  assert.equal(
+    await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitRunner: (cmd, args) => {
+        seenShowRef.push([cmd, args]);
+        return { status: 0, stdout: `${localTagOid}\n`, stderr: "" };
+      },
+      gitReader: async (ref) => {
+        seenRefs.push(ref);
+        return {
+          status: 0,
+          stdout: '{"openapi":"3.1.0"}',
+          stderr: "",
+        };
+      },
+      runner: () => {
+        throw new Error("gh should not run when local tag exists");
+      },
+    }),
+    '{"openapi":"3.1.0"}',
+  );
+  assert.deepEqual(seenShowRef, [
+    ["git", ["show-ref", "--verify", "--hash", "refs/tags/v2.0.0"]],
+  ]);
+  assert.deepEqual(seenRefs, [localTagOid]);
+
+  const missingLocal = () => ({
+    status: 128,
+    stdout: "",
+    stderr: "fatal: 'refs/tags/v2.0.0' - not a valid ref",
+  });
+  const commitSha = "a".repeat(40);
+  const tagSha = "b".repeat(40);
+  const ghLightweight = [];
+  assert.equal(
+    await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitRunner: missingLocal,
+      runner: (command, args) => {
+        ghLightweight.push([command, args]);
+        if (args.includes("repos/owner/repo/git/ref/tags/v2.0.0")) {
+          return {
+            status: 0,
+            stdout: JSON.stringify({
+              object: { type: "commit", sha: commitSha },
+            }),
+            stderr: "",
+          };
+        }
+        return { status: 0, stdout: '{"openapi":"3.1.0"}', stderr: "" };
+      },
+    }),
+    '{"openapi":"3.1.0"}',
+  );
+  assert.equal(ghLightweight.length, 2);
+  assert.ok(
+    ghLightweight[1][1].some((arg) =>
+      arg.endsWith(`contents/tests/api-contract/openapi.json?ref=${commitSha}`),
+    ),
+  );
+
+  const ghAnnotated = [];
+  assert.equal(
+    await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitRunner: missingLocal,
+      runner: (command, args) => {
+        ghAnnotated.push([command, args]);
+        if (args.includes("repos/owner/repo/git/ref/tags/v2.0.0")) {
+          return {
+            status: 0,
+            stdout: JSON.stringify({
+              object: { type: "tag", sha: tagSha },
+            }),
+            stderr: "",
+          };
+        }
+        if (args.includes(`repos/owner/repo/git/tags/${tagSha}`)) {
+          return {
+            status: 0,
+            stdout: JSON.stringify({
+              object: { type: "commit", sha: commitSha },
+            }),
+            stderr: "",
+          };
+        }
+        return { status: 0, stdout: '{"openapi":"3.1.0"}', stderr: "" };
+      },
+    }),
+    '{"openapi":"3.1.0"}',
+  );
+  assert.equal(ghAnnotated.length, 3);
+  assert.ok(
+    ghAnnotated[2][1].some((arg) =>
+      arg.endsWith(`contents/tests/api-contract/openapi.json?ref=${commitSha}`),
+    ),
+  );
+
+  const makeChainRunner = (hops) => {
+    const shas = Array.from({ length: hops }, (_, i) =>
+      String(i + 1).repeat(40),
+    );
+    return (_command, args) => {
+      if (args.includes("repos/owner/repo/git/ref/tags/v2.0.0")) {
+        return {
+          status: 0,
+          stdout: JSON.stringify({ object: { type: "tag", sha: shas[0] } }),
+          stderr: "",
+        };
+      }
+      for (let i = 0; i < hops; i += 1) {
+        if (args.includes(`repos/owner/repo/git/tags/${shas[i]}`)) {
+          return {
+            status: 0,
+            stdout: JSON.stringify({
+              object:
+                i === hops - 1
+                  ? { type: "commit", sha: commitSha }
+                  : { type: "tag", sha: shas[i + 1] },
+            }),
+            stderr: "",
+          };
+        }
+      }
+      return { status: 0, stdout: '{"openapi":"chain-ok"}', stderr: "" };
+    };
+  };
+  assert.equal(
+    await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitRunner: missingLocal,
+      runner: makeChainRunner(4),
+    }),
+    '{"openapi":"chain-ok"}',
+  );
+  await assert.rejects(
+    () =>
+      readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+        gitRunner: missingLocal,
+        runner: makeChainRunner(5),
+      }),
+    /exceeded maximum dereference depth/,
+  );
+
+  await assert.rejects(
+    () =>
+      readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+        gitRunner: missingLocal,
+        runner: () => ({
+          status: 0,
+          stdout: JSON.stringify({
+            object: { type: "commit", sha: "not-a-sha" },
+          }),
+          stderr: "",
+        }),
+      }),
+    /malformed release tag target/,
+  );
+  await assert.rejects(
+    () =>
+      readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+        gitRunner: missingLocal,
+        runner: () => ({ status: 1, stdout: "", stderr: "not found" }),
+      }),
+    /could not resolve release tag/,
+  );
+  await assert.rejects(
+    () =>
+      readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+        gitRunner: () => ({
+          status: 128,
+          stdout: "",
+          stderr: "fatal: corrupt object database",
+        }),
+        runner: () => ({
+          status: 0,
+          stdout: '{"openapi":"3.1.0"}',
+          stderr: "",
+        }),
+      }),
+    /could not verify local release tag/,
+  );
+});
+
+test("readReleaseOpenApiSpec ignores decoy branches and reads real annotated tags", async () => {
+  const cwd = await fs.mkdtemp(
+    path.join(os.tmpdir(), "taskdesk-tag-branch-contract-"),
+  );
+  try {
+    const gitRun = (cmd, args) =>
+      spawnSync(cmd, args, {
+        cwd,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    const git = (...args) => {
+      const result = gitRun("git", args);
+      assert.equal(result.status, 0, result.stderr);
+    };
+    git("init", "-b", "v2.0.0");
+    git("config", "user.email", "test@example.invalid");
+    git("config", "user.name", "Test");
+    await fs.mkdir(path.join(cwd, "tests/api-contract"), { recursive: true });
+    await fs.writeFile(
+      path.join(cwd, "tests/api-contract/openapi.json"),
+      '{"openapi":"branch-fake"}',
+    );
+    git("add", "tests/api-contract/openapi.json");
+    git("commit", "-m", "branch decoy");
+    git("branch", "refs/tags/v2.0.0");
+
+    const commitSha = "c".repeat(40);
+    const ghCalls = [];
+    const doc = await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitRunner: gitRun,
+      gitReader: (ref, file) => readGitFile(ref, file, cwd),
+      runner: (_command, args) => {
+        ghCalls.push(args);
+        if (args.includes("repos/owner/repo/git/ref/tags/v2.0.0")) {
+          return {
+            status: 0,
+            stdout: JSON.stringify({
+              object: { type: "commit", sha: commitSha },
+            }),
+            stderr: "",
+          };
+        }
+        return {
+          status: 0,
+          stdout: '{"openapi":"tag-real"}',
+          stderr: "",
+        };
+      },
+    });
+    assert.equal(doc, '{"openapi":"tag-real"}');
+    assert.equal(ghCalls.length, 2);
+
+    await fs.writeFile(
+      path.join(cwd, "tests/api-contract/openapi.json"),
+      '{"openapi":"annotated-tag-real"}',
+    );
+    git("add", "tests/api-contract/openapi.json");
+    git("commit", "-m", "release commit");
+    git("tag", "-a", "v2.0.0", "-m", "release");
+
+    const taggedDoc = await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitRunner: gitRun,
+      gitReader: (ref, file) => readGitFile(ref, file, cwd),
+      runner: () => {
+        throw new Error("gh should not run when annotated tag exists");
+      },
+    });
+    assert.equal(taggedDoc, '{"openapi":"annotated-tag-real"}');
+  } finally {
+    await fs.rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("evaluateApprovedBreaksAgainstRelease blocks shipped breaks and allows unreleased-only entries", () => {
+  assert.equal(
+    evaluateApprovedBreaksAgainstRelease({
+      approvedBreaksCount: 1,
+      releaseTag: "v2.0.0",
+      releaseFindings: [],
+    }),
+    null,
+  );
+  const blocked = evaluateApprovedBreaksAgainstRelease({
+    approvedBreaksCount: 1,
+    releaseTag: "v2.0.0",
+    releaseFindings: [
+      {
+        operation: "POST /workspace/{workspaceId}/invitations",
+        rule: "response-success-status-removed",
+        fingerprint: "791a996efa56",
+        raw: { text: "removed 201" },
+      },
+    ],
+  });
+  assert.match(blocked ?? "", /breaks published stable release v2\.0\.0/);
+  assert.match(blocked ?? "", /response-success-status-removed/);
 });
 
 test("stableV2ReleaseExists uses the origin repository and paginated releases endpoint", async () => {

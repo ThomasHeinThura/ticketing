@@ -5166,6 +5166,7 @@
 		"emailMismatch": "Το ακριβές τρέχον email δεν ταιριάζει. Το αίτημα παραμένει σε εκκρεμότητα.",
 		"staleApproval": "Ο λογαριασμός ή η έγκριση άλλαξαν. Φορτώστε ξανά για να δείτε την τρέχουσα κατάστασή του.",
 		"approvalFailed": "Δεν ήταν δυνατή η ολοκλήρωση της έγκρισης. Επαληθεύστε τα στοιχεία σας και δοκιμάστε ξανά.",
+		"rateLimited": "Υπερβολικά πολλά αιτήματα. Περιμένετε {{seconds}} δευτερόλεπτα και δοκιμάστε ξανά.",
 		"requestFreshDeactivation": "Αυτό το αίτημα δεν είναι πλέον ενεργό. Επιστρέψτε στους Χρήστες για να ελέγξετε το τρέχον email λογαριασμού και να ζητήσετε νέα έγκριση απενεργοποίησης.",
 		"openUsers": "Άνοιγμα χρηστών",
 		"copy": {
@@ -5386,6 +5387,27 @@
 			"succeeded_one": "{{count}} {{term_work_item_one}} assigned",
 			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
 			"targets": "Exact {{term_work_item_other}} selected for assignment"
+		},
+		"workspaceAccess": {
+			"rateLimited": "Υπερβολικά πολλές προσκλήσεις. Περιμένετε {{seconds}} δευτερόλεπτα και δοκιμάστε ξανά.",
+			"addAction": "Add workspace member",
+			"addSummary": "Add {{name}} ({{email}}) as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
+			"alreadyMember": "This user is already a workspace member. Cancel this request; no change was made.",
+			"approveAdd": "Approve and add member",
+			"approveInvitation": "Approve and send invitation",
+			"authorityChanged": "Your current permissions no longer allow this change. Ask a workspace admin to review the role assignment.",
+			"disposableEmail": "Invitations to disposable email addresses are not allowed. Cancel this request and invite a different address.",
+			"guestInvitationForbidden": "Guest accounts cannot send workspace invitations. Use a staff account.",
+			"hidden": "Workspace access details are unavailable. Reload the request or ask the requester to create a new one.",
+			"invitationAction": "Invite workspace member",
+			"invitationAlreadyPending": "A pending invitation already exists for this email. Cancel this request or manage the invitation from Workspace members.",
+			"invitationLimitReached": "The workspace reached its pending invitation limit. Resolve an existing invitation before trying again.",
+			"invitationSummary": "Invite {{email}} as {{role}} to {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
+			"ownerRoleUnavailable": "Workspace ownership cannot be assigned through this approval.",
+			"rankChanged": "Your role can no longer assign this role. Ask a workspace admin to review your permissions.",
+			"resendSummary": "Resend the invitation to {{email}} as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
+			"roleUnavailable": "The requested workspace role is no longer available. Cancel this request and ask the requester to create a new one.",
+			"userUnavailable": "The selected user no longer exists. Cancel this request and choose another user."
 		}
 	},
 	"intake": {

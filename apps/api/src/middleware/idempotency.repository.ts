@@ -35,7 +35,7 @@ export async function completeIdempotentWrite(
   tx: Executor,
   reservation: IdempotentWriteReservation | undefined,
   result: unknown,
-  status: 200 | 201 = 200,
+  status: 200 | 201 | 202 = 200,
 ) {
   if (!reservation) return;
   const body = JSON.stringify(result);

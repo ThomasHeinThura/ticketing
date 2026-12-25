@@ -66,21 +66,6 @@ export const invitedWorkspaceMemberSchema = z
   })
   .openapi("InvitedWorkspaceMember");
 
-export const remoteInvitedWorkspaceMemberSchema = z
-  .object({
-    email: z.string(),
-    role: z.string().nullable(),
-    status: z.string(),
-    expiresAt: responseTimestamp,
-    createdAt: responseTimestamp,
-    inviterId: z.string(),
-    delivered: z.boolean().openapi({
-      description:
-        "Whether the invitation email was handed to the configured mail provider.",
-    }),
-  })
-  .openapi("RemoteInvitedWorkspaceMember");
-
 export const workspaceInvitationCopiedLinkSchema = z
   .object({
     link: z.string(),

@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
+import { makeInProcessFetch } from "../../apps/api/src/mcp-oauth/in-process-fetch";
 import { registeredDeletionFingerprint } from "../../apps/api/src/pending-action/click-deletion-executor";
 import { approveRegisteredDeletion } from "../../apps/api/src/pending-action/deletion-targets";
 import { createPendingAction } from "../../apps/api/src/pending-action/service";
@@ -22,6 +23,7 @@ import {
   grantProjectManageAccess,
   requireRow,
 } from "./helpers/fixtures";
+import { connect, enableRemoteMcp } from "./helpers/mcp-remote";
 import { enableSecurityConfirmation } from "./helpers/step-up";
 
 /**
@@ -480,6 +482,55 @@ describe("workspace deletion through a typed-name pending action", () => {
         .where(eq(schema.workspaceTable.id, workspaceId)),
     ).toHaveLength(0);
     expect((await pending(action.pendingActionId)).state).toBe("executed");
+  });
+
+  it("invalidates an MCP workspace-access action when the workspace is deleted", async () => {
+    await enableRemoteMcp();
+    const f = await fixture("owner");
+    const target = await createWorkspaceMember({ role: "member" });
+    const token = await connect(
+      f.app,
+      { userId: f.member.user.id, personId: f.person.id },
+      ["workspace:manage_members"],
+    );
+    const grant = requireRow(
+      await db
+        .select()
+        .from(schema.oauthGrantTable)
+        .where(eq(schema.oauthGrantTable.id, token.grantId)),
+      "grant",
+    );
+    const remote = makeInProcessFetch(f.app, {
+      keyId: grant.apiKeyId,
+      grantId: grant.id,
+      clientId: grant.clientId,
+      clientIp: "127.0.0.1",
+    });
+    const request = await remote(
+      `http://taskdesk.test/api/workspace/${f.member.workspace.id}/members`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": randomUUID(),
+        },
+        body: JSON.stringify({ userId: target.user.id, role: "member" }),
+      },
+    );
+    expect(request.status, await request.clone().text()).toBe(202);
+    const access = (await request.json()) as { pendingActionId: string };
+    mockAuthenticatedSession(f.member.user);
+    const response = await f.app.request(
+      `/api/workspace/${f.member.workspace.id}`,
+      { method: "DELETE" },
+    );
+    expect(response.status).toBe(202);
+    const action = (await response.json()) as { pendingActionId: string };
+    const proof = await f.proof(action.pendingActionId);
+    await approveRegisteredDeletion(
+      f.approval(action.pendingActionId, f.member.workspace.name, proof),
+    );
+    expect((await pending(access.pendingActionId)).state).toBe("invalidated");
   });
 
   it("cancellation preserves the workspace", async () => {

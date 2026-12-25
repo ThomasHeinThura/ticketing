@@ -140,6 +140,43 @@ describe("approveOwnPendingAction", () => {
   });
 });
 
+it("preserves the invitation approval retry delay", async () => {
+  mocks.approvePost.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        code: "invitation_rate_limited",
+        message: "Too many requests. Please try again later.",
+      }),
+      {
+        status: 429,
+        headers: { "Retry-After": "45" },
+      },
+    ),
+  );
+  const error = await approveOwnPendingAction({ id: "pa-1" }).catch(
+    (cause) => cause,
+  );
+  expect(error).toBeInstanceOf(PendingActionStepUpError);
+  expect(error).toMatchObject({
+    code: "invitation_rate_limited",
+    retryAfterSeconds: 45,
+  });
+});
+
+it("preserves the retry delay for other rate-limited approvals", async () => {
+  mocks.approvePost.mockResolvedValueOnce(
+    new Response(JSON.stringify({ message: "rate limited" }), {
+      status: 429,
+      headers: { "Retry-After": "45" },
+    }),
+  );
+  const error = await approveOwnPendingAction({ id: "pa-1" }).catch(
+    (cause) => cause,
+  );
+  expect(error).toBeInstanceOf(PendingActionStepUpError);
+  expect(error).toMatchObject({ code: null, retryAfterSeconds: 45 });
+});
+
 describe("approveOwnPendingAction role refusals", () => {
   it("keeps the role code and body of a 409 refusal", async () => {
     const body = {
@@ -153,6 +190,39 @@ describe("approveOwnPendingAction role refusals", () => {
     const error = await approveOwnPendingAction({ id: "pa-1" }).catch((e) => e);
     expect(error).toBeInstanceOf(PendingActionRefusal);
     expect(error).toMatchObject({ status: 409, code: "role_in_use", body });
+  });
+
+  it("keeps a rank refusal code from the workspace-access executor", async () => {
+    const body = {
+      error: "rank_guard",
+      message: "The role is above the current authority.",
+    };
+    mocks.approvePost.mockResolvedValue(
+      new Response(JSON.stringify(body), { status: 403 }),
+    );
+    const error = await approveOwnPendingAction({ id: "pa-1" }).catch((e) => e);
+    expect(error).toBeInstanceOf(PendingActionRefusal);
+    expect(error).toMatchObject({ status: 403, code: "rank_guard", body });
+  });
+
+  it("keeps a workspace-access conflict code and excludes its email from the message", async () => {
+    const body = {
+      error: "workspace_invitation_already_pending",
+      message: "A pending invitation already exists for this email.",
+    };
+    mocks.approvePost.mockResolvedValue(
+      new Response(JSON.stringify(body), { status: 409 }),
+    );
+    const error = await approveOwnPendingAction({ id: "pa-1" }).catch((e) => e);
+    expect(error).toBeInstanceOf(PendingActionRefusal);
+    expect(error).toMatchObject({
+      status: 409,
+      code: "workspace_invitation_already_pending",
+      body,
+    });
+    expect((error as Error).message).toBe(
+      "Unable to approve this pending action",
+    );
   });
 
   it("leaves other 409s as plain HttpErrors", async () => {

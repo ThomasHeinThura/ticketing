@@ -2995,6 +2995,8 @@ The MCP server exposes no HTTP API of its own. The tool → route table below is
 | `add_label` | `PATCH /api/work-items/{key}` | `work_item:update` |
 | `create_relation` | `POST /api/work-items/{key}/relations` | `work_item:update` |
 | `create_submission` | `POST /api/submissions` | `intake:triage` (staff-side creation on a customer's behalf) |
+| `add_workspace_member` | `POST /api/workspace/{workspaceId}/members` → remote OAuth MCP `202` pending action; browser session remains immediate | `workspace:manage_members` and legacy `member:create`; only the requester approves |
+| `invite_workspace_member` | `POST /api/workspace/{workspaceId}/invitations` → remote OAuth MCP `202` pending action; browser session remains immediate | `member:invite` and legacy `invitation:create`; rate and abuse gates apply |
 | `decide_approval` | `POST /api/approvals/{id}/decide` → `202` pending action (`MC-7`, `PA-14`) | `approval:decide`; approved by the owner in the UI |
 | `log_time` / `list_time_activities` | `POST /api/time-entries`, `GET /api/time-activities` | `time_entry:create` |
 | `delete_work_item` | `DELETE /api/work-items/{key}` → `202` pending action | `work_item:delete`; approved by the owner in the UI (`PA-1`–`PA-6`) |
@@ -3011,6 +3013,18 @@ The MCP server exposes no HTTP API of its own. The tool → route table below is
 `idempotency_key` (`key`, `person_id`, `request_hash`, `response jsonb`, `status_code`,
 `expires_at` — 24h TTL swept by `session-cleanup`), and `import_run` (`plugin_id = 'import.mcp'`).
 See [data-model.md](data-model.md).
+
+Remote OAuth `add_workspace_member` and `invite_workspace_member` requests create click-level
+pending actions; they do not add a member, create an invitation, or send email before approval.
+Only the requester can read or approve them. At request and approval, TaskDesk checks the
+requester's current authority, workspace reach, role rank and the originating OAuth grant and
+live key scope. Execution uses the approver's current session authority and takes locks in this
+order: pending-action lifecycle, membership, then role. Invitation rate and abuse checks still
+run at request and approval. The invitation email stays in the pending-action payload and
+requester-only summary; it must not appear in events, audit rows, logs or errors. Invitation
+`targetIds` are workspace-first, with the second ID set to the SHA-256 of the trimmed,
+lowercased email. Idempotency receipts omit the email; a replay rechecks authority and returns
+the existing pending action without executing it again.
 
 <a id="mcp-server-screens"></a>
 ### Screens

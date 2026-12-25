@@ -39,8 +39,10 @@ function toSettings(row: McpOAuthSettingsRow): McpOAuthSettings {
 }
 
 /** Throws when the row cannot be read; admin routes use it so defaults are never shown as real. */
-export async function readMcpOAuthSettings(): Promise<McpOAuthSettings> {
-  const row = await readMcpOAuthSettingsRow();
+export async function readMcpOAuthSettings(
+  executor?: Executor,
+): Promise<McpOAuthSettings> {
+  const row = await readMcpOAuthSettingsRow(executor);
   if (!row) throw new Error("instance settings unavailable");
   return toSettings(row);
 }

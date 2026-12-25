@@ -1,4 +1,4 @@
-import type { Executor } from "../database/executor";
+import type { Transaction } from "../database/executor";
 import type { McpOAuthAuditActor } from "./audit";
 import {
   deleteAllPendingAuthorizations,
@@ -33,13 +33,14 @@ const STORED_REASON: Record<
 };
 
 async function revokeIds(
-  tx: Executor,
+  tx: Transaction,
   ids: string[],
   reason: PersonRevokeReason | InstanceRevokeReason,
   actor?: McpOAuthAuditActor,
 ) {
   let count = 0;
   let auditFailures = 0;
+  let pendingActionAuditFailures = 0;
   for (const id of ids) {
     const r = await revokeGrantIn(
       tx,
@@ -51,8 +52,9 @@ async function revokeIds(
     );
     if (r.revoked) count += 1;
     if (r.auditFailed) auditFailures += 1;
+    pendingActionAuditFailures += r.pendingActionAuditFailures;
   }
-  return { count, auditFailures };
+  return { count, auditFailures, pendingActionAuditFailures };
 }
 
 /**
@@ -60,7 +62,7 @@ async function revokeIds(
  * rolls the caller's change back. The caller alerts on `auditFailures` after it commits.
  */
 export async function revokeAllGrantsForPersonIn(
-  tx: Executor,
+  tx: Transaction,
   personId: string,
   reason: PersonRevokeReason,
 ) {
@@ -72,23 +74,25 @@ export async function revokeAllGrantsForPersonIn(
 
 /** Same, for the person (if any) behind a Better Auth user id. */
 export async function revokeAllGrantsForUserIn(
-  tx: Executor,
+  tx: Transaction,
   userId: string,
   reason: PersonRevokeReason,
 ) {
   let count = 0;
   let auditFailures = 0;
+  let pendingActionAuditFailures = 0;
   for (const personId of await listPersonIdsForUser(tx, userId)) {
     const r = await revokeAllGrantsForPersonIn(tx, personId, reason);
     count += r.count;
     auditFailures += r.auditFailures;
+    pendingActionAuditFailures += r.pendingActionAuditFailures;
   }
-  return { count, auditFailures };
+  return { count, auditFailures, pendingActionAuditFailures };
 }
 
 /** Instance-wide, in one transaction: the kill switch never leaves a half-revoked set. */
 export async function revokeAllGrantsForInstanceIn(
-  tx: Executor,
+  tx: Transaction,
   reason: InstanceRevokeReason,
   actor?: McpOAuthAuditActor,
 ) {

@@ -38,10 +38,10 @@ export async function lockMcpOAuthSettingsRow(
   return row;
 }
 
-export async function readMcpOAuthSettingsRow(): Promise<
-  McpOAuthSettingsRow | undefined
-> {
-  const [row] = await db
+export async function readMcpOAuthSettingsRow(
+  executor: Executor = db,
+): Promise<McpOAuthSettingsRow | undefined> {
+  const [row] = await executor
     .select(settingsColumns())
     .from(instanceSettingTable)
     .where(eq(instanceSettingTable.id, "singleton"))

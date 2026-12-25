@@ -54,6 +54,8 @@ import {
   createPendingActionProof,
   getOwnPendingAction,
   type OwnPendingAction,
+  PendingActionRefusal,
+  PendingActionStepUpError,
   sendPendingActionEmailOtp,
 } from "@/fetchers/pending-actions";
 import { instanceUsersKey } from "@/hooks/queries/god-mode/use-instance-users";
@@ -224,12 +226,40 @@ export function approvalErrorKey(
   cause: unknown,
   isRegisteredTypedName: boolean,
 ): string {
+  if (cause instanceof PendingActionRefusal) {
+    const workspaceAccessMessages: Record<string, string> = {
+      rank_guard: "pendingActions:workspaceAccess.rankChanged",
+      beyond_own_authority: "pendingActions:workspaceAccess.authorityChanged",
+      owner_role_not_assignable:
+        "pendingActions:workspaceAccess.ownerRoleUnavailable",
+      workspace_role_not_found:
+        "pendingActions:workspaceAccess.roleUnavailable",
+      workspace_user_already_member:
+        "pendingActions:workspaceAccess.alreadyMember",
+      workspace_invitation_already_pending:
+        "pendingActions:workspaceAccess.invitationAlreadyPending",
+      workspace_invitation_limit_reached:
+        "pendingActions:workspaceAccess.invitationLimitReached",
+      target_user_not_found: "pendingActions:workspaceAccess.userUnavailable",
+      guest_invitation_forbidden:
+        "pendingActions:workspaceAccess.guestInvitationForbidden",
+      disposable_invitation_email:
+        "pendingActions:workspaceAccess.disposableEmail",
+    };
+    return (
+      workspaceAccessMessages[cause.code] ?? "pendingActions:approvalFailed"
+    );
+  }
   const status = cause instanceof HttpError ? cause.status : undefined;
   if (status === 400)
     return isRegisteredTypedName
       ? "pendingActions:registered.nameMismatch"
       : "pendingActions:emailMismatch";
-  if (status === 429) return "pendingActions:stepUp.attemptLimit";
+  if (status === 429)
+    return cause instanceof PendingActionStepUpError &&
+      cause.code === "invitation_rate_limited"
+      ? "pendingActions:workspaceAccess.rateLimited"
+      : "pendingActions:rateLimited";
   if (status === 403)
     return cause instanceof HttpError && cause.message === "step_up_unavailable"
       ? "pendingActions:stepUp.proofRejected"
@@ -697,6 +727,57 @@ export function PendingActionApproval({
           ),
         }
       : null;
+  const isWorkspaceAccess =
+    action.data.action === "mcp_destructive" &&
+    (action.data.targetType === "workspace_member_add" ||
+      action.data.targetType === "workspace_invitation") &&
+    action.data.confirmation === "click";
+  const workspaceAccessSummary = (() => {
+    const summary = action.data.summary;
+    if (
+      !isWorkspaceAccess ||
+      !summary ||
+      summary.redacted === true ||
+      summary.kind !== action.data.targetType ||
+      typeof summary.workspaceId !== "string" ||
+      action.data.targetIds[0] !== summary.workspaceId ||
+      action.data.targetWorkspaceId !== summary.workspaceId ||
+      typeof summary.workspaceName !== "string" ||
+      typeof summary.role !== "string"
+    )
+      return null;
+    if (
+      action.data.targetType === "workspace_member_add" &&
+      typeof summary.userId === "string" &&
+      action.data.targetIds[1] === summary.userId &&
+      typeof summary.name === "string" &&
+      typeof summary.email === "string"
+    )
+      return {
+        kind: "workspace_member_add" as const,
+        workspaceName: summary.workspaceName,
+        userId: summary.userId,
+        name: summary.name,
+        email: summary.email,
+        role: summary.role,
+      };
+    if (
+      action.data.targetType === "workspace_invitation" &&
+      typeof summary.email === "string" &&
+      summary.email.length > 0 &&
+      typeof summary.resend === "boolean"
+    )
+      return {
+        kind: "workspace_invitation" as const,
+        workspaceName: summary.workspaceName,
+        email: summary.email,
+        role: summary.role,
+        resend: summary.resend,
+      };
+    return null;
+  })();
+  const workspaceAccessRedacted =
+    isWorkspaceAccess && workspaceAccessSummary === null;
   const registeredName =
     registeredTarget &&
     action.data.summary?.redacted !== true &&
@@ -864,6 +945,7 @@ export function PendingActionApproval({
     !hardPurgeRedacted &&
     !importChunkRedacted &&
     !importRunRedacted &&
+    !workspaceAccessRedacted &&
     ((isDeactivationContract && email !== null) ||
       isRegisteredTypedName ||
       isHardPurgeTypedName ||
@@ -871,7 +953,8 @@ export function PendingActionApproval({
       isBulkDeletion ||
       isBulkAssign ||
       isImportChunk ||
-      isImportRun);
+      isImportRun ||
+      isWorkspaceAccess);
   const availableMethods = factor.data?.availableMethods ?? [];
   const effectiveMethod = method;
   const factorUnavailable =
@@ -886,6 +969,7 @@ export function PendingActionApproval({
     if (registeredRedacted) return;
     if (hardPurgeRedacted) return;
     if (bulkAssignRedacted) return;
+    if (workspaceAccessRedacted) return;
     if (isDeactivationContract && (!email || typedName !== email)) return;
     if (isRegisteredTypedName && typedName !== registeredName) return;
     if (isHardPurgeTypedName && typedName !== hardPurgeSummary?.label) return;
@@ -906,7 +990,8 @@ export function PendingActionApproval({
       !isBulkDeletion &&
       !isBulkAssign &&
       !isImportChunk &&
-      !isImportRun
+      !isImportRun &&
+      !isWorkspaceAccess
     )
       return;
     if (submittingRef.current || submitting || approvePendingForCurrent) return;
@@ -1111,6 +1196,10 @@ export function PendingActionApproval({
                 cause,
                 isRegisteredTypedName || isHardPurgeTypedName,
               ),
+              {
+                seconds:
+                  retryAfterFromError(cause) ?? DEFAULT_RATE_LIMIT_SECONDS,
+              },
             ),
       );
       setSecret("");
@@ -1266,9 +1355,15 @@ export function PendingActionApproval({
                     ? "tasksExtra:relations.removeRelation"
                     : "common:actions.delete",
                 )
-          : isBulkAssign
-            ? t("pendingActions:bulkAssign.approve")
-            : t("pendingActions:copy.a2b52d875e8b")}
+          : isWorkspaceAccess
+            ? t(
+                workspaceAccessSummary?.kind === "workspace_member_add"
+                  ? "pendingActions:workspaceAccess.approveAdd"
+                  : "pendingActions:workspaceAccess.approveInvitation",
+              )
+            : isBulkAssign
+              ? t("pendingActions:bulkAssign.approve")
+              : t("pendingActions:copy.a2b52d875e8b")}
       </Button>
       <Button
         variant="outline"
@@ -1339,6 +1434,7 @@ export function PendingActionApproval({
           (isClickContract ||
             isBulkDeletion ||
             isBulkAssign ||
+            isWorkspaceAccess ||
             isImportChunk ||
             isImportRun ||
             isRegisteredTypedName ||
@@ -1451,6 +1547,29 @@ export function PendingActionApproval({
             </div>
           ) : bulkAssignRedacted ? (
             t("pendingActions:bulkAssign.hidden")
+          ) : workspaceAccessSummary ? (
+            <p>
+              {workspaceAccessSummary.kind === "workspace_member_add"
+                ? t("pendingActions:workspaceAccess.addSummary", {
+                    name: workspaceAccessSummary.name,
+                    email: workspaceAccessSummary.email,
+                    role: workspaceAccessSummary.role,
+                    workspace: workspaceAccessSummary.workspaceName,
+                  })
+                : t(
+                    workspaceAccessSummary.resend
+                      ? "pendingActions:workspaceAccess.resendSummary"
+                      : "pendingActions:workspaceAccess.invitationSummary",
+                    {
+                      email: workspaceAccessSummary.email,
+                      role: workspaceAccessSummary.role,
+                      workspace: workspaceAccessSummary.workspaceName,
+                      resend: workspaceAccessSummary.resend,
+                    },
+                  )}
+            </p>
+          ) : workspaceAccessRedacted ? (
+            t("pendingActions:workspaceAccess.hidden")
           ) : attachmentSummary ? (
             <span>
               {attachmentSummary.key} · {attachmentSummary.title}
@@ -2217,7 +2336,11 @@ export function PendingActionApproval({
                                     DEFAULT_RATE_LIMIT_SECONDS,
                                 );
                                 setError(
-                                  t("pendingActions:stepUp.attemptLimit"),
+                                  t("pendingActions:rateLimited", {
+                                    seconds:
+                                      retryAfterFromError(err) ??
+                                      DEFAULT_RATE_LIMIT_SECONDS,
+                                  }),
                                 );
                               } else {
                                 setError(

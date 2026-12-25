@@ -4,6 +4,7 @@ import { portalForHost } from "../auth";
 import db from "../database";
 import { requireCurrentInstanceAdmin } from "../instance/require-instance-admin";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
+import { reportPendingActionAuditFailures } from "../pending-action/lifecycle-invalidation";
 import { setShadowLegacyAuthorization } from "../permissions/shadow-context";
 import { auditMcpOAuth, notifyAuditFailure } from "./audit";
 import {
@@ -202,15 +203,18 @@ export const mcpOAuthAdminApi = apiRouter()
     const result = await db.transaction(async (tx) => {
       if (!(await lockClient(tx, id, "update"))) return null;
       let auditFailed = false;
+      let pendingActionAuditFailures = 0;
       for (const grantId of await listActiveGrantIdsForClient(tx, id)) {
         const r = await revokeGrantIn(tx, grantId, "admin", actor);
         auditFailed = auditFailed || r.auditFailed;
+        pendingActionAuditFailures += r.pendingActionAuditFailures;
       }
       await deleteClient(id, tx);
-      return { auditFailed };
+      return { auditFailed, pendingActionAuditFailures };
     });
     if (!result) throw new HTTPException(404, { message: "Not Found" });
     await notifyAuditFailure(result.auditFailed);
+    await reportPendingActionAuditFailures(result.pendingActionAuditFailures);
     await notifyAuditFailure(
       await auditMcpOAuth(db, "client_deleted", {
         actor,

@@ -23,8 +23,11 @@ export async function findUserRole(userId: string) {
   return row;
 }
 
-export async function findUserIsAnonymous(userId: string) {
-  const [row] = await db
+export async function findUserIsAnonymous(
+  userId: string,
+  executor: Executor = db,
+) {
+  const [row] = await executor
     .select({ isAnonymous: schema.userTable.isAnonymous })
     .from(schema.userTable)
     .where(eq(schema.userTable.id, userId))

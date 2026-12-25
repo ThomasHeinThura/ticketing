@@ -2,7 +2,12 @@ import { HTTPException } from "hono/http-exception";
 import { requestAuditActor } from "../audit/controllers/audit-read-common";
 import db from "../database";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
+import {
+  lockPendingActionLifecycle,
+  reportPendingActionAuditFailures,
+} from "../pending-action/lifecycle-invalidation";
 import { mcpFeatureEnabled } from "../utils/mcp-feature-enabled";
+import { retryDatabaseDeadlock } from "../utils/retry-database-deadlock";
 import { requireAdmin } from "./admin";
 import { auditMcpOAuth, notifyAuditFailure } from "./audit";
 import { MCP_OAUTH_DEFAULTS } from "./config";
@@ -192,35 +197,53 @@ export const mcpOAuthSettingsApi = apiRouter()
     const actor = requestAuditActor(c);
     // The setting and the kill-switch revocation commit together, so switching back on can
     // never revive a grant that was live when it was switched off.
-    const result = await db.transaction(async (tx) => {
-      // Read under the exclusive lock so the audit before-snapshot cannot be stale.
-      const previous = await lockMcpOAuthSettings(tx, "update");
-      await updateMcpOAuthSettingsRow(tx, {
-        ...body,
-        allowedOrigins,
-        dcrAllowedHosts,
-      });
-      const revoked =
-        body.enabled === false
-          ? await revokeAllGrantsForInstanceIn(tx, "kill_switch", actor)
-          : { count: 0, auditFailures: 0 };
-      const auditFailed = await auditMcpOAuth(tx, "settings_updated", {
-        actor,
-        entityType: "oauth_settings",
-        entityId: "singleton",
-        after: {
-          previous,
-          changes: {
-            ...body,
-            ...(allowedOrigins ? { allowedOrigins } : {}),
-            ...(dcrAllowedHosts ? { dcrAllowedHosts } : {}),
+    const result = await retryDatabaseDeadlock(() =>
+      db.transaction(async (tx) => {
+        // Read under the exclusive lock so the audit before-snapshot cannot be stale.
+        const previous = await lockMcpOAuthSettings(tx, "update");
+        if (
+          (body.refreshIdleSec !== undefined &&
+            body.refreshIdleSec !== previous.refreshIdleSec) ||
+          (body.absoluteSec !== undefined &&
+            body.absoluteSec !== previous.absoluteSec)
+        )
+          await lockPendingActionLifecycle(tx);
+        await updateMcpOAuthSettingsRow(tx, {
+          ...body,
+          allowedOrigins,
+          dcrAllowedHosts,
+        });
+        const revoked =
+          body.enabled === false
+            ? await revokeAllGrantsForInstanceIn(tx, "kill_switch", actor)
+            : {
+                count: 0,
+                auditFailures: 0,
+                pendingActionAuditFailures: 0,
+              };
+        const auditFailed = await auditMcpOAuth(tx, "settings_updated", {
+          actor,
+          entityType: "oauth_settings",
+          entityId: "singleton",
+          after: {
+            previous,
+            changes: {
+              ...body,
+              ...(allowedOrigins ? { allowedOrigins } : {}),
+              ...(dcrAllowedHosts ? { dcrAllowedHosts } : {}),
+            },
+            grantsRevoked: revoked.count,
           },
-          grantsRevoked: revoked.count,
-        },
-      });
-      return { auditFailures: revoked.auditFailures, auditFailed };
-    });
+        });
+        return {
+          auditFailures: revoked.auditFailures,
+          pendingActionAuditFailures: revoked.pendingActionAuditFailures,
+          auditFailed,
+        };
+      }),
+    );
     await notifyAuditFailure(result.auditFailures > 0 || result.auditFailed);
+    await reportPendingActionAuditFailures(result.pendingActionAuditFailures);
     return c.json(await settingsDto(), 200);
   })
   .openapi(listGrantsRoute, async (c) => {
@@ -252,5 +275,6 @@ export const mcpOAuthSettingsApi = apiRouter()
       return { ...revoked, auditFailed };
     });
     await notifyAuditFailure(result.auditFailures > 0 || result.auditFailed);
+    await reportPendingActionAuditFailures(result.pendingActionAuditFailures);
     return c.json({ revoked: result.count }, 200);
   });

@@ -43,8 +43,11 @@ describe("S6a: native rate limit on POST /api/workspace/{id}/invitations", () =>
         owner.cookie,
       );
       statuses.push(response.status);
-      if (i === 10)
+      if (i === 10) {
         expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(0);
+        expect(response.headers.get("content-type")).toContain("text/plain");
+        expect(await response.clone().text()).toContain("Too many requests");
+      }
     }
 
     expect(statuses.slice(0, 10)).toEqual(Array(10).fill(200));

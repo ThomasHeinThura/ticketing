@@ -15,6 +15,20 @@ export const pendingActionApprovalContracts = [
   },
   {
     action: "mcp_destructive",
+    targetType: "workspace_member_add",
+    confirmationRequired: "click",
+    routeKey: "POST /api/workspace/{workspaceId}/members",
+    executor: "mcp_workspace_access",
+  },
+  {
+    action: "mcp_destructive",
+    targetType: "workspace_invitation",
+    confirmationRequired: "click",
+    routeKey: "POST /api/workspace/{workspaceId}/invitations",
+    executor: "mcp_workspace_access",
+  },
+  {
+    action: "mcp_destructive",
     targetType: "import_chunk",
     confirmationRequired: "typed_count_step_up",
     routeKey: "POST /api/imports/{id}/records",

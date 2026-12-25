@@ -27,6 +27,15 @@ vi.mock("../../../apps/api/src/mcp-oauth/audit", () => ({
 vi.mock("../../../apps/api/src/mcp-oauth/client.repository", () => ({
   findClient: vi.fn(async () => null),
 }));
+vi.mock("../../../apps/api/src/pending-action/lifecycle-invalidation", () => ({
+  lockPendingActionLifecycle: vi.fn(async () => {
+    calls.push("lock:lifecycle");
+  }),
+  reportPendingActionAuditFailures: vi.fn(),
+}));
+vi.mock("../../../apps/api/src/pending-action/credential-invalidation", () => ({
+  invalidatePendingActionsForCredential: vi.fn(async () => 0),
+}));
 vi.mock("../../../apps/api/src/mcp-oauth/tokens", () => ({
   hashToken: vi.fn(),
 }));
@@ -56,6 +65,9 @@ describe("revokeGrantIn lock order", () => {
   it("locks the api key row before the oauth_grant row", async () => {
     const result = await revokeGrantIn({} as never, "g1", "security");
     expect(result.revoked).toBe(true);
+    expect(calls.indexOf("lock:lifecycle")).toBeLessThan(
+      calls.indexOf("lock:apikey"),
+    );
     expect(calls.indexOf("lock:apikey")).toBeGreaterThanOrEqual(0);
     expect(calls.indexOf("lock:apikey")).toBeLessThan(
       calls.indexOf("lock:oauth_grant"),
@@ -66,6 +78,6 @@ describe("revokeGrantIn lock order", () => {
     grant.revokedAt = new Date();
     const result = await revokeGrantIn({} as never, "g1", "user");
     expect(result.revoked).toBe(false);
-    expect(calls).toEqual(["read:grant"]);
+    expect(calls).toEqual(["lock:lifecycle", "read:grant"]);
   });
 });

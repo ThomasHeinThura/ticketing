@@ -1,13 +1,9 @@
 import { createHash } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
+import type { Transaction } from "../../database/executor";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
-import type { IdempotentWriteReservation } from "../../middleware/idempotency";
-import {
-  completeIdempotentWrite,
-  updateCompletedIdempotentWriteBody,
-} from "../../middleware/idempotency.repository";
 import { sendNativeWorkspaceInvitationEmail } from "../../utils/send-workspace-invitation-email";
 import { MAX_PENDING_INVITATIONS_PER_WORKSPACE } from "../../utils/workspace-invitation-limits";
 import { roleGrantsOwner } from "../../utils/workspace-member-roles";
@@ -43,7 +39,7 @@ export type InviteWorkspaceMemberInput = {
   apiKeyId: string | null;
   traceId: string;
   resend?: boolean;
-  idempotentWriteReservation?: IdempotentWriteReservation;
+  expectedInvitationId?: string | null;
 };
 
 export type InvitedWorkspaceMember = {
@@ -56,6 +52,158 @@ export type InvitedWorkspaceMember = {
   inviterId: string;
   delivered: boolean;
 };
+
+type InviteEligibility = {
+  email: string;
+  inviteeHash: string;
+  role: string;
+  existingInvitation:
+    | Awaited<ReturnType<typeof findPendingWorkspaceInvitation>>[number]
+    | undefined;
+  now: Date;
+};
+
+export async function assertCanInviteWorkspaceMemberInTransaction(
+  tx: Transaction,
+  input: Pick<
+    InviteWorkspaceMemberInput,
+    "workspaceId" | "email" | "role" | "inviterId" | "resend"
+  >,
+): Promise<InviteEligibility> {
+  await lockWorkspaceRoleAssignment(tx, input.workspaceId);
+
+  const email = input.email.trim().toLowerCase();
+  const inviteeHash = createHash("sha256").update(email).digest("hex");
+  const [existingMember] = await findExistingWorkspaceMemberByEmail(
+    tx,
+    input.workspaceId,
+    email,
+  );
+  if (existingMember) throw new UserAlreadyMemberError();
+
+  const now = new Date();
+  const [existingInvitation] = await findPendingWorkspaceInvitation(
+    tx,
+    input.workspaceId,
+    email,
+    now,
+  );
+  if (existingInvitation && !input.resend)
+    throw new InvitationAlreadyPendingError();
+
+  const role =
+    input.role ?? (input.resend ? existingInvitation?.role : undefined);
+  if (!role) throw new HTTPException(400, { message: "A role is required" });
+  if (roleGrantsOwner(role)) throw new OwnerRoleNotAssignableHereError();
+  const [roleRow] = await findWorkspaceInvitationRole(
+    tx,
+    input.workspaceId,
+    role,
+  );
+  if (!roleRow) throw new WorkspaceRoleNotFoundError(role);
+  await assertMayAssignRole(tx, {
+    workspaceId: input.workspaceId,
+    actorUserId: input.inviterId,
+    targetRoleKey: role,
+  });
+
+  if (!existingInvitation) {
+    // Expired rows still occupy the ceiling until their status is resolved.
+    const [pendingCountRow] = await countPendingWorkspaceInvitations(
+      tx,
+      input.workspaceId,
+    );
+    if (
+      (pendingCountRow?.value ?? 0) >= MAX_PENDING_INVITATIONS_PER_WORKSPACE
+    ) {
+      throw new InvitationLimitReachedError(
+        MAX_PENDING_INVITATIONS_PER_WORKSPACE,
+      );
+    }
+  }
+
+  return { email, inviteeHash, role, existingInvitation, now };
+}
+
+export async function inviteWorkspaceMemberInTransaction(
+  tx: Transaction,
+  input: InviteWorkspaceMemberInput,
+): Promise<{
+  invitation: Omit<InvitedWorkspaceMember, "delivered">;
+  auditFailed: boolean;
+}> {
+  const { email, inviteeHash, role, existingInvitation, now } =
+    await assertCanInviteWorkspaceMemberInTransaction(tx, input);
+
+  if (
+    input.expectedInvitationId !== undefined &&
+    (existingInvitation?.id ?? null) !== input.expectedInvitationId
+  )
+    throw new HTTPException(409, { message: "pending_action_target_changed" });
+
+  const invitationLifetimeHours = await readInvitationLifetimeHours(tx);
+  const expiresAt = new Date(
+    now.getTime() + invitationLifetimeHours * 3_600_000,
+  );
+  let invitation: Omit<InvitedWorkspaceMember, "delivered">;
+  let auditFailed: boolean;
+  if (existingInvitation) {
+    const [updated] = await refreshWorkspaceInvitation(
+      tx,
+      existingInvitation.id,
+      expiresAt,
+      role,
+      input.inviterId,
+      input.expectedInvitationId !== undefined,
+    );
+    if (!updated) {
+      if (input.expectedInvitationId !== undefined)
+        throw new HTTPException(409, {
+          message: "pending_action_target_changed",
+        });
+      throw new Error("invitation update returned no row");
+    }
+    auditFailed = await appendAuditSavepoint(tx, {
+      actorId: input.inviterId,
+      actorType: input.actorType,
+      apiKeyId: input.apiKeyId,
+      traceId: input.traceId,
+      workspaceId: input.workspaceId,
+      action: "invitation.sent",
+      entityType: "invitation",
+      entityId: updated.id,
+      before: { role: existingInvitation.role },
+      after: { scope: "staff", inviteeHash, resend: true, role },
+    });
+    invitation = updated;
+  } else {
+    const [created] = await insertWorkspaceInvitation(tx, {
+      workspaceId: input.workspaceId,
+      email,
+      role,
+      status: "pending",
+      expiresAt,
+      createdAt: now,
+      inviterId: input.inviterId,
+    });
+    if (!created) throw new Error("invitation insert returned no row");
+    auditFailed = await appendAuditSavepoint(tx, {
+      actorId: input.inviterId,
+      actorType: input.actorType,
+      apiKeyId: input.apiKeyId,
+      traceId: input.traceId,
+      workspaceId: input.workspaceId,
+      action: "invitation.sent",
+      entityType: "invitation",
+      entityId: created.id,
+      before: null,
+      after: { scope: "staff", inviteeHash, resend: false, role },
+    });
+    invitation = created;
+  }
+
+  return { invitation, auditFailed };
+}
 
 /**
  * Invite a user, by email, into a workspace. Native replacement for
@@ -101,181 +249,9 @@ export type InvitedWorkspaceMember = {
 async function inviteWorkspaceMember(
   input: InviteWorkspaceMemberInput,
 ): Promise<InvitedWorkspaceMember> {
-  const email = input.email.trim().toLowerCase();
-  const inviteeHash = createHash("sha256").update(email).digest("hex");
-
-  const buildSecretFreeRemoteReceipt = (
-    saved: {
-      email: string;
-      role: string | null;
-      status: string;
-      expiresAt: Date;
-      createdAt: Date;
-      inviterId: string;
-    },
-    delivered: boolean,
-  ) => ({
-    email: saved.email,
-    role: saved.role,
-    status: saved.status,
-    expiresAt: saved.expiresAt.toISOString(),
-    createdAt: saved.createdAt.toISOString(),
-    inviterId: saved.inviterId,
-    delivered,
-  });
-
-  let invitation: Omit<InvitedWorkspaceMember, "delivered">;
-  let auditFailed: boolean;
-  try {
-    ({ invitation, auditFailed } = await db.transaction(async (tx) => {
-      await lockWorkspaceRoleAssignment(tx, input.workspaceId);
-
-      const [existingMember] = await findExistingWorkspaceMemberByEmail(
-        tx,
-        input.workspaceId,
-        email,
-      );
-      if (existingMember) {
-        throw new UserAlreadyMemberError();
-      }
-
-      const now = new Date();
-      const [existingInvitation] = await findPendingWorkspaceInvitation(
-        tx,
-        input.workspaceId,
-        email,
-        now,
-      );
-
-      if (existingInvitation && !input.resend) {
-        throw new InvitationAlreadyPendingError();
-      }
-      const role =
-        input.role ?? (input.resend ? existingInvitation?.role : undefined);
-      if (!role)
-        throw new HTTPException(400, { message: "A role is required" });
-      if (roleGrantsOwner(role)) throw new OwnerRoleNotAssignableHereError();
-      const [roleRow] = await findWorkspaceInvitationRole(
-        tx,
-        input.workspaceId,
-        role,
-      );
-      if (!roleRow) throw new WorkspaceRoleNotFoundError(role);
-      await assertMayAssignRole(tx, {
-        workspaceId: input.workspaceId,
-        actorUserId: input.inviterId,
-        targetRoleKey: role,
-      });
-
-      const invitationLifetimeHours = await readInvitationLifetimeHours(tx);
-      const expiresAt = new Date(
-        now.getTime() + invitationLifetimeHours * 3_600_000,
-      );
-
-      let saved: Omit<InvitedWorkspaceMember, "delivered">;
-      let txAuditFailed: boolean;
-      if (existingInvitation) {
-        const [updated] = await refreshWorkspaceInvitation(
-          tx,
-          existingInvitation.id,
-          expiresAt,
-          role,
-          input.inviterId,
-        );
-        if (!updated) {
-          throw new Error("invitation update returned no row");
-        }
-        txAuditFailed = await appendAuditSavepoint(tx, {
-          actorId: input.inviterId,
-          actorType: input.actorType,
-          apiKeyId: input.apiKeyId,
-          traceId: input.traceId,
-          workspaceId: input.workspaceId,
-          action: "invitation.sent",
-          entityType: "invitation",
-          entityId: updated.id,
-          before: { role: existingInvitation.role },
-          after: { scope: "staff", inviteeHash, resend: true, role },
-        });
-        saved = updated;
-      } else {
-        // This point is only reached when `existingInvitation` above was
-        // nullish -- either no invitation row exists at all, or the only match
-        // for this email is stale (expired, or resolved to accepted/rejected/
-        // canceled) -- so every path from here on inserts a brand NEW row and
-        // must clear the ceiling first.
-        //
-        // Counted here: every row still marked `status = 'pending'`, regardless
-        // of `expiresAt`. `existingInvitation`'s own lookup above filters with
-        // `gt(expiresAt, now)` because it needs to know whether THIS SPECIFIC
-        // email already has a live, resend-able invitation -- a narrower
-        // question. The ceiling is a different question: how many pending rows
-        // is this workspace currently carrying. An expired-but-still-`pending`
-        // row has not been accepted, rejected, or canceled -- nothing has
-        // resolved it -- so it is still occupying a slot in every sense that
-        // matters for an abuse cap. Excluding expired rows from the count would
-        // let an inviter dodge the ceiling forever simply by never cancelling
-        // stale invitations: the backlog would grow without bound while never
-        // counting against anything, defeating the point of having a ceiling at
-        // all. Counting them conservatively means an admin sitting on a stale
-        // backlog must cancel some of it before inviting further -- a minor
-        // inconvenience next to the alternative of an unenforceable cap.
-        const [pendingCountRow] = await countPendingWorkspaceInvitations(
-          tx,
-          input.workspaceId,
-        );
-        if (
-          (pendingCountRow?.value ?? 0) >= MAX_PENDING_INVITATIONS_PER_WORKSPACE
-        ) {
-          throw new InvitationLimitReachedError(
-            MAX_PENDING_INVITATIONS_PER_WORKSPACE,
-          );
-        }
-
-        const [created] = await insertWorkspaceInvitation(tx, {
-          workspaceId: input.workspaceId,
-          email,
-          role,
-          status: "pending",
-          expiresAt,
-          createdAt: now,
-          inviterId: input.inviterId,
-        });
-        if (!created) {
-          throw new Error("invitation insert returned no row");
-        }
-        txAuditFailed = await appendAuditSavepoint(tx, {
-          actorId: input.inviterId,
-          actorType: input.actorType,
-          apiKeyId: input.apiKeyId,
-          traceId: input.traceId,
-          workspaceId: input.workspaceId,
-          action: "invitation.sent",
-          entityType: "invitation",
-          entityId: created.id,
-          before: null,
-          after: { scope: "staff", inviteeHash, resend: false, role },
-        });
-        saved = created;
-      }
-
-      if (input.idempotentWriteReservation) {
-        await completeIdempotentWrite(
-          tx,
-          input.idempotentWriteReservation,
-          buildSecretFreeRemoteReceipt(saved, false),
-          201,
-        );
-      }
-
-      return { invitation: saved, auditFailed: txAuditFailed };
-    }));
-  } catch (error) {
-    if (input.idempotentWriteReservation) {
-      input.idempotentWriteReservation.completedInTransaction = false;
-    }
-    throw error;
-  }
+  const { invitation, auditFailed } = await db.transaction((tx) =>
+    inviteWorkspaceMemberInTransaction(tx, input),
+  );
 
   if (auditFailed) await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
 
@@ -291,20 +267,6 @@ async function inviteWorkspaceMember(
       inviterEmail: inviter?.email ?? "",
     }),
   );
-
-  if (delivered && input.idempotentWriteReservation?.completedInTransaction) {
-    try {
-      await updateCompletedIdempotentWriteBody(
-        db,
-        input.idempotentWriteReservation,
-        buildSecretFreeRemoteReceipt(invitation, true),
-        201,
-      );
-    } catch {
-      // Receipt is already durably committed in 'done' state with delivered: false;
-      // keep returning the live delivered: true response.
-    }
-  }
 
   return { ...invitation, delivered };
 }
