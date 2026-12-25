@@ -144,7 +144,7 @@ function apiBody(url: URL, options: { banner: boolean }): unknown {
     };
   if (pathname === "/api/me/settings") return { settings: {} };
   if (pathname === "/api/portal/feature-state") return { state: "on" };
-  if (pathname === "/api/portal/notification/inbox")
+  if (pathname === "/api/portal/notification/v2/inbox")
     return { data: [], unreadCount: 0, hasMore: false, nextCursor: null };
   if (pathname === "/api/portal/kb") return { data: [], nextCursor: null };
   if (pathname === "/api/portal/projects") return { data: [] };

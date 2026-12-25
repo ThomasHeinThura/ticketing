@@ -7,8 +7,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isPastDue } from "@taskdesk/domain";
 import { and, eq, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
-import db, { schema } from "../../apps/api/src/database";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import db, { getDatabasePool, schema } from "../../apps/api/src/database";
 import {
   prerequisiteReminderSentTable,
   webhookTable,
@@ -250,6 +250,30 @@ async function setPortalFlag(projectId: string, enabled: boolean) {
   invalidateFeatureFlagCache();
 }
 
+/** The prototype every pooled connection queries through, for spies. */
+async function connectionPrototype() {
+  const client = await getDatabasePool().connect();
+  client.release();
+  return Object.getPrototypeOf(client) as {
+    query(...args: unknown[]): unknown;
+  };
+}
+
+/** Statements sent while `read` runs, starting from a cold flag cache. */
+async function statementsFor(read: () => Promise<unknown>) {
+  const spy = vi.spyOn(await connectionPrototype(), "query");
+  invalidateFeatureFlagCache();
+  try {
+    await read();
+    // Session settings are cached on their own clock, whatever the page holds.
+    return spy.mock.calls.filter(
+      ([query]) => !JSON.stringify(query).includes("instance_setting"),
+    ).length;
+  } finally {
+    spy.mockRestore();
+  }
+}
+
 const migration = () =>
   readFileSync(
     new URL(
@@ -277,6 +301,9 @@ const seededIds = async () =>
 describe("API integration: prerequisite.overdue reminder", () => {
   beforeEach(async () => {
     await resetTestDatabase();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("applies migration 0269 idempotently and drops the marker with its prerequisite", async () => {
@@ -476,9 +503,12 @@ describe("API integration: prerequisite.overdue reminder", () => {
 
     const response = await portal(user, "/inbox?limit=1");
     expect(response.status).toBe(200);
-    expect(response.headers.get("Deprecation")).toBe("true");
+    expect(response.headers.get("Deprecation")).toBe("@1798243200");
     expect(response.headers.get("Sunset")).toBe(
       "Wed, 30 Jun 2027 00:00:00 GMT",
+    );
+    expect(response.headers.get("Link")).toBe(
+      '</api/portal/notification/v2/inbox>; rel="successor-version"',
     );
     const first = await portalInbox(user, "/inbox?limit=1");
     expect(first).toMatchObject({ unreadCount: 2, hasMore: true });
@@ -517,13 +547,39 @@ describe("API integration: prerequisite.overdue reminder", () => {
         .status,
     ).toBe(404);
 
-    // The unversioned mutations serve both kinds of row.
+    // The unversioned single-row mutations serve both kinds of row.
     for (const action of ["read", "unread"])
       expect(
         (await portal(user, `/${notices[0]}/${action}`, "PATCH")).status,
       ).toBe(200);
-    expect((await portal(user, "/read-all", "PATCH")).status).toBe(200);
+
+    // A v1 client never saw the reminders, so its mark-all leaves them unread.
+    const legacy = await portal(user, "/read-all", "PATCH");
+    expect(legacy.status).toBe(200);
+    expect(await legacy.json()).toEqual({ success: true });
+    expect(legacy.headers.get("Deprecation")).toBe("@1798243200");
+    expect(legacy.headers.get("Sunset")).toBe("Wed, 30 Jun 2027 00:00:00 GMT");
+    expect(legacy.headers.get("Link")).toBe(
+      '</api/portal/notification/v2/read-all>; rel="successor-version"',
+    );
+    expect((await portalInbox(user, "/inbox")).unreadCount).toBe(0);
+    expect((await portalInbox(user, "/v2/inbox?filter=unread")).data).toEqual(
+      notices.map((id) => expect.objectContaining({ id })),
+    );
+
+    const current = await portal(user, "/v2/read-all", "PATCH");
+    expect(current.status).toBe(200);
+    expect(await current.json()).toEqual({ success: true });
+    expect(current.headers.get("Deprecation")).toBeNull();
     expect((await portalInbox(user)).unreadCount).toBe(0);
+    mockAuthenticatedSession(user, { portal: "customer" });
+    expect(
+      (
+        await createApp().app.request("/api/portal/notification/v2/read-all", {
+          method: "PATCH",
+        })
+      ).status,
+    ).toBe(404);
   });
 
   it("emits once under concurrent scans and reaches the manager, the customer and webhooks", async () => {
@@ -567,7 +623,10 @@ describe("API integration: prerequisite.overdue reminder", () => {
     expect(staff[0]).toMatchObject({
       kind: "prerequisite.overdue",
       resourceId: id,
-      eventData: { projectKey: w.project.slug },
+      eventData: {
+        projectKey: w.project.slug,
+        prerequisiteTitle: "Sign the contract",
+      },
     });
     const customer = await portalInbox(w.customer.user);
     expect(customer.unreadCount).toBe(1);
@@ -808,10 +867,34 @@ describe("API integration: prerequisite.overdue reminder", () => {
     expect(await staffSees()).toBe(1);
     await w.patch(id, { ownerSide: "customer" });
     expect(await customerSees()).toBe(1);
+    const [managerRow] = await staffInbox(w.managerUser);
+    const staffMutation = async (action: "read" | "unread") => {
+      mockAuthenticatedSession(w.managerUser);
+      return (
+        await createApp().app.request(
+          `/api/notification/${managerRow?.id}/${action}`,
+          { method: "PATCH" },
+        )
+      ).status;
+    };
+    const staffUnread = async () => {
+      mockAuthenticatedSession(w.managerUser);
+      const response = await createApp().app.request("/api/notification/inbox");
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { unreadCount: number }).unreadCount;
+    };
+    expect(await staffUnread()).toBe(1);
     await w.patch(id, { isBlocking: false });
     await hidden();
+    expect(await staffSees()).toBe(0);
+    expect(await staffUnread()).toBe(0);
+    expect(await staffMutation("read")).toBe(404);
+    expect(await staffMutation("unread")).toBe(404);
     await w.patch(id, { isBlocking: true });
     expect(await customerSees()).toBe(1);
+    expect(await staffUnread()).toBe(1);
+    expect(await staffMutation("read")).toBe(200);
+    expect(await staffMutation("unread")).toBe(200);
     await setPortalFlag(w.project.id, false);
     await hidden();
     await setPortalFlag(w.project.id, true);
@@ -858,5 +941,126 @@ describe("API integration: prerequisite.overdue reminder", () => {
         )
       ).status,
     ).toBe(404);
+  });
+
+  it("reads a page of one project with the same statements for 1 row as for 21", async () => {
+    const w = await world();
+    const staffPage = async () => {
+      mockAuthenticatedSession(w.managerUser);
+      const response = await createApp().app.request("/api/notification/inbox");
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { data: unknown[] }).data.length;
+    };
+    const measure = async (rows: number) => ({
+      customer: await statementsFor(async () =>
+        expect((await portalInbox(w.customer.user)).data).toHaveLength(rows),
+      ),
+      staff: await statementsFor(async () =>
+        expect(await staffPage()).toBe(rows),
+      ),
+    });
+
+    await w.prerequisite();
+    await scanOverduePrerequisites();
+    const one = await measure(1);
+    for (let i = 0; i < 20; i++) await w.prerequisite();
+    await scanOverduePrerequisites();
+    expect(await measure(21)).toEqual(one);
+  });
+
+  it("admits a portal page on the read's own connection", async () => {
+    const seed = await seedIntake("prerequisite-inbox-pool");
+    const { user, person } = seed.customer;
+    const submission = await submissionRow(await submitAs(seed, seed.customer));
+    // A request staff raised for the customer, so the direct-case lookup runs too.
+    const item = seed.t.workItem;
+    await db
+      .update(schema.workItemTable)
+      .set({ requesterId: person.id })
+      .where(eq(schema.workItemTable.id, item.id));
+    await db.insert(schema.notificationTable).values(
+      [
+        ["submission.replied", "submission", submission.id],
+        ["work_item.transitioned", "work_item", item.id],
+      ].map(([kind, resourceType, resourceId]) => ({
+        userId: user.id,
+        personId: person.id,
+        type: "info",
+        kind: kind as string,
+        title: "Update",
+        content: "Update",
+        resourceType: resourceType as string,
+        resourceId: resourceId as string,
+      })),
+    );
+    await db.insert(schema.prerequisiteTable).values({
+      projectId: seed.t.project.id,
+      title: "Sign the contract",
+      ownerSide: "customer",
+      dueDate: daysAgo(3),
+      isBlocking: true,
+    });
+    await scanOverduePrerequisites();
+
+    // Every connection but one is busy: a second one for the same read would time out.
+    const pool = getDatabasePool();
+    const held = await Promise.all(
+      Array.from({ length: (pool.options.max ?? 10) - 1 }, () =>
+        pool.connect(),
+      ),
+    );
+    try {
+      invalidateFeatureFlagCache();
+      const page = await portalInbox(user);
+      expect(page.data.map((row) => row.targetKind).sort()).toEqual([
+        "project",
+        "request",
+        "submission",
+      ]);
+      expect(page.unreadCount).toBe(3);
+    } finally {
+      for (const client of held) client.release();
+    }
+  });
+
+  it("serializes the target it admitted, even if the row is deleted during the read", async () => {
+    const w = await world();
+    const id = await w.prerequisite();
+    await scanOverduePrerequisites();
+
+    const prototype = await connectionPrototype();
+    const original = prototype.query;
+    const readers = new Set<unknown>();
+    let deleted = false;
+    vi.spyOn(prototype, "query").mockImplementation(function (
+      this: unknown,
+      ...args: unknown[]
+    ) {
+      const text =
+        typeof args[0] === "string"
+          ? args[0]
+          : (args[0] as { text?: string }).text;
+      const run = () => Reflect.apply(original, this, args);
+      if (text === "SET LOCAL jit = off") readers.add(this);
+      if (text === "commit" && readers.has(this) && !deleted) {
+        deleted = true;
+        // Admission has run; delete the row before the response is built.
+        return db
+          .delete(schema.prerequisiteTable)
+          .where(eq(schema.prerequisiteTable.id, id))
+          .then(run);
+      }
+      return run();
+    });
+
+    const page = await portalInbox(w.customer.user);
+    expect(deleted).toBe(true);
+    expect(page.unreadCount).toBe(1);
+    expect(page.data).toEqual([
+      expect.objectContaining({
+        targetKind: "project",
+        requestRef: w.project.slug,
+      }),
+    ]);
   });
 });

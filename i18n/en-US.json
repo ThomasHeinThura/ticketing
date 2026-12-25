@@ -2708,6 +2708,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "A connected app was signed out",
 				"content": "A refresh token for \"{{clientName}}\" was used twice, so its access was revoked."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"clearReadDialogTitle": "Clear read notifications?",

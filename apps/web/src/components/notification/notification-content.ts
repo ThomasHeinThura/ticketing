@@ -36,6 +36,12 @@ function getReminderLeadTime(eventData: Record<string, unknown>, t: Translate) {
 export function getNotificationTitle(notification: Notification, t: Translate) {
   const eventData = getEventDataRecord(notification.eventData);
   if (eventData) {
+    // Event rows carry `type: "info"`; their event is the `kind`.
+    if (notification.kind === "prerequisite.overdue")
+      return t("notifications:events.prerequisite_overdue.title", {
+        ...eventData,
+        defaultValue: notification.title ?? notification.type,
+      });
     switch (notification.type) {
       case "task_created":
         return t("notifications:events.task_created.title", {
@@ -102,6 +108,14 @@ export function getNotificationContent(
 ) {
   const eventData = getEventDataRecord(notification.eventData);
   if (eventData) {
+    if (
+      notification.kind === "prerequisite.overdue" &&
+      typeof eventData.prerequisiteTitle === "string"
+    )
+      return t("notifications:events.prerequisite_overdue.content", {
+        ...eventData,
+        defaultValue: notification.content ?? "",
+      });
     switch (notification.type) {
       case "task_created":
         return t("notifications:events.task_created.content", {

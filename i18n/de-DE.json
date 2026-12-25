@@ -2708,6 +2708,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Eine verbundene App wurde abgemeldet",
 				"content": "Ein Refresh-Token für „{{clientName}}“ wurde zweimal verwendet, daher wurde der Zugriff widerrufen."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"clearReadDialogTitle": "Gelesene Benachrichtigungen löschen?",

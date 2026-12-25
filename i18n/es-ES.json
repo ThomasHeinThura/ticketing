@@ -2705,6 +2705,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Se cerró la sesión de una aplicación conectada",
 				"content": "Un token de actualización de «{{clientName}}» se usó dos veces, por lo que se revocó su acceso."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"reminderLeadTime": {

@@ -2700,6 +2700,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Bağlı bir uygulamanın oturumu kapatıldı",
 				"content": "\"{{clientName}}\" için bir yenileme belirteci iki kez kullanıldı, bu yüzden erişimi iptal edildi."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"reminderLeadTime": {

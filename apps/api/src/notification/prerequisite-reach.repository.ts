@@ -1,6 +1,7 @@
 import { can, type ResolvedIdentity, reaches } from "@taskdesk/permissions";
 import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import db from "../database";
+import type { Executor } from "../database/executor";
 import { customerProjectAccessExists } from "../database/repositories/identity-scope.repository";
 import {
   personTable,
@@ -17,10 +18,14 @@ import {
 import type { NotificationRecipientCandidate } from "./fanout";
 
 /** Project key and scope per prerequisite id, for inbox links and the portal flag. */
-export async function findPrerequisiteProjects(ids: readonly string[]) {
+export async function findPrerequisiteProjects(
+  ids: readonly string[],
+  executor: Executor = db,
+) {
   if (!ids.length) return [];
-  return db
+  return executor
     .select({
+      title: prerequisiteTable.title,
       id: prerequisiteTable.id,
       key: projectTable.slug,
       workspaceId: projectTable.workspaceId,
@@ -31,9 +36,13 @@ export async function findPrerequisiteProjects(ids: readonly string[]) {
     .where(inArray(prerequisiteTable.id, [...ids]));
 }
 
-/** The prerequisite with its live, non-archived project; `undefined` otherwise. */
-export async function findPrerequisiteContext(tx: DbTransaction, id: string) {
-  const [row] = await tx
+/** Prerequisites by id with their live, non-archived project; others are absent. */
+export async function findPrerequisiteContexts(
+  tx: DbTransaction,
+  ids: readonly string[],
+) {
+  if (!ids.length) return new Map<string, never>();
+  const rows = await tx
     .select({
       id: prerequisiteTable.id,
       title: prerequisiteTable.title,
@@ -48,41 +57,45 @@ export async function findPrerequisiteContext(tx: DbTransaction, id: string) {
     .innerJoin(projectTable, eq(projectTable.id, prerequisiteTable.projectId))
     .where(
       and(
-        eq(prerequisiteTable.id, id),
+        inArray(prerequisiteTable.id, [...ids]),
         isNull(projectTable.deletedAt),
         isNull(projectTable.archivedAt),
       ),
-    )
-    .limit(1);
-  return row;
+    );
+  return new Map(rows.map((row) => [row.id, row]));
 }
 
-type PrerequisiteContext = NonNullable<
-  Awaited<ReturnType<typeof findPrerequisiteContext>>
->;
+type PrerequisiteContext =
+  Awaited<ReturnType<typeof findPrerequisiteContexts>> extends Map<
+    string,
+    infer Row
+  >
+    ? Row
+    : never;
 
-/** A customer only ever sees what the portal project page lists, with the portal on. */
+/** A customer only ever sees what the portal project page lists. */
 function customerOwned(context: PrerequisiteContext) {
   return context.isBlocking && ["customer", "both"].includes(context.ownerSide);
 }
 
-/**
- * Current read reach of one reader. Identity resolution already refuses banned people and, for
- * customers, a missing canonical membership or an inactive, deleted or portal-less organisation.
- */
-export async function canReadPrerequisiteNotification(
+/** Project reach per transaction and reader, so a page of one project asks once. */
+const projectReach = new WeakMap<
+  DbTransaction,
+  Map<string, Promise<boolean>>
+>();
+
+async function reachesProject(
   tx: DbTransaction,
   identity: ResolvedIdentity,
   context: PrerequisiteContext,
 ): Promise<boolean> {
   if (
     identity.side === "customer" &&
-    (!customerOwned(context) ||
-      !(await projectFeatureEnabled(
-        "feature.customer_portal",
-        context.projectId,
-        tx,
-      )))
+    !(await projectFeatureEnabled(
+      "feature.customer_portal",
+      context.projectId,
+      tx,
+    ))
   )
     return false;
   const { projectId, workspaceId, organisationId } = context;
@@ -121,6 +134,35 @@ export async function canReadPrerequisiteNotification(
 }
 
 /**
+ * Current read reach of one reader. Identity resolution already refuses banned people and, for
+ * customers, a missing canonical membership or an inactive, deleted or portal-less organisation.
+ * A prerequisite that no longer blocks is shown to nobody.
+ */
+export async function canReadPrerequisiteNotification(
+  tx: DbTransaction,
+  identity: ResolvedIdentity,
+  context: PrerequisiteContext,
+): Promise<boolean> {
+  if (
+    !context.isBlocking ||
+    (identity.side === "customer" && !customerOwned(context))
+  )
+    return false;
+  let cache = projectReach.get(tx);
+  if (!cache) {
+    cache = new Map();
+    projectReach.set(tx, cache);
+  }
+  const key = `${identity.personId}\u0000${context.projectId}`;
+  let cached = cache.get(key);
+  if (!cached) {
+    cached = reachesProject(tx, identity, context);
+    cache.set(key, cached);
+  }
+  return cached;
+}
+
+/**
  * `owner_side` names the recipients, fail-closed with no fallback: `us` is the project manager
  * (as for `budget.threshold_reached`), `customer` is the project organisation's portal people with
  * access to the project, `both` is the two together.
@@ -130,9 +172,9 @@ export async function resolvePrerequisiteRecipients(
   event: { payload: Record<string, unknown> },
 ): Promise<readonly NotificationRecipientCandidate[]> {
   if (typeof event.payload.prerequisiteId !== "string") return [];
-  const context = await findPrerequisiteContext(
-    tx,
-    event.payload.prerequisiteId,
+  const { prerequisiteId } = event.payload;
+  const context = (await findPrerequisiteContexts(tx, [prerequisiteId])).get(
+    prerequisiteId,
   );
   if (!context) return [];
   const sides = [

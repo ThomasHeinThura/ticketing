@@ -93,5 +93,5 @@ export function markPortalNotificationUnread(id: string) {
 }
 
 export function markAllPortalNotificationsRead() {
-  return mutate("/portal/notification/read-all");
+  return mutate("/portal/notification/v2/read-all");
 }

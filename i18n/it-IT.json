@@ -2716,6 +2716,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Un'app collegata è stata disconnessa",
 				"content": "Un token di aggiornamento per «{{clientName}}» è stato usato due volte, quindi il suo accesso è stato revocato."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"newCount_many": "{{count}} nuove",

@@ -141,6 +141,28 @@ describe("portal notification inbox", () => {
     expect(screen.queryByText(/notifications.requestReference/)).toBeNull();
   });
 
+  it.each(["toString", "constructor", "__proto__"])(
+    "shows a kind named %s as a generic row",
+    async (kind) => {
+      mocks.get.mockResolvedValue({
+        ...page,
+        data: [
+          {
+            ...page.data[0],
+            kind,
+            targetKind: "release",
+            requestRef: null,
+            commentId: null,
+          },
+        ],
+      });
+      renderInbox();
+      expect(
+        await screen.findByText("notifications.title", { selector: "li span" }),
+      ).toBeTruthy();
+    },
+  );
+
   it("shows a slow empty result as soon as it arrives", async () => {
     vi.useFakeTimers();
     try {

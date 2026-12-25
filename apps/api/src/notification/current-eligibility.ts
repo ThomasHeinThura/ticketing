@@ -28,7 +28,7 @@ import type { NotificationProjection } from "./outbox-drain";
 import { resolveNotificationPreference } from "./preferences";
 import {
   canReadPrerequisiteNotification,
-  findPrerequisiteContext,
+  findPrerequisiteContexts,
 } from "./prerequisite-reach.repository";
 import {
   evaluateQuietHours,
@@ -233,7 +233,9 @@ export async function evaluateCurrentNotificationReachAndPreference(
     return { kind: "suppress", reason: "recipient_identity_unavailable" };
 
   if (delivery.resourceType === "prerequisite") {
-    const context = await findPrerequisiteContext(tx, delivery.resourceId);
+    const context = (
+      await findPrerequisiteContexts(tx, [delivery.resourceId])
+    ).get(delivery.resourceId);
     if (
       !context ||
       context.workspaceId !== delivery.workspaceId ||

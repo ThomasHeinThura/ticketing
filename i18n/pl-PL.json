@@ -859,6 +859,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Połączona aplikacja została wylogowana",
 				"content": "Token odświeżania dla „{{clientName}}” został użyty dwukrotnie, więc jego dostęp został cofnięty."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"clearReadDialogTitle": "Usunąć przeczytane powiadomienia?",

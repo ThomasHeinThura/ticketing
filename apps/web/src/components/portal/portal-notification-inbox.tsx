@@ -256,8 +256,9 @@ function PortalNotificationRow({
   const { targetKind, requestRef } = notification;
   const requestTarget = targetKind === "submission" || targetKind === "request";
   const label = t(
-    eventTranslation[notification.kind as PortalNotificationKind] ??
-      "notifications.title",
+    Object.hasOwn(eventTranslation, notification.kind)
+      ? eventTranslation[notification.kind as PortalNotificationKind]
+      : "notifications.title",
   );
   return (
     <li className="relative flex min-w-0 items-center gap-3 px-4 py-3 transition-colors hover:bg-accent">

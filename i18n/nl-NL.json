@@ -2700,6 +2700,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Een gekoppelde app is afgemeld",
 				"content": "Een vernieuwingstoken voor \"{{clientName}}\" is twee keer gebruikt, daarom is de toegang ingetrokken."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"reminderLeadTime": {

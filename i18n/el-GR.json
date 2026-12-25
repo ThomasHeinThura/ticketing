@@ -2700,6 +2700,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Μια συνδεδεμένη εφαρμογή αποσυνδέθηκε",
 				"content": "Ένα διακριτικό ανανέωσης για την εφαρμογή «{{clientName}}» χρησιμοποιήθηκε δύο φορές, γι' αυτό η πρόσβασή της ανακλήθηκε."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"reminderLeadTime": {

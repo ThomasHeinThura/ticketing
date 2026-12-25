@@ -200,15 +200,27 @@ describe("overdue prerequisite notification", () => {
       {
         ...base,
         id: "n-prerequisite",
-        type: "prerequisite.overdue",
+        type: "info",
         kind: "prerequisite.overdue",
         resourceType: "prerequisite",
         resourceId: "prerequisite-1",
-        eventData: { projectKey: "atlas" },
+        title: "Prerequisite overdue",
+        content: "Sign the contract is overdue.",
+        eventData: {
+          projectKey: "atlas",
+          prerequisiteTitle: "Sign the contract",
+        },
       },
     ];
     const menu = await openMenu();
-    fireEvent.click(within(menu).getByText(/prerequisite\.overdue/));
+    expect(
+      within(menu).getByText(
+        "notifications:events.prerequisite_overdue.content",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(
+      within(menu).getByText("notifications:events.prerequisite_overdue.title"),
+    );
     expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({
       href: "/agent/projects/atlas/prerequisites",
     });

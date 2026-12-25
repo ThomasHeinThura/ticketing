@@ -2720,6 +2720,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Подключённое приложение было отключено",
 				"content": "Токен обновления для «{{clientName}}» был использован дважды, поэтому доступ отозван."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"reminderLeadTime": {

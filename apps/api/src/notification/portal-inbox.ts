@@ -1,5 +1,10 @@
 import { HTTPException } from "hono/http-exception";
 import { portalForHost } from "../auth";
+import type { Executor } from "../database/executor";
+import {
+  type CustomerPortalScope,
+  customerPortalScope,
+} from "../feature-flag/enforce";
 import {
   apiRouter,
   createRoute,
@@ -18,6 +23,7 @@ import {
 } from "./inbox.repository";
 import {
   admitPortalNotifications,
+  type PortalNotificationTarget,
   resolvePortalNotificationTargets,
 } from "./portal-inbox-repository";
 
@@ -105,10 +111,30 @@ async function requireCustomerSession(c: {
   return identity;
 }
 
-const deprecationHeaders = {
-  Deprecation: "true",
-  Sunset: "Wed, 30 Jun 2027 00:00:00 GMT",
-} as const;
+/** RFC 9745 date: v1 was deprecated on 2026-12-26. */
+const DEPRECATED_AT = "@1798243200";
+const SUNSET = "Wed, 30 Jun 2027 00:00:00 GMT";
+
+function deprecationHeaders(successor: string) {
+  return {
+    Deprecation: DEPRECATED_AT,
+    Sunset: SUNSET,
+    Link: `</api/portal/notification${successor}>; rel="successor-version"`,
+  };
+}
+
+const v1InboxHeaders = deprecationHeaders("/v2/inbox");
+const v1ReadAllHeaders = deprecationHeaders("/v2/read-all");
+
+function documentedHeaders(headers: Record<string, string>) {
+  return Object.fromEntries(
+    Object.entries(headers).map(([name, example]) => [
+      name,
+      { schema: { type: "string" as const, example } },
+    ]),
+  );
+}
+
 const getInboxRoute = createRoute({
   method: "get",
   path: "/inbox",
@@ -121,12 +147,7 @@ const getInboxRoute = createRoute({
   responses: {
     200: {
       ...jsonResponse("Customer-safe notification inbox", inboxResponseSchema),
-      headers: Object.fromEntries(
-        Object.entries(deprecationHeaders).map(([name, example]) => [
-          name,
-          { schema: { type: "string" as const, example } },
-        ]),
-      ),
+      headers: documentedHeaders(v1InboxHeaders),
     },
     400: errorResponse("Invalid inbox cursor"),
     404: errorResponse("Not found"),
@@ -180,7 +201,24 @@ const markAllReadRoute = createRoute({
   path: "/read-all",
   operationId: "markAllPortalNotificationsRead",
   tags: ["Portal notifications"],
-  summary: "Mark all reachable customer notifications as read",
+  deprecated: true,
+  summary:
+    "Mark the notification kinds of the v1 inbox as read (deprecated, use v2)",
+  middleware: [requireSessionOnly()] as const,
+  responses: {
+    200: {
+      ...jsonResponse("Updated notification state", mutationResponseSchema),
+      headers: documentedHeaders(v1ReadAllHeaders),
+    },
+    404: errorResponse("Not found"),
+  },
+});
+const markAllReadV2Route = createRoute({
+  method: "patch",
+  path: "/v2/read-all",
+  operationId: "markAllPortalNotificationsReadV2",
+  tags: ["Portal notifications"],
+  summary: "Mark all reachable customer notifications as read, all kinds",
   middleware: [requireSessionOnly()] as const,
   responses: {
     200: jsonResponse("Updated notification state", mutationResponseSchema),
@@ -190,29 +228,28 @@ const markAllReadRoute = createRoute({
 
 type AdmissionRows = Parameters<NotificationInboxAdmission>[0];
 
-async function admitListablePortalNotifications(
+/** The rows a version may list, each with the target it opens. */
+async function listablePortalTargets(
   rows: AdmissionRows,
   personId: string,
   kinds: ReadonlySet<string>,
-): Promise<Set<string>> {
+  executor: Executor,
+  flags: CustomerPortalScope | null,
+) {
   const customerRows = rows.filter(({ notification }) =>
     kinds.has(notification.kind ?? ""),
   );
-  const flagged = await admitPortalNotifications(customerRows);
-  const candidates = customerRows.filter(({ notification }) =>
-    flagged.has(notification.id),
-  );
-  const targets = await resolvePortalNotificationTargets(candidates, personId);
-  return new Set(
-    candidates.flatMap(({ notification }) =>
-      targets.has(notification.id) ? [notification.id] : [],
-    ),
+  const flagged = await admitPortalNotifications(customerRows, executor, flags);
+  return resolvePortalNotificationTargets(
+    customerRows.filter(({ notification }) => flagged.has(notification.id)),
+    personId,
+    executor,
   );
 }
 
 function customerNotificationRows(
   rows: Awaited<ReturnType<typeof listVisibleNotificationInbox>>["rows"],
-  targets: Awaited<ReturnType<typeof resolvePortalNotificationTargets>>,
+  targets: ReadonlyMap<string, PortalNotificationTarget>,
 ) {
   return rows.flatMap(({ notification }) => {
     const kind = notification.kind;
@@ -248,6 +285,11 @@ async function readPortalInbox(
   if (query.cursor && !cursor) {
     throw new HTTPException(400, { message: "Invalid inbox cursor" });
   }
+  // Read before the inbox transaction opens, so a cold cache takes no second connection.
+  const flags = await customerPortalScope();
+  // Targets resolved while admitting are the ones serialized: a second lookup after the
+  // transaction could drop a row the count and cursor already include.
+  const targets = new Map<string, PortalNotificationTarget>();
   const result = await listVisibleNotificationInbox({
     userId: identity.userId,
     credentialCanReadTask: true,
@@ -258,13 +300,18 @@ async function readPortalInbox(
     // neither listed nor counted. A row the portal cannot open (no kind of this version, or no
     // request the customer may still read) is neither listed nor counted either, so the bell
     // and the list always agree.
-    admit: (rows) =>
-      admitListablePortalNotifications(rows, identity.personId, kinds),
+    admit: async (rows, tx) => {
+      const found = await listablePortalTargets(
+        rows,
+        identity.personId,
+        kinds,
+        tx,
+        flags,
+      );
+      for (const [id, target] of found) targets.set(id, target);
+      return new Set(found.keys());
+    },
   });
-  const targets = await resolvePortalNotificationTargets(
-    result.rows.map(({ notification }) => ({ notification })),
-    identity.personId,
-  );
   return {
     data: customerNotificationRows(result.rows, targets),
     unreadCount: result.unreadCount,
@@ -277,7 +324,7 @@ export const portalNotificationRouter = apiRouter()
   .openapi(getInboxRoute, async (c) => {
     const identity = await requireCustomerSession(c);
     const page = await readPortalInbox(identity, c.req.valid("query"), v1Kinds);
-    for (const [name, value] of Object.entries(deprecationHeaders))
+    for (const [name, value] of Object.entries(v1InboxHeaders))
       c.header(name, value);
     c.header("Cache-Control", "no-store");
     // Parsing enforces the closed v1 enums at runtime.
@@ -311,7 +358,15 @@ export const portalNotificationRouter = apiRouter()
   })
   .openapi(markAllReadRoute, async (c) => {
     const identity = await requireCustomerSession(c);
-    await markReadableNotificationsRead(identity.userId);
+    // A v1 client never saw the newer kinds, so it must not mark them read.
+    await markReadableNotificationsRead(identity.userId, v1Kinds);
+    for (const [name, value] of Object.entries(v1ReadAllHeaders))
+      c.header(name, value);
+    return c.json({ success: true }, 200);
+  })
+  .openapi(markAllReadV2Route, async (c) => {
+    const identity = await requireCustomerSession(c);
+    await markReadableNotificationsRead(identity.userId, v2Kinds);
     return c.json({ success: true }, 200);
   });
 

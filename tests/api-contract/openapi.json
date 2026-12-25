@@ -61803,13 +61803,19 @@
               "Deprecation": {
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1798243200"
                 }
               },
               "Sunset": {
                 "schema": {
                   "type": "string",
                   "example": "Wed, 30 Jun 2027 00:00:00 GMT"
+                }
+              },
+              "Link": {
+                "schema": {
+                  "type": "string",
+                  "example": "</api/portal/notification/v2/inbox>; rel=\"successor-version\""
                 }
               }
             },
@@ -62189,7 +62195,70 @@
         "tags": [
           "Portal notifications"
         ],
-        "summary": "Mark all reachable customer notifications as read",
+        "deprecated": true,
+        "summary": "Mark the notification kinds of the v1 inbox as read (deprecated, use v2)",
+        "responses": {
+          "200": {
+            "description": "Updated notification state",
+            "headers": {
+              "Deprecation": {
+                "schema": {
+                  "type": "string",
+                  "example": "@1798243200"
+                }
+              },
+              "Sunset": {
+                "schema": {
+                  "type": "string",
+                  "example": "Wed, 30 Jun 2027 00:00:00 GMT"
+                }
+              },
+              "Link": {
+                "schema": {
+                  "type": "string",
+                  "example": "</api/portal/notification/v2/read-all>; rel=\"successor-version\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/portal/notification/v2/read-all": {
+      "patch": {
+        "operationId": "markAllPortalNotificationsReadV2",
+        "tags": [
+          "Portal notifications"
+        ],
+        "summary": "Mark all reachable customer notifications as read, all kinds",
         "responses": {
           "200": {
             "description": "Updated notification state",

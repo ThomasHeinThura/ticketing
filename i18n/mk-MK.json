@@ -2700,6 +2700,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Поврзана апликација беше одјавена",
 				"content": "Токенот за обновување за „{{clientName}}“ беше употребен двапати, па пристапот беше одземен."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"reminderLeadTime": {

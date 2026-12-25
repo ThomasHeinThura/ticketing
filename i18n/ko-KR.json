@@ -2694,6 +2694,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "연결된 앱이 로그아웃되었습니다",
 				"content": "\"{{clientName}}\"의 갱신 토큰이 두 번 사용되어 접근 권한이 취소되었습니다."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"reminderLeadTime": {
