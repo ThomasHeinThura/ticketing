@@ -1,5 +1,5 @@
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { isIanaTimeZone } from "@taskdesk/domain";
 import {
@@ -37,6 +37,7 @@ import {
   patchInstanceSettings,
 } from "@/fetchers/god-mode/instance-settings";
 import activateWorkspace from "@/fetchers/workspace/activate-workspace";
+import type { HistoryTarget } from "@/hooks/queries/settings/use-settings-history";
 import useCreateWorkspace from "@/hooks/queries/workspace/use-create-workspace";
 import useGetWorkspaces from "@/hooks/queries/workspace/use-get-workspaces";
 import useCanCreateWorkspace from "@/hooks/use-can-create-workspace";
@@ -89,6 +90,22 @@ export function OnboardingFlow() {
     queryFn: getInstanceSettings,
     enabled: canCreateWorkspace,
   });
+  const { mutateAsync: updateInstanceSettings } = useMutation({
+    meta: {
+      audits: {
+        targets: (): HistoryTarget[] => [
+          {
+            kind: "entity",
+            type: "instance",
+            id: "singleton",
+            scope: { kind: "instance" },
+          },
+        ],
+      },
+    },
+    mutationFn: (input: Parameters<typeof patchInstanceSettings>[0]) =>
+      patchInstanceSettings(input),
+  });
   const [saving, setSaving] = useState(false);
 
   const workspaceSchema = useMemo(
@@ -119,7 +136,7 @@ export function OnboardingFlow() {
         timeZone !== instanceSettings.data.settings.timezone
       ) {
         try {
-          await patchInstanceSettings({
+          await updateInstanceSettings({
             expectedUpdatedAt: instanceSettings.data.updatedAt,
             changes: { timezone: timeZone },
           });

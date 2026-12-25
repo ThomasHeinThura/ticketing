@@ -31,6 +31,11 @@ vi.mock("@tanstack/react-router", () => ({
   Navigate: ({ to }: { to: string }) => <div data-testid="redirect">{to}</div>,
 }));
 vi.mock("@tanstack/react-query", () => ({
+  useMutation: ({
+    mutationFn,
+  }: {
+    mutationFn: (input: unknown) => Promise<unknown>;
+  }) => ({ mutateAsync: mutationFn }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   useQuery: () => ({
     data: {
