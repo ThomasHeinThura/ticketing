@@ -10,7 +10,10 @@ import { slaPauseTable } from "../../apps/api/src/database/migration-schema";
 import { loadPortalSla } from "../../apps/api/src/intake/portal-sla";
 import { liveFactRows } from "../../apps/api/src/report/snapshot-facts";
 import { runReminderScanSteps } from "../../apps/api/src/scheduler/reminder-scan";
-import { scanWorkItemSla } from "../../apps/api/src/scheduler/sla-scan";
+import {
+  scanSla,
+  scanWorkItemSla,
+} from "../../apps/api/src/scheduler/sla-scan";
 import { evaluateStoredWorkItemSla } from "../../apps/api/src/sla-policy/evaluation";
 import { getWorkItemSla } from "../../apps/api/src/work-item/controllers/get-work-item-sla";
 import {
@@ -27,7 +30,7 @@ import { ago, slaFixture } from "./helpers/sla-fixture";
 type State = "open" | "waiting" | "done" | "closed";
 
 /** The shared SLA fixture plus reopen, waiting-customer and `pause_sla` completion edges. */
-async function fixture(elapsed: number) {
+async function fixture(elapsed: number, reopen = ["pause_sla"]) {
   const f = await slaFixture(elapsed);
   const [workflow] = await db
     .select({ versionId: schema.workflowTable.activeVersionId })
@@ -70,7 +73,7 @@ async function fixture(elapsed: number) {
     (
       [
         ["done", "open", []],
-        ["done", "waiting", pause],
+        ["done", "waiting", reopen.map((kind) => ({ kind }))],
         ["done", "closed", pause],
         ["closed", "done", pause],
         ["open", "waiting", pause],
@@ -364,6 +367,67 @@ describe("resolved SLA pause continuity", () => {
     expect((await f.sla()).consumedMinutes).toBeCloseTo(20, 0);
   });
 
+  it.each([["pause_sla"], ["resume_sla", "pause_sla"]].map((k) => [`${k}`, k]))(
+    "reopening on %s leaves no gap and stays at exactly the target through sla-scan",
+    async (_, reopen) => {
+      const f = await fixture(100, reopen as string[]);
+      await f.move("done");
+      await db.execute(sql`UPDATE work_item
+        SET sla_started_at = resolved_at - interval '100 minutes' WHERE id = ${f.item.id}`);
+      await elapse(f, 180);
+      await f.move("waiting");
+      const exact = await db.execute<{ rows: number; touching: boolean }>(sql`
+        SELECT count(*)::int AS rows, bool_and(r.ended_at = w.started_at) AS touching
+        FROM sla_pause r JOIN sla_pause w
+          ON w.work_item_id = r.work_item_id AND w.metric = r.metric
+        WHERE r.work_item_id = ${f.item.id} AND r.reason = 'resolved'
+          AND w.reason = 'waiting_customer' AND w.ended_at IS NULL
+      `);
+      expect(exact.rows[0]).toEqual({ rows: 2, touching: true });
+      const atTarget = { state: "at_risk", consumedMinutes: 100 };
+      expect(await f.sla()).toMatchObject(atTarget);
+
+      // The same union, split 45 ms past a minute: the shape that used to drift over 100.
+      await db.execute(sql`UPDATE sla_pause SET ended_at =
+        started_at + interval '120 minutes 45 milliseconds'
+        WHERE work_item_id = ${f.item.id} AND reason = 'resolved'`);
+      await db.execute(sql`UPDATE sla_pause w SET started_at = r.ended_at FROM sla_pause r
+        WHERE w.work_item_id = ${f.item.id} AND w.reason = 'waiting_customer'
+          AND r.work_item_id = w.work_item_id AND r.metric = w.metric
+          AND r.reason = 'resolved'`);
+      // The first pass writes the cache; the second takes the lockless pre-check against it.
+      for (let pass = 0; pass < 2; pass++) {
+        expect((await scanSla()).degraded).toBe(false);
+      }
+      for (const metric of ["first_response", "resolution"]) {
+        expect(await f.sla(metric)).toMatchObject(atTarget);
+        expect((await f.cache())[metric]?.state).toBe("at_risk");
+      }
+      expect(
+        (await slaEvents()).filter((kind) => kind.startsWith("sla.breached")),
+      ).toEqual([]);
+    },
+  );
+
+  it("resumes a waiting pause that the key guard started ahead of the clock", async () => {
+    const f = await fixture(20, ["pause_sla", "resume_sla"]);
+    await f.move("done");
+    await db.execute(sql`UPDATE sla_pause SET started_at = started_at + interval '1 hour'
+      WHERE work_item_id = ${f.item.id}`);
+    await f.move("waiting");
+    expect((await f.row()).resolvedAt).toBeNull();
+    const exact = await db.execute<{ rows: number; exact: boolean }>(sql`
+      SELECT count(*)::int AS rows, bool_and(r.ended_at = w.started_at
+        AND w.started_at = r.started_at + interval '1 microsecond'
+        AND w.ended_at = w.started_at) AS exact
+      FROM sla_pause r JOIN sla_pause w
+        ON w.work_item_id = r.work_item_id AND w.metric = r.metric
+      WHERE r.work_item_id = ${f.item.id} AND r.reason = 'resolved'
+        AND w.reason = 'waiting_customer'
+    `);
+    expect(exact.rows[0]).toEqual({ rows: 2, exact: true });
+  });
+
   it("hands off a same-instant waiting pause without charging the completed interval", async () => {
     const f = await fixture(100);
     const stop = ago(10);
@@ -392,10 +456,11 @@ describe("resolved SLA pause continuity", () => {
       for (const metric of ["first_response", "resolution"]) {
         const pauses = rows.filter((row) => row.metric === metric);
         expect(pauses[0]?.endedAt).toEqual(pauses[1]?.startedAt);
-        expect(pauses[0]?.endedAt?.getTime()).toBe(stop.getTime() + 1);
+        expect(pauses[0]?.endedAt?.getTime()).toBe(stop.getTime());
       }
       const exact = await tx.execute<{ touching: boolean }>(sql`
-        SELECT bool_and(w.ended_at = r.started_at) AS touching
+        SELECT bool_and(w.ended_at = r.started_at
+          AND r.started_at = w.started_at + interval '1 microsecond') AS touching
         FROM sla_pause w JOIN sla_pause r
           ON r.work_item_id = w.work_item_id AND r.metric = w.metric
         WHERE w.work_item_id = ${f.item.id} AND w.reason = 'waiting_customer'
@@ -409,10 +474,12 @@ describe("resolved SLA pause continuity", () => {
     });
   });
 
-  it("completes an exact-target item with a microsecond collision without a gap", async () => {
-    const f = await fixture(100);
-    await f.move("waiting");
-    await db.execute(sql`
+  it.each(["an open", "a closed"])(
+    "completes an exact-target item colliding with %s pause without a gap",
+    async (kind) => {
+      const f = await fixture(100);
+      await f.move("waiting");
+      await db.execute(sql`
       WITH instant AS MATERIALIZED (
         SELECT date_trunc('milliseconds', clock_timestamp()) - interval '10 minutes'
           + interval '123 microseconds' AS at
@@ -420,49 +487,58 @@ describe("resolved SLA pause continuity", () => {
       UPDATE sla_pause SET started_at = instant.at FROM instant
       WHERE work_item_id = ${f.item.id}
     `);
-    await db.execute(sql`
+      await db.execute(sql`
       UPDATE work_item SET sla_started_at = (
         SELECT started_at - interval '100 minutes' FROM sla_pause
         WHERE work_item_id = ${f.item.id} AND metric = 'resolution'
       ) WHERE id = ${f.item.id}
     `);
-    await db.execute(sql`
+      if (kind === "a closed")
+        await db.execute(sql`UPDATE sla_pause SET ended_at = started_at
+        WHERE work_item_id = ${f.item.id}`);
+      await db.execute(sql`
       CREATE FUNCTION item6_test_completion_clock() RETURNS trigger AS $$
       BEGIN
         SELECT started_at INTO NEW.resolved_at FROM sla_pause
           WHERE work_item_id = NEW.id AND metric = 'resolution'
-            AND reason = 'waiting_customer' AND ended_at IS NULL;
+            AND reason = 'waiting_customer';
         RETURN NEW;
       END
       $$ LANGUAGE plpgsql
     `);
-    try {
-      await db.execute(sql`
+      try {
+        await db.execute(sql`
         CREATE TRIGGER item6_test_completion_clock BEFORE UPDATE OF resolved_at ON work_item
         FOR EACH ROW WHEN (OLD.resolved_at IS NULL AND NEW.resolved_at IS NOT NULL)
         EXECUTE FUNCTION item6_test_completion_clock()
       `);
-      await f.move("done");
-      const boundary = await db.execute<{ exact: boolean }>(sql`
-        SELECT bool_and(w.started_at = i.resolved_at
-          AND w.ended_at = r.started_at
-          AND r.started_at = w.started_at + interval '1 millisecond') AS exact
+        const result = await f.move("done");
+        expect(result.resolvedAt).toEqual((await f.row()).resolvedAt);
+        // An open waiting pause covers the step past the taken key; otherwise resolved_at moves.
+        const covered =
+          kind === "an open"
+            ? sql`i.resolved_at = w.started_at AND w.ended_at = r.started_at`
+            : sql`i.resolved_at = r.started_at AND w.ended_at = w.started_at`;
+        const boundary = await db.execute<{ exact: boolean }>(sql`
+        SELECT bool_and(${covered}
+          AND r.started_at = w.started_at + interval '1 microsecond') AS exact
         FROM sla_pause w JOIN sla_pause r
           ON r.work_item_id = w.work_item_id AND r.metric = w.metric
         JOIN work_item i ON i.id = w.work_item_id
         WHERE w.work_item_id = ${f.item.id} AND w.reason = 'waiting_customer'
           AND r.reason = 'resolved'
       `);
-      expect(boundary.rows[0]?.exact).toBe(true);
-      expect((await f.cache()).resolution?.state).toBe("met");
-      expect((await f.sla()).consumedMinutes).toBe(100);
-    } finally {
-      await db.execute(
-        sql`DROP TRIGGER IF EXISTS item6_test_completion_clock ON work_item`,
-      );
-      await db.execute(sql`DROP FUNCTION item6_test_completion_clock()`);
-    }
-  });
+        expect(boundary.rows[0]?.exact).toBe(true);
+        expect((await f.cache()).resolution?.state).toBe("met");
+        expect((await f.sla()).consumedMinutes).toBe(100);
+      } finally {
+        await db.execute(
+          sql`DROP TRIGGER IF EXISTS item6_test_completion_clock ON work_item`,
+        );
+        await db.execute(sql`DROP FUNCTION item6_test_completion_clock()`);
+      }
+    },
+  );
 
   it("retains a breached first-response deadline in the breach analysis facts after completion", async () => {
     const f = await fixture(130);
@@ -535,7 +611,7 @@ describe("resolved SLA pause continuity", () => {
     expect((await f.cache()).resolution?.state).toBe("ok");
   });
 
-  it("starts the resolved pause past a row at a later start, keeping ended_at valid", async () => {
+  it("starts the resolved pause at resolved_at when only a later row exists", async () => {
     const f = await fixture(20);
     const later = ago(-60);
     await db.insert(slaPauseTable).values({
@@ -546,12 +622,18 @@ describe("resolved SLA pause continuity", () => {
       reason: "waiting_customer",
     });
     await f.move("done");
+    const exact = await db.execute<{ rows: number; exact: boolean }>(sql`
+      SELECT count(*)::int AS rows, bool_and(r.started_at = i.resolved_at) AS exact
+      FROM sla_pause r JOIN work_item i ON i.id = r.work_item_id
+      WHERE r.work_item_id = ${f.item.id} AND r.reason = 'resolved'
+    `);
+    expect(exact.rows[0]).toEqual({ rows: 2, exact: true });
     await f.move("open");
     const resolved = (await f.pauses()).find(
       (row) => row.reason === "resolved",
     );
-    expect(resolved?.startedAt.getTime()).toBe(later.getTime() + 1);
-    expect(resolved?.endedAt).toEqual(resolved?.startedAt);
+    expect(resolved?.endedAt?.getTime()).toBeLessThan(later.getTime());
+    expect((await f.sla()).consumedMinutes).toBeCloseTo(20, 0);
   });
 
   it.each([

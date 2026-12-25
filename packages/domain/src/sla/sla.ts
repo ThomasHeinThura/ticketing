@@ -15,6 +15,7 @@
  */
 
 import {
+  coveredMillisecondsBetween,
   coveredMinutesBetween,
   nextWindowOpening,
 } from "../calendar/calendar.js";
@@ -68,10 +69,20 @@ export function matchGoal(
  * wall-clock: a pause spanning a weekend subtracts only the covered minutes inside
  * it. Overlapping pauses are rejected at write time (`SLA-11`'s unique open row and
  * the 409 on a manual pause over an automatic one); if malformed data ever arrives
- * here anyway, the union is taken by clamping each pause against the previous
- * pause's end, so time is never double-subtracted.
+ * here anyway, the unpaused stretches are taken around the pauses' union, so time is
+ * never double-subtracted.
  */
 export function coveredMinutesMinusPauses(
+  policy: SlaPolicy,
+  from: Date,
+  to: Date,
+  pauses: SlaPause[],
+): number {
+  return coveredMillisecondsMinusPauses(policy, from, to, pauses) / 60_000;
+}
+
+/** Added up in whole milliseconds, so splitting a pause into touching rows changes nothing. */
+function coveredMillisecondsMinusPauses(
   policy: SlaPolicy,
   from: Date,
   to: Date,
@@ -91,20 +102,13 @@ export function coveredMinutesMinusPauses(
     .filter((p) => p.end.getTime() > p.start.getTime())
     .sort((a, b) => a.start.getTime() - b.start.getTime());
 
-  let covered = coveredMinutesBetween(policy.calendar, from, to);
-  let lastEnd = from.getTime();
+  let covered = 0;
+  let cursor = from;
   for (const pause of relevant) {
-    const start = Math.max(pause.start.getTime(), lastEnd);
-    if (pause.end.getTime() > start) {
-      covered -= coveredMinutesBetween(
-        policy.calendar,
-        new Date(start),
-        pause.end,
-      );
-      lastEnd = Math.max(lastEnd, pause.end.getTime());
-    }
+    covered += coveredMillisecondsBetween(policy.calendar, cursor, pause.start);
+    if (pause.end > cursor) cursor = pause.end;
   }
-  return covered;
+  return covered + coveredMillisecondsBetween(policy.calendar, cursor, to);
 }
 
 /**
@@ -270,15 +274,18 @@ export function computeMetricState(
   const stopAt =
     metric === "first_response" ? facts.firstResponseAt : facts.resolvedAt;
 
+  const targetMs = goal.targetMinutes * 60_000;
+
   if (stopAt !== null) {
     // Closed metric: met if the stop landed within target covered time.
-    const consumedAtStop = coveredMinutesMinusPauses(
+    const consumedMs = coveredMillisecondsMinusPauses(
       policy,
       facts.startedAt,
       stopAt,
       metricPauses,
     );
-    const met = consumedAtStop <= goal.targetMinutes;
+    const consumedAtStop = consumedMs / 60_000;
+    const met = consumedMs <= targetMs;
     return {
       metric,
       state: met ? "met" : "missed",
@@ -306,15 +313,20 @@ export function computeMetricState(
 
   // Open metric: an open pause freezes consumption; an already reached due
   // instant remains known (`SLA-13`'s "Paused" display is the UI's job).
-  const consumed = coveredMinutesMinusPauses(
+  const consumedMs = coveredMillisecondsMinusPauses(
     policy,
     facts.startedAt,
     now,
     metricPauses,
   );
+  const consumed = consumedMs / 60_000;
   return {
     metric,
-    state: stateForConsumedPct(pct(consumed, goal.targetMinutes), policy),
+    // Judged on one division of whole milliseconds: `pct` reads 57 of 100 as 56.999….
+    state: stateForConsumedPct(
+      targetMs > 0 ? (consumedMs * 100) / targetMs : 100,
+      policy,
+    ),
     dueAt: dueAtFor(policy, facts.startedAt, goal.targetMinutes, metricPauses),
     targetMinutes: goal.targetMinutes,
     consumedMinutes: consumed,

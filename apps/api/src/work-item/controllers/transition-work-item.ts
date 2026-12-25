@@ -1038,15 +1038,10 @@ export async function transitionWorkItem(
         updateValues.assigneeId = assigneeIdPatch;
       }
       if (resolvedAtPatch !== undefined) {
-        if (resolvedAtPatch !== null) {
-          const clock = await tx.execute<{ now: string }>(
-            sql`SELECT clock_timestamp()::text AS now`,
-          );
-          const row = clock.rows[0];
-          if (!row) throw new Error("Database clock unavailable");
-          resolvedAtPatch = new Date(row.now);
-        }
-        updateValues.resolvedAt = resolvedAtPatch;
+        // Stamped in SQL: a JavaScript `Date` would drop microseconds before the pause handoff.
+        updateValues.resolvedAt =
+          resolvedAtPatch &&
+          (sql`(clock_timestamp() AT TIME ZONE 'UTC')` as unknown as Date);
       }
 
       const [updated] = await tx
@@ -1124,10 +1119,12 @@ export async function transitionWorkItem(
         reopenHandoffs = await closeResolvedSlaPauses(
           tx,
           ctx.workItem.id,
-          waitingCustomerEffects[0] === "pause",
+          waitingCustomerEffects.includes("pause"),
         );
       else if (resolvedAtPatch && updated.resolvedAt)
-        await openResolvedSlaPauses(tx, ctx.workItem.id);
+        updated.resolvedAt =
+          (await openResolvedSlaPauses(tx, ctx.workItem.id)) ??
+          updated.resolvedAt;
 
       for (const effect of waitingCustomerEffects) {
         // The `resolved` pause already holds a completed item's clocks.
@@ -1140,7 +1137,8 @@ export async function transitionWorkItem(
           );
           reopenHandoffs = undefined;
         } else {
-          const endedAt = sql`clock_timestamp()`;
+          // A reopen can start this pause a microsecond ahead of the clock.
+          const endedAt = sql`GREATEST(clock_timestamp(), ${slaPauseTable.startedAt})`;
           await tx
             .update(slaPauseTable)
             .set({ endedAt })

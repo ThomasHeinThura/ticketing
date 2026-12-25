@@ -853,3 +853,88 @@ describe("calendar work is memoized per zone-day", () => {
     }
   });
 });
+
+describe("exact-target arithmetic across touching pauses", () => {
+  const min = 60_000;
+  const edge = 120 * min + 45;
+  const start = Date.parse("2026-12-26T00:00:00Z");
+  const at = (ms: number) => new Date(start + ms);
+  const pause = (
+    from: Date,
+    to: Date | null,
+    reason: SlaPause["reason"] = "waiting_customer",
+  ): SlaPause => ({
+    metric: "resolution",
+    startedAt: from,
+    endedAt: to,
+    reason,
+  });
+  const measure = (
+    pauses: SlaPause[],
+    now: Date,
+    overrides: Partial<SlaWorkItemFacts> = {},
+    p: SlaPolicy = policy(CALENDAR_24X7, 60),
+  ) => {
+    const { state, consumedMinutes, dueAt } = computeMetricState(
+      p,
+      facts({ startedAt: at(0), pauses, ...overrides }),
+      "resolution",
+      now,
+    );
+    return { state, consumedMinutes, dueAt };
+  };
+  const exact = { state: "at_risk", consumedMinutes: 60, dueAt: at(60 * min) };
+
+  it("judges one pause and the same pause split in two identically", () => {
+    const now = at(240 * min + 7);
+    for (const pauses of [
+      [pause(at(60 * min), null)],
+      [pause(at(60 * min), at(edge)), pause(at(edge), null)],
+      [pause(at(60 * min), at(edge), "resolved"), pause(at(edge), null)],
+      // Overlapping rows count once.
+      [pause(at(60 * min), at(edge)), pause(at(90 * min), null, "resolved")],
+    ]) {
+      expect(measure(pauses, now)).toEqual(exact);
+    }
+  });
+
+  it("stays met at exactly the target behind two touching pauses", () => {
+    const stop = at(240 * min + 7);
+    const pauses = [
+      pause(at(60 * min), at(edge)),
+      pause(at(edge), stop, "resolved"),
+    ];
+    expect(measure(pauses, stop, { resolvedAt: stop })).toEqual({
+      ...exact,
+      state: "met",
+    });
+  });
+
+  it("holds across a DST change on an 8x5 calendar", () => {
+    const startedAt = new Date("2026-10-23T08:00:00Z"); // Fri 09:00 BST
+    const from = new Date("2026-10-23T10:00:00Z");
+    const boundary = new Date("2026-10-26T10:00:00.045Z"); // Mon, GMT
+    const now = new Date("2026-10-28T12:00:00.007Z");
+    const p = policy(CALENDAR_8X5, 120);
+    const one = measure([pause(from, null)], now, { startedAt }, p);
+    expect(one).toEqual({
+      state: "at_risk",
+      consumedMinutes: 120,
+      dueAt: from,
+    });
+    expect(
+      measure(
+        [pause(from, boundary, "resolved"), pause(boundary, null)],
+        now,
+        { startedAt },
+        p,
+      ),
+    ).toEqual(one);
+  });
+
+  it("is at risk at exactly a threshold that percentage rounding undershoots", () => {
+    const p = policy(CALENDAR_24X7, 100, { atRiskThresholdPct: 57 });
+    expect(measure([], at(57 * min), {}, p).state).toBe("at_risk");
+    expect(measure([], at(57 * min - 1), {}, p).state).toBe("ok");
+  });
+});
