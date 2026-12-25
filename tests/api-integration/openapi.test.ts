@@ -106,7 +106,7 @@ describe("TaskDesk API OpenAPI spec", () => {
         "application/json"
       ]?.schema;
 
-    expect(challengeSchema?.oneOf).toHaveLength(34);
+    expect(challengeSchema?.oneOf).toHaveLength(35);
     const branches = challengeSchema?.oneOf as Array<{
       properties?: {
         kind?: { enum?: string[] };
@@ -116,7 +116,7 @@ describe("TaskDesk API OpenAPI spec", () => {
     const operationBranches = branches.filter(
       (branch) => branch.properties?.kind?.enum?.[0] === "operation",
     );
-    expect(operationBranches).toHaveLength(33);
+    expect(operationBranches).toHaveLength(34);
     expect(
       operationBranches
         .map((branch) => branch.properties?.operation?.enum?.[0])
@@ -156,6 +156,7 @@ describe("TaskDesk API OpenAPI spec", () => {
         "mcp_oauth_write_consent",
         "authenticator_enrollment",
         "initial_password_set",
+        "identity_link_confirm",
       ].sort(),
     );
     expect(
