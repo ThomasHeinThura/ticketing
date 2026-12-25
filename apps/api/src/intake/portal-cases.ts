@@ -8,6 +8,7 @@ import db, { schema } from "../database";
 import type { Executor } from "../database/executor";
 import { customerProjectAccessExists } from "../database/repositories/identity-scope.repository";
 import {
+  type CustomerPortalScope,
   customerPortalScope,
   projectsWithFeatureEnabled,
 } from "../feature-flag/enforce";
@@ -238,13 +239,15 @@ async function caseSource(
   hiddenMapped?: HiddenMapped,
   workOnly?: boolean,
   executor: Executor = db,
+  flags?: CustomerPortalScope | null,
 ): Promise<SQL> {
   // One query at a time: `executor` may be a single connection.
   const workspaceIds = await intakeWorkspaceIds(
     viewer.organisationId,
     executor,
   );
-  const portalScope = await customerPortalScope(executor);
+  const portalScope =
+    flags === undefined ? await customerPortalScope(executor) : flags;
   return caseSourceSql({
     viewer,
     intakeWorkspaceIds: workspaceIds,
@@ -405,6 +408,7 @@ async function selectCases(
     hiddenMapped?: HiddenMapped | undefined;
     workOnly?: boolean;
     executor?: Executor;
+    flags?: CustomerPortalScope | null;
   },
 ): Promise<CaseRow[]> {
   const sort = filters.sort ?? "updated_desc";
@@ -431,6 +435,7 @@ async function selectCases(
     options.hiddenMapped,
     options.workOnly,
     options.executor,
+    options.flags,
   );
   const result = await (options.executor ?? db).execute<CaseRow>(sql`
     WITH cases AS (${source})
@@ -851,6 +856,7 @@ export async function findReadableDirectCaseRefs(
   viewer: PortalViewer,
   workItemIds: readonly string[],
   executor: Executor = db,
+  flags?: CustomerPortalScope | null,
 ): Promise<Map<string, string>> {
   const ids = [...new Set(workItemIds)];
   if (ids.length === 0) return new Map();
@@ -860,6 +866,7 @@ export async function findReadableDirectCaseRefs(
     {
       limit: ids.length,
       executor,
+      ...(flags === undefined ? {} : { flags }),
       where: [
         sql`c.source = 'direct'`,
         sql`c.work_item_id IN (${sql.join(

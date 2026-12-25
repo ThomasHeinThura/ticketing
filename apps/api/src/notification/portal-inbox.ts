@@ -244,6 +244,7 @@ async function listablePortalTargets(
     customerRows.filter(({ notification }) => flagged.has(notification.id)),
     personId,
     executor,
+    flags,
   );
 }
 
@@ -300,7 +301,7 @@ async function readPortalInbox(
     // neither listed nor counted. A row the portal cannot open (no kind of this version, or no
     // request the customer may still read) is neither listed nor counted either, so the bell
     // and the list always agree.
-    admit: async (rows, tx) => {
+    admit: async (rows, tx, phase) => {
       const found = await listablePortalTargets(
         rows,
         identity.personId,
@@ -308,7 +309,12 @@ async function readPortalInbox(
         tx,
         flags,
       );
-      for (const [id, target] of found) targets.set(id, target);
+      if (phase === "page")
+        for (const row of rows) {
+          const target = found.get(row.notification.id);
+          if (target && targets.size < query.limit)
+            targets.set(row.notification.id, target);
+        }
       return new Set(found.keys());
     },
   });

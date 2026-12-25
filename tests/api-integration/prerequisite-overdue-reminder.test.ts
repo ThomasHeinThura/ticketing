@@ -14,8 +14,12 @@ import {
   webhookTable,
 } from "../../apps/api/src/database/schema";
 import { processNextParentEvent } from "../../apps/api/src/events/outbox-consumer";
-import { invalidateFeatureFlagCache } from "../../apps/api/src/feature-flag/enforce";
+import {
+  customerPortalScope,
+  invalidateFeatureFlagCache,
+} from "../../apps/api/src/feature-flag/enforce";
 import { createApp } from "../../apps/api/src/index";
+import * as portalInboxRepository from "../../apps/api/src/notification/portal-inbox-repository";
 import { encryptSecret } from "../../apps/api/src/notification-preferences/secrets";
 import {
   runReminderScanSteps,
@@ -1020,6 +1024,135 @@ describe("API integration: prerequisite.overdue reminder", () => {
       expect(page.unreadCount).toBe(3);
     } finally {
       for (const client of held) client.release();
+    }
+  });
+
+  it("uses the captured portal flag for direct requests in both inbox passes", async () => {
+    const seed = await seedIntake("portal-inbox-flag-snapshot");
+    const { user, person } = seed.customer;
+    const item = seed.t.workItem;
+    await db
+      .update(schema.workItemTable)
+      .set({ requesterId: person.id })
+      .where(eq(schema.workItemTable.id, item.id));
+    const notification = requireRow(
+      await db
+        .insert(schema.notificationTable)
+        .values({
+          userId: user.id,
+          personId: person.id,
+          type: "info",
+          kind: "work_item.transitioned",
+          title: "Update",
+          content: "Update",
+          resourceType: "work_item",
+          resourceId: item.id,
+        })
+        .returning(),
+      "direct request notification",
+    );
+    await setPortalFlag(seed.t.project.id, true);
+    const original = portalInboxRepository.admitPortalNotifications;
+    let calls = 0;
+    vi.spyOn(
+      portalInboxRepository,
+      "admitPortalNotifications",
+    ).mockImplementation(async (...args) => {
+      if (++calls === 2) {
+        await setPortalFlag(seed.t.project.id, false);
+        expect(
+          (await customerPortalScope())?.projects.get(seed.t.project.id),
+        ).toBe(false);
+      }
+      const admitted = await original(...args);
+      if (calls === 1) expect(admitted.has(notification.id)).toBe(true);
+      return admitted;
+    });
+
+    const page = await portalInbox(user);
+    expect(calls).toBe(2);
+    expect(page.unreadCount).toBe(1);
+    expect(page.data).toEqual([
+      expect.objectContaining({
+        id: notification.id,
+        targetKind: "request",
+        requestRef: item.key,
+      }),
+    ]);
+  });
+
+  it("retains only page targets across a multi-batch unread backlog", async () => {
+    const seed = await seedIntake("portal-inbox-bounded-targets");
+    const { user, person } = seed.customer;
+    const submission = await submissionRow(await submitAs(seed, seed.customer));
+    const notifications = await db
+      .insert(schema.notificationTable)
+      .values(
+        Array.from({ length: 230 }, (_, index) => ({
+          userId: user.id,
+          personId: person.id,
+          type: "info",
+          kind: index < 99 ? "test.not_listable" : "submission.replied",
+          title: "Update",
+          content: "Update",
+          resourceType: "submission",
+          resourceId: submission.id,
+          createdAt: new Date(Date.UTC(2026, 11, 1, 0, 0, 230 - index)),
+        })),
+      )
+      .returning({ id: schema.notificationTable.id });
+    const ids = new Set(notifications.map(({ id }) => id));
+    const originalResolve =
+      portalInboxRepository.resolvePortalNotificationTargets;
+    const originalSet = Map.prototype.set;
+    const seenTargets = new WeakSet<object>();
+    const retained: Array<{ size: number; call: number }> = [];
+    let calls = 0;
+    vi.spyOn(
+      portalInboxRepository,
+      "resolvePortalNotificationTargets",
+    ).mockImplementation(async (...args) => {
+      calls++;
+      const found = await originalResolve(...args);
+      for (const target of found.values()) seenTargets.add(target);
+      return found;
+    });
+    Map.prototype.set = function (key, value) {
+      const result = Reflect.apply(originalSet, this, [
+        key,
+        value,
+      ]) as typeof this;
+      if (
+        typeof key === "string" &&
+        ids.has(key) &&
+        typeof value === "object" &&
+        value !== null &&
+        seenTargets.has(value)
+      )
+        retained.push({ size: this.size, call: calls });
+      return result;
+    };
+    try {
+      for (const limit of [1, 2]) {
+        calls = 0;
+        retained.length = 0;
+        const page = await portalInbox(user, `/inbox?limit=${limit}`);
+        expect(page.unreadCount).toBe(131);
+        expect(page.hasMore).toBe(true);
+        expect(page.data.map((row) => row.id)).toEqual(
+          notifications.slice(99, 99 + limit).map(({ id }) => id),
+        );
+        expect(page.data.every((row) => row.targetKind === "submission")).toBe(
+          true,
+        );
+        expect(calls).toBe(5);
+        expect(retained).toHaveLength(limit);
+        expect(
+          retained.every(({ size, call }) => size <= limit && call > 3),
+        ).toBe(true);
+      }
+    } finally {
+      Map.prototype.set = originalSet;
     }
   });
 

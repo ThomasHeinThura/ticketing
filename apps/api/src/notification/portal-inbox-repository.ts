@@ -48,6 +48,7 @@ export async function resolvePortalNotificationTargets(
   rows: readonly InboxRow[],
   requesterId: string,
   executor: Executor,
+  flags?: CustomerPortalScope | null,
 ): Promise<Map<string, PortalNotificationTarget>> {
   const directSubmissionIds = new Set<string>();
   const commentIds = new Set<string>();
@@ -166,6 +167,7 @@ export async function resolvePortalNotificationTargets(
         await loadPortalViewer(requesterId, executor),
         directCandidates,
         executor,
+        flags,
       )
     : new Map<string, string>();
 

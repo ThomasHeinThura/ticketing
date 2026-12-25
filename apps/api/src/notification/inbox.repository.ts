@@ -1616,6 +1616,7 @@ export type NotificationInboxAdmission = (
     >;
   }>,
   tx: InboxExecutor,
+  phase: "count" | "page",
 ) => Promise<ReadonlySet<string>>;
 
 export async function listVisibleNotificationInbox(params: {
@@ -1668,6 +1669,7 @@ export async function listVisibleNotificationInbox(params: {
         const admitted = await admit(
           readable.map((notification) => ({ notification })),
           tx,
+          "count",
         );
         unreadCount += readable.filter((row) => admitted.has(row.id)).length;
       } else unreadCount += readable.length;
@@ -1701,7 +1703,7 @@ export async function listVisibleNotificationInbox(params: {
         identity,
         credentialCanReadTask,
       );
-      const admitted = admit ? await admit(fetched, tx) : null;
+      const admitted = admit ? await admit(fetched, tx, "page") : null;
       const contentRows = admitted
         ? fetched.filter((item) => admitted.has(item.notification.id))
         : fetched;
