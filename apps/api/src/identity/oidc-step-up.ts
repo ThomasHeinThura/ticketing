@@ -1,6 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, sql } from "drizzle-orm";
-import { readSignedStepUpTimestamp } from "../auth/step-up-sso";
+import {
+  readSignedStepUpTimestamp,
+  type SsoStepUpTimestampSource,
+} from "../auth/step-up-sso";
 import db, { schema } from "../database";
 import { dbNowUtc } from "../utils/db-time";
 import { decryptIdentityClientSecret } from "./client-secret";
@@ -397,11 +400,11 @@ export async function completeOidcStepUpCallback(input: {
       verified.claims.tid !== connection.tenantId
     )
       return fail();
-    const authTime = readSignedStepUpTimestamp(verified.claims, {
+    const verifiedTimestamp = readSignedStepUpTimestamp(verified.claims, {
       challengeCreatedAt: new Date(flow.challengeCreatedAt),
       callbackReceivedAt: receivedAt,
     });
-    if (!authTime) return fail();
+    if (!verifiedTimestamp) return fail();
 
     const result = await db.transaction(async (tx) => {
       const [challenge] = await tx
@@ -463,7 +466,8 @@ export async function completeOidcStepUpCallback(input: {
           issuer: flow.issuer,
           subject: flow.subject,
           configVersion: flow.configVersion,
-          authTime: authTime.toISOString(),
+          authTime: verifiedTimestamp.timestamp.toISOString(),
+          timestampSource: verifiedTimestamp.source,
           callbackReceivedAt: receivedAt.toISOString(),
         }),
         expiresAt: challenge.expiresAt,
@@ -549,6 +553,7 @@ export async function consumeOidcStepUpEvidence(input: {
   subject: string;
   configVersion: number;
   authTime: Date;
+  timestampSource: SsoStepUpTimestampSource;
   callbackReceivedAt: Date;
 } | null> {
   const [row] = await input.executor
@@ -589,12 +594,16 @@ export async function consumeOidcStepUpEvidence(input: {
     Number.isNaN(callbackReceivedAt.getTime())
   )
     return null;
+  const timestampSource =
+    value.timestampSource === undefined ? "auth_time" : value.timestampSource;
+  if (timestampSource !== "auth_time" && timestampSource !== "iat") return null;
   return {
     connectionId: value.connectionId,
     issuer: value.issuer,
     subject: value.subject,
     configVersion: value.configVersion,
     authTime,
+    timestampSource,
     callbackReceivedAt,
   };
 }

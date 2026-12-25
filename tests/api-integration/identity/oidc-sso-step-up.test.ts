@@ -942,9 +942,122 @@ describe("PA-15 Entra prompt=login step-up", () => {
   });
 
   it.each([
+    [
+      "Entra v2.0 omitted auth_time with -5 min backdated iat",
+      () => ({
+        auth_time: undefined,
+        iat: Math.floor(Date.now() / 1000) - 5 * 60,
+      }),
+    ],
+    [
+      "reused Entra session stale auth_time with -5 min backdated iat",
+      () => ({
+        auth_time: Math.floor(Date.now() / 1000) - 30 * 60,
+        iat: Math.floor(Date.now() / 1000) - 5 * 60,
+      }),
+    ],
+  ])("accepts and consumes proof for %s", async (_label, buildClaims) => {
+    const { challenge } = await authorizeSsoProof({ claims: buildClaims() });
+    const status = await post(SESSION_COOKIE, "/api/me/step-up/sso/status", {
+      challengeId: challenge.challengeId,
+    });
+    expect(await status.json()).toEqual({ status: "verified" });
+    const issued = await post(SESSION_COOKIE, "/api/me/step-up", {
+      kind: "operation",
+      operation: "metrics_token_rotate",
+      version: 1,
+      challengeId: challenge.challengeId,
+      nonce: challenge.nonce,
+      method: "sso_prompt_login",
+    });
+    expect(issued.status, await issued.clone().text()).toBe(200);
+    const token = (await issued.json()) as { token: string };
+    const consumed = await csrfRequest(
+      app,
+      "/api/instance/observability/metrics-token/rotate",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: SESSION_COOKIE,
+          "x-taskdesk-step-up-token": token.token,
+        },
+        body: JSON.stringify({ version: 1 }),
+      },
+      SESSION_COOKIE,
+    );
+    expect(consumed.status, await consumed.clone().text()).toBe(200);
+    const [stored] = await db
+      .select({ state: schema.stepUpConfirmationTable.state })
+      .from(schema.stepUpConfirmationTable)
+      .where(eq(schema.stepUpConfirmationTable.id, challenge.challengeId));
+    expect(stored?.state).toBe("consumed");
+  });
+
+  it.each([
+    ["invalid timestampSource", "other"],
+    ["auth_time source with -5 min backdated timestamp", "auth_time"],
+  ] as const)(
+    "rejects tampered %s in stored verification evidence",
+    async (_label, tamperedSource) => {
+      const { challenge } = await authorizeSsoProof({
+        claims: {
+          auth_time: undefined,
+          iat: Math.floor(Date.now() / 1000) - 5 * 60,
+        },
+      });
+      const identifier = `step-up-oidc-verified:${challenge.challengeId}`;
+      const existing = await db.query.verificationTable.findFirst({
+        where: eq(schema.verificationTable.identifier, identifier),
+      });
+      expect(existing).toBeDefined();
+      const parsed = JSON.parse(existing?.value ?? "{}") as Record<
+        string,
+        unknown
+      >;
+      parsed.timestampSource = tamperedSource;
+      await db
+        .update(schema.verificationTable)
+        .set({ value: JSON.stringify(parsed) })
+        .where(eq(schema.verificationTable.identifier, identifier));
+
+      const issued = await post(SESSION_COOKIE, "/api/me/step-up", {
+        kind: "operation",
+        operation: "metrics_token_rotate",
+        version: 1,
+        challengeId: challenge.challengeId,
+        nonce: challenge.nonce,
+        method: "sso_prompt_login",
+      });
+      expect(issued.status).toBe(403);
+    },
+  );
+
+  it.each([
     ["missing auth_time and iat", { auth_time: undefined, iat: undefined }],
-    ["stale auth_time", { auth_time: Math.floor(Date.now() / 1000) - 6 * 60 }],
+    [
+      "stale auth_time and stale iat",
+      {
+        auth_time: Math.floor(Date.now() / 1000) - 6 * 60,
+        iat: Math.floor(Date.now() / 1000) - 7 * 60,
+      },
+    ],
+    [
+      "stale iat without auth_time",
+      {
+        auth_time: undefined,
+        iat: Math.floor(Date.now() / 1000) - 7 * 60,
+      },
+    ],
+    [
+      "future iat without auth_time",
+      {
+        auth_time: undefined,
+        iat: Math.floor(Date.now() / 1000) + 2 * 60,
+      },
+    ],
     ["future auth_time", { auth_time: Math.floor(Date.now() / 1000) + 2 * 60 }],
+    ["malformed auth_time", { auth_time: "bad" }],
     ["changed subject", { oid: "another-subject" }],
     ["changed nonce", { nonce: "not-the-request-nonce" }],
     ["wrong audience", { aud: "another-client" }],

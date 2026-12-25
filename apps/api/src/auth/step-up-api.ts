@@ -127,7 +127,7 @@ import {
   STEP_UP_CHALLENGE_WINDOW_MINUTES,
   StepUpAttemptLimitError,
 } from "./step-up-service";
-import { isFreshSignedAuthTime } from "./step-up-sso";
+import { isFreshSignedStepUpTimestamp } from "./step-up-sso";
 
 const versionSchema = z.number().int().positive().safe();
 const challengeResponse = z.object({
@@ -2185,8 +2185,9 @@ const routes = apiRouter()
                   actor.portal,
                 )) &&
                 authorityValid &&
-                isFreshSignedAuthTime({
-                  authTime: evidence.authTime,
+                isFreshSignedStepUpTimestamp({
+                  timestamp: evidence.authTime,
+                  source: evidence.timestampSource,
                   challengeCreatedAt: challenge.createdAt,
                   callbackReceivedAt: evidence.callbackReceivedAt,
                 }),
