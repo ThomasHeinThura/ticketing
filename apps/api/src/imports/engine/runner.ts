@@ -76,7 +76,8 @@ import {
 
 export const EXECUTE_ROUTE_KEY = "POST /api/imports/{id}/execute";
 export const IMPORT_RUN_JOB = "import-run";
-export const IMPORT_RUN_LEASE_MS = 60 * 60 * 1000;
+export const IMPORT_RUN_LEASE_MS = 60_000;
+const IMPORT_RUN_RENEW_MS = 10_000;
 const APPROVED_PENDING_STATES = ["approved", "executed"];
 
 class EngineStop extends Error {
@@ -231,6 +232,7 @@ export async function runImportRunJob(
     () => runImportRun(runId, options),
     () => ({ status: "idle" as const, chunks: 0 }),
     IMPORT_RUN_LEASE_MS,
+    IMPORT_RUN_RENEW_MS,
   );
 }
 
@@ -258,6 +260,7 @@ async function pauseRun(
   reason: ImportPausedReason,
   actor: ImportActor | null,
 ) {
+  await assertJobExecutionOwned();
   let auditFailure = false;
   await db.transaction(async (tx) => {
     const [run] = await tx

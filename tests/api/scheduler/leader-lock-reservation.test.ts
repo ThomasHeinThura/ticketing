@@ -4,12 +4,14 @@ const lease = vi.hoisted(() => ({
   claim: vi.fn(),
   owns: vi.fn(),
   release: vi.fn(),
+  renew: vi.fn(),
 }));
 
 vi.mock("../../../apps/api/src/scheduler/repository", () => ({
   claimJobLease: (...args: unknown[]) => lease.claim(...args),
   ownsJobLease: (...args: unknown[]) => lease.owns(...args),
   releaseJobLease: (...args: unknown[]) => lease.release(...args),
+  renewJobLease: (...args: unknown[]) => lease.renew(...args),
 }));
 
 import {
@@ -23,10 +25,38 @@ beforeEach(() => {
   lease.claim.mockReset().mockResolvedValue(true);
   lease.owns.mockReset().mockResolvedValue(true);
   lease.release.mockReset().mockResolvedValue(undefined);
+  lease.renew.mockReset().mockResolvedValue(true);
 });
 afterEach(() => vi.restoreAllMocks());
 
 describe("job execution reservation", () => {
+  it("renews a short lease and stops at the next boundary if renewal loses it", async () => {
+    vi.useFakeTimers();
+    try {
+      lease.renew.mockResolvedValue(false);
+      const result = withJobLease(
+        "import-run:1",
+        async () => {
+          await vi.advanceTimersByTimeAsync(10_000);
+          await assertJobExecutionOwned();
+        },
+        () => undefined,
+        60_000,
+        10_000,
+      );
+      await expect(result).rejects.toBeInstanceOf(
+        JobExecutionReservationLostError,
+      );
+      expect(lease.renew).toHaveBeenCalledWith(
+        "import-run:1",
+        expect.any(String),
+        "60000 milliseconds",
+      );
+      expect(lease.release).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("adopts only the matching manually reserved lease and composes both ownership checks", async () => {
     const handler = vi.fn().mockResolvedValue("done");
     const assertRunOwned = vi.fn().mockResolvedValue(true);

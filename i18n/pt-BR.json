@@ -2713,6 +2713,10 @@
 				"contentWithTask": "Registro de tempo iniciado na {{term_work_item_one}}: {{taskTitle}}",
 				"contentWithoutTask": "Registro de tempo iniciado em uma {{term_work_item_one}}"
 			},
+			"operator_anomaly": {
+				"title": "An operational anomaly needs attention",
+				"content": "Review the instance health page for details."
+			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "Um aplicativo conectado foi desconectado",
 				"content": "Um token de atualização de \"{{clientName}}\" foi usado duas vezes, então o acesso foi revogado."
@@ -10881,6 +10885,13 @@
 		"rotateAllClose": "Close"
 	},
 	"godModeImports": {
+		"finish": {
+			"action": "Finish run",
+			"title": "Finish this import run?",
+			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
+			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"error": "The run could not be finished. Try again."
+		},
 		"title": "Imports",
 		"description": "Review persisted MCP import runs and start a run for a workspace project.",
 		"historyTitle": "Import run history",
@@ -11084,6 +11095,8 @@
 				"sourceType": "Record type"
 			},
 			"execute": {
+				"stalledTitle": "Import worker stopped",
+				"stalledDescription": "The worker is no longer active. Resume the import to continue from the last committed chunk.",
 				"approvalDescription": "This import writes a large number of records, so it needs your explicit approval first. Review the pending action, approve it, then start the import.",
 				"approvalTitle": "Approval required",
 				"approved": "Approved. You can start the import.",

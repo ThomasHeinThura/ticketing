@@ -1,5 +1,9 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
+import {
+  dismissHeldEmailBacklog,
+  reviewHeldEmailBacklog,
+} from "../../apps/api/scripts/held-email-backlog";
 import db, { schema } from "../../apps/api/src/database";
 import { claimNextNotificationDelivery } from "../../apps/api/src/database/repositories/notification-delivery.repository";
 import { notificationDeliveryTable } from "../../apps/api/src/database/schema";
@@ -18,10 +22,14 @@ async function arrange() {
   const { app } = createApp();
   const item = await createItem(app, world, TITLE);
   await db.delete(notificationDeliveryTable);
-  const queue = async (id: string, createdAt: Date) => {
+  const queue = async (
+    id: string,
+    createdAt: Date,
+    kind = "work_item.assigned",
+  ) => {
     await db.insert(schema.outboxTable).values({
       eventId: id,
-      kind: "work_item.assigned",
+      kind,
       workspaceId: world.workspaceId,
       payload: {},
       state: "delivered",
@@ -84,6 +92,75 @@ it("neither claims nor reports mail held by the upgrade cutoff", async () => {
     );
   expect(signals.pendingCount).toBe(1);
   expect(await stateOf("held")).toBe("pending");
+});
+
+it("reviews and dismisses only an approved pre-cutoff parity manifest", async () => {
+  const { world, queue } = await arrange();
+  const now = Date.now();
+  const cutoff = new Date(now - 2 * HOUR);
+  await queue("held-parity", new Date(now - 3 * HOUR), "sla.breached");
+  await queue("fresh-parity", new Date(now - HOUR), "sla.breached");
+  await queue("other-kind", new Date(now - 3 * HOUR), "work_item.commented");
+  await db
+    .insert(schema.instanceSettingTable)
+    .values({ id: "singleton", immediateEmailParityCutoffAt: cutoff })
+    .onConflictDoUpdate({
+      target: schema.instanceSettingTable.id,
+      set: { immediateEmailParityCutoffAt: cutoff },
+    });
+  await db
+    .update(schema.userTable)
+    .set({ role: "admin" })
+    .where(eq(schema.userTable.id, world.admin.user.id));
+  const review = await reviewHeldEmailBacklog();
+  expect(review).toMatchObject({
+    cutoff: cutoff.toISOString(),
+    total: 1,
+    breakdown: { "sla.breached": 1 },
+    deliveryIds: ["held-parity"],
+  });
+  expect(await stateOf("held-parity")).toBe("pending");
+  const manifest = {
+    cutoff: review.cutoff,
+    deliveryIds: [...review.deliveryIds, "fresh-parity", "other-kind"],
+  };
+  await expect(
+    dismissHeldEmailBacklog(
+      manifest,
+      world.projectMember.user.email,
+      "reviewed",
+    ),
+  ).rejects.toThrow();
+  await expect(
+    dismissHeldEmailBacklog(
+      { ...manifest, cutoff: new Date(now).toISOString() },
+      world.admin.user.email,
+      "reviewed",
+    ),
+  ).rejects.toThrow();
+  const result = await dismissHeldEmailBacklog(
+    manifest,
+    world.admin.user.email,
+    "reviewed",
+  );
+  expect(result).toMatchObject({ suppressed: 1, auditId: expect.any(String) });
+  expect(await stateOf("held-parity")).toBe("suppressed");
+  expect(await stateOf("fresh-parity")).toBe("pending");
+  expect(await stateOf("other-kind")).toBe("pending");
+  expect(
+    (
+      await dismissHeldEmailBacklog(
+        manifest,
+        world.admin.user.email,
+        "reviewed",
+      )
+    ).suppressed,
+  ).toBe(0);
+  const [audit] = await db
+    .select({ action: schema.auditLogTable.action })
+    .from(schema.auditLogTable)
+    .where(eq(schema.auditLogTable.id, result.auditId as string));
+  expect(audit?.action).toBe("bulk.performed");
 });
 
 it("clears the inbox without losing mail that is held or still waiting", async () => {

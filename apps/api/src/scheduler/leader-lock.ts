@@ -1,6 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import { claimJobLease, ownsJobLease, releaseJobLease } from "./repository";
+import {
+  claimJobLease,
+  ownsJobLease,
+  releaseJobLease,
+  renewJobLease,
+} from "./repository";
 
 const INSTANCE_ID = randomUUID();
 
@@ -79,6 +84,7 @@ export async function withJobLease<T>(
   run: () => Promise<T>,
   whenHeldElsewhere: () => T,
   leaseMs: number = DEFAULT_LEASE_MS,
+  renewEveryMs?: number,
 ): Promise<T> {
   const ttl = `${leaseMs} milliseconds`;
 
@@ -89,28 +95,56 @@ export async function withJobLease<T>(
     return run();
   }
 
-  const claimed = await claimJobLease(name, INSTANCE_ID, ttl);
+  const leaseOwner = renewEveryMs ? randomUUID() : INSTANCE_ID;
+  const claimed = await claimJobLease(name, leaseOwner, ttl);
 
   if (!claimed) {
     if (isJobLease) current.onLeaseHeldElsewhere?.();
     return whenHeldElsewhere();
   }
 
-  if (isJobLease) current.onLeaseClaimed?.(INSTANCE_ID);
+  if (isJobLease) current.onLeaseClaimed?.(leaseOwner);
+  let lost = false;
+  let renewal: Promise<void> | undefined;
+  const timer = renewEveryMs
+    ? setInterval(() => {
+        if (renewal || lost) return;
+        renewal = renewJobLease(name, leaseOwner, ttl)
+          .then((renewed) => {
+            if (!renewed) lost = true;
+          })
+          .catch(() => {
+            lost = true;
+          })
+          .finally(() => {
+            renewal = undefined;
+          });
+      }, renewEveryMs)
+    : undefined;
+  timer?.unref();
   try {
-    const reservation = current
-      ? { ...current, jobName: name, leaseOwner: INSTANCE_ID }
-      : undefined;
+    const reservation =
+      current || renewEveryMs
+        ? {
+            ...(current ?? { runId: name, runnerId: INSTANCE_ID }),
+            jobName: name,
+            leaseOwner,
+            assertRunOwned: async () =>
+              !lost && (!current || (await current.assertRunOwned())),
+          }
+        : undefined;
     if (!reservation) return await run();
     return await withJobExecutionReservation(reservation, async () => {
       await assertJobExecutionOwned();
       return run();
     });
   } finally {
+    if (timer) clearInterval(timer);
+    await renewal;
     try {
       if (isJobLease) await current.onLeaseReleased?.();
     } finally {
-      await releaseJobLease(name, INSTANCE_ID).catch((error) => {
+      await releaseJobLease(name, leaseOwner).catch((error) => {
         console.error(`Failed to release the ${name} lease`, error);
       });
     }

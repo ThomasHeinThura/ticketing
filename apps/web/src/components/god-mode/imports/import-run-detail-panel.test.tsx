@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@/lib/http-error";
 
@@ -7,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   run: vi.fn(),
   report: vi.fn(),
   engine: vi.fn(),
+  finish: vi.fn(),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -17,6 +25,8 @@ vi.mock("@/fetchers/god-mode/imports", () => ({
   getImportRun: (...args: unknown[]) => mocks.run(...args),
   getImportReport: (...args: unknown[]) => mocks.report(...args),
   getEngineImportRun: (...args: unknown[]) => mocks.engine(...args),
+  finishImportRun: (...args: unknown[]) => mocks.finish(...args),
+  newIdempotencyKey: () => "finish-key",
 }));
 vi.mock("./wizard/import-wizard", () => ({
   ImportWizard: ({ runId, step }: { runId: string; step?: string }) => (
@@ -74,6 +84,36 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ImportRunDetailPanel", () => {
+  it("confirms source completion before finishing an eligible run", async () => {
+    const run = await mocks.run();
+    mocks.run.mockResolvedValue({
+      ...run,
+      state: "running",
+      finishEligible: true,
+    });
+    mocks.finish.mockResolvedValue({});
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <ImportRunDetailPanel runId="run-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "finish.action" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("finish.description")).toBeInTheDocument();
+    expect(mocks.finish).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "finish.action" }),
+    );
+    await waitFor(() =>
+      expect(mocks.finish).toHaveBeenCalledWith("run-1", 2, "finish-key"),
+    );
+  });
   it("renders only safe persisted run, fixed-code log, and reconciliation fields", async () => {
     const onWorkspaceResolved = vi.fn();
     render(

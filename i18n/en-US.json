@@ -2705,6 +2705,10 @@
 				"contentWithTask": "Time tracking started on {{term_work_item_one}}: {{taskTitle}}",
 				"contentWithoutTask": "Time tracking started on a {{term_work_item_one}}"
 			},
+			"operator_anomaly": {
+				"title": "An operational anomaly needs attention",
+				"content": "Review the instance health page for details."
+			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "A connected app was signed out",
 				"content": "A refresh token for \"{{clientName}}\" was used twice, so its access was revoked."
@@ -11132,6 +11136,13 @@
 		"rotateAllClose": "Close"
 	},
 	"godModeImports": {
+		"finish": {
+			"action": "Finish run",
+			"title": "Finish this import run?",
+			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
+			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"error": "The run could not be finished. Try again."
+		},
 		"title": "Imports",
 		"description": "Review import runs, start a new import from a source, or follow an MCP agent run.",
 		"historyTitle": "Import run history",
@@ -11465,6 +11476,8 @@
 				"noLosses": "No data would be lost."
 			},
 			"execute": {
+				"stalledTitle": "Import worker stopped",
+				"stalledDescription": "The worker is no longer active. Resume the import to continue from the last committed chunk.",
 				"ready": "Start the import",
 				"bound": "{{total}} records, {{writes}} writes, mapping version {{version}}. Starting binds the import to exactly this dry run.",
 				"noDryRun": "Run a dry run first.",

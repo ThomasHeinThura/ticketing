@@ -594,6 +594,56 @@ describe("records import lifecycle", () => {
     ]);
   });
 
+  it("reports finish eligibility only for contiguous settled committed chunks", async () => {
+    const w = await runFixture();
+    const eligible = async () => {
+      const response = await apiKeyRequest(
+        w.app,
+        w.key.key,
+        `/api/imports/${w.run.id}`,
+        { method: "GET" },
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { finishEligible: boolean })
+        .finishEligible;
+    };
+    expect(await eligible()).toBe(false);
+    await commitRecords(w, "eligible", [importRecord(w.type.id, "eligible")]);
+    expect(await eligible()).toBe(true);
+    const [chunk] = await db
+      .select()
+      .from(schema.importChunkTable)
+      .where(eq(schema.importChunkTable.importRunId, w.run.id));
+    if (!chunk) throw new Error("missing committed chunk");
+    await db
+      .update(schema.importChunkTable)
+      .set({
+        report: { ...chunk.report, pendingAttachments: [{ id: "pending" }] },
+      })
+      .where(eq(schema.importChunkTable.id, chunk.id));
+    expect(await eligible()).toBe(false);
+    await db
+      .update(schema.importChunkTable)
+      .set({ report: chunk.report })
+      .where(eq(schema.importChunkTable.id, chunk.id));
+    await db
+      .update(schema.importRunTable)
+      .set({ lastCommittedChunk: 5 })
+      .where(eq(schema.importRunTable.id, w.run.id));
+    expect(await eligible()).toBe(false);
+    await db
+      .update(schema.importRunTable)
+      .set({ lastCommittedChunk: chunk.sequence })
+      .where(eq(schema.importRunTable.id, w.run.id));
+    await insertExpiredWarningChunk(w, {
+      chunkId: "live",
+      sequence: chunk.sequence + 1,
+      expiresAt: new Date(Date.now() + 60_000),
+      warnings: [],
+    });
+    expect(await eligible()).toBe(false);
+  });
+
   it("finish completes the run atomically, replays by idempotency key and bars later commits", async () => {
     const { app, key, type, run } = await runFixture();
     const body = {

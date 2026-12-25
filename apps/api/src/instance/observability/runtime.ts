@@ -24,6 +24,11 @@ import { policyRegistry } from "../../policy-registry";
 import { createObservabilityConfigRefresher } from "./config-refresh-version";
 import { recordExceptionFingerprint } from "./exception-fingerprints";
 import {
+  clearOperatorAnomaly,
+  notifyOperatorAnomaly,
+  renewOperatorAnomaly,
+} from "./operator-anomaly-notifier";
+import {
   createOperatorAnomalyMonitor,
   type OperatorAnomalyCheck,
 } from "./operator-monitor";
@@ -71,6 +76,8 @@ const operatorAnomalyEventMessages = {
 const operatorAnomalyMonitor = createOperatorAnomalyMonitor({
   store: createOperatorAnomalyStore(),
   emit(input) {
+    if (input.event === "opened") void notifyOperatorAnomaly(input);
+    if (input.event === "resolved") void clearOperatorAnomaly(input.rule);
     metrics.recordOperatorAnomalyEvent(input.rule, input.event);
     logger.log({
       module: "jobs",
@@ -95,6 +102,9 @@ const operatorAnomalyMonitor = createOperatorAnomalyMonitor({
   },
   onSinkFailure() {
     metrics.recordOperatorAnomalySinkFailure();
+  },
+  onIncidentOpenTick: (rule) => {
+    void renewOperatorAnomaly(rule);
   },
 });
 

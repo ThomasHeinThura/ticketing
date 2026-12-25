@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import { appendAuditLog } from "../audit/audit-writer";
 import db from "../database";
+import type { Transaction } from "../database/executor";
+import { NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS } from "./email-event-contract";
 import { parseStrictIso8601Instant } from "./strict-instant";
 
 /** Finite persisted reason for rows fenced as pre-cutoff historical backlog. */
@@ -25,14 +27,17 @@ function requireText(value: string | null | undefined, label: string): string {
  * than the validated cutoff. The suppression and its `bulk.performed` audit row commit or
  * roll back together, so an audit failure can never leave an unexplained bulk suppression.
  */
-export async function suppressHistoricalImmediateEmailBacklog(input: {
-  cutoff: Date | string;
-  deliveryIds: readonly string[];
-  actorId: string;
-  reason: string;
-  traceId?: string | null;
-  eventKind?: string | null;
-}): Promise<{ suppressed: number; deliveryIds: string[] }> {
+export async function suppressHistoricalImmediateEmailBacklog(
+  input: {
+    cutoff: Date | string;
+    deliveryIds: readonly string[];
+    actorId: string;
+    reason: string;
+    traceId?: string | null;
+    eventKind?: string | null;
+  },
+  executor?: Transaction,
+): Promise<{ suppressed: number; deliveryIds: string[]; auditId: string }> {
   const cutoff =
     typeof input.cutoff === "string"
       ? parseStrictIso8601Instant(input.cutoff)
@@ -57,7 +62,12 @@ export async function suppressHistoricalImmediateEmailBacklog(input: {
     input.eventKind === undefined ? "work_item.assigned" : input.eventKind;
   if (eventKind !== null)
     requireText(eventKind, "Historical backlog event kind");
-  return db.transaction(async (tx) => {
+  if (
+    eventKind !== null &&
+    !NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS.has(eventKind)
+  )
+    throw new TypeError("Historical backlog event kind is not eligible");
+  const apply = async (tx: Transaction) => {
     const updated = await tx.execute(sql`
       UPDATE notification_delivery d
          SET state = 'suppressed',
@@ -71,11 +81,12 @@ export async function suppressHistoricalImmediateEmailBacklog(input: {
          AND d.digest_id IS NULL
          AND d.channel = 'notify.email'
          AND (d.created_at AT TIME ZONE 'UTC') < ${cutoff.toISOString()}::timestamptz
+         AND o.kind = ANY(${sql.param([...NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS])}::text[])
          AND (${eventKind}::text IS NULL OR o.kind = ${eventKind})
        RETURNING d.id
     `);
     const suppressedIds = rows<{ id: string }>(updated).map(({ id }) => id);
-    await appendAuditLog(tx, {
+    const audit = await appendAuditLog(tx, {
       actorId,
       actorType: "person",
       traceId: input.traceId ?? null,
@@ -96,6 +107,11 @@ export async function suppressHistoricalImmediateEmailBacklog(input: {
         reason,
       },
     });
-    return { suppressed: suppressedIds.length, deliveryIds: suppressedIds };
-  });
+    return {
+      suppressed: suppressedIds.length,
+      deliveryIds: suppressedIds,
+      auditId: audit.id,
+    };
+  };
+  return executor ? apply(executor) : db.transaction(apply);
 }

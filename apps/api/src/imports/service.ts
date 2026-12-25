@@ -54,6 +54,7 @@ import { loadImportCreateReplayRun } from "./create-replay.repository";
 import { engineAttachmentAuth } from "./engine/attachment-auth";
 import {
   completeRecordsImportRun,
+  countCommittedImportChunks,
   countPendingAttachmentLedgers,
   findDeferredImportProvenance,
   findUnresolvedFinishChunk,
@@ -756,7 +757,21 @@ export async function getImportRun(c: Context, runId: string) {
     } else {
       await requireImportWorkspaceRead(tx, actor, run.workspaceId);
     }
-    return safeRun(run);
+    if (run.pluginId !== "import.mcp" || run.state !== "running")
+      return safeRun(run);
+    const [liveChunk, pendingAttachments, committedChunks] = await Promise.all([
+      findUnresolvedFinishChunk(tx, run.id),
+      countPendingAttachmentLedgers(tx, run.id),
+      countCommittedImportChunks(tx, run.id),
+    ]);
+    return {
+      ...safeRun(run),
+      finishEligible:
+        !liveChunk &&
+        pendingAttachments === 0 &&
+        committedChunks > 0 &&
+        committedChunks === run.lastCommittedChunk + 1,
+    };
   });
 }
 

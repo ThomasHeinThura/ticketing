@@ -118,6 +118,17 @@ export async function countPendingAttachmentLedgers(
   return chunks.reduce((total, row) => total + Number(row.pending ?? 0), 0);
 }
 
+export async function countCommittedImportChunks(
+  tx: Transaction,
+  runId: string,
+) {
+  const [row] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(CHUNK)
+    .where(and(eq(CHUNK.importRunId, runId), eq(CHUNK.state, "committed")));
+  return row?.count ?? 0;
+}
+
 /** Per-fixed-code loss totals of one run, sorted by code for a deterministic audit payload. */
 export async function importRunLossTotals(tx: Transaction, runId: string) {
   const rows = await tx
