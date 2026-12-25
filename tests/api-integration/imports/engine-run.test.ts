@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import {
   importLossTable,
@@ -15,6 +15,7 @@ import {
   clearFakeFixtures,
   fakeReads,
 } from "../../../apps/api/src/imports/engine/test-adapter";
+import * as importService from "../../../apps/api/src/imports/service";
 import { createApp } from "../../../apps/api/src/index";
 import { resetTestDatabase } from "../helpers/database";
 import {
@@ -135,6 +136,42 @@ describe("import engine runner", () => {
     });
     expect(await itemCount()).toBe(10);
     expect(await linkCount()).toBe(10);
+  });
+
+  it("finalization pauses when attachment drain defers even if imports turn back on right after", async () => {
+    const f = await engineFixture();
+    setFakeFixture("finalize-deferred", {
+      records: makeRecords(f.type.key, 10),
+    });
+    const { app, run, dry } = await prepared(f, "finalize-deferred", 10);
+    await call(
+      app,
+      f.key,
+      `/api/imports/${run.id}/execute`,
+      post(dry.body),
+      202,
+    );
+    await runImportRun(run.id, { stopAfterChunks: 1 });
+    await setImportFeature(false);
+    const drainSpy = vi
+      .spyOn(importService, "resumePendingImportAttachments")
+      .mockImplementationOnce(async () => {
+        await setImportFeature(true);
+        return { written: 0, losses: [], deferred: true };
+      });
+    try {
+      expect(await runImportRun(run.id)).toMatchObject({
+        status: "paused",
+        pausedReason: "authority_lost",
+      });
+      expect(drainSpy).toHaveBeenCalledTimes(1);
+      expect(await runRow(run.id)).toMatchObject({
+        state: "paused",
+        pausedReason: "authority_lost",
+      });
+    } finally {
+      drainSpy.mockRestore();
+    }
   });
 
   it("imports every chunk with real work items, provenance links and a loss report", async () => {

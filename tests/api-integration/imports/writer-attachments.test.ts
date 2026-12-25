@@ -669,7 +669,7 @@ describe("import writer: transient attachment failures (#896)", () => {
     expect(await listPendingImportAttachmentJobs(run.id)).toHaveLength(0);
   });
 
-  it("stops before the next file when imports are turned off during a copy", async () => {
+  it("cleans up and defers the in-flight file when imports are turned off during a copy", async () => {
     const f = await writerFixture();
     const { app } = createApp();
     const download = vi.fn(async () => {
@@ -679,21 +679,24 @@ describe("import writer: transient attachment failures (#896)", () => {
         .onConflictDoNothing();
       return { ok: true as const, bytes: PNG, contentType: "image/png" };
     });
-    setImportAttachmentDependencies({ download });
+    const remove = vi.fn(async () => {});
+    setImportAttachmentDependencies({ download, remove });
     const { run } = await commitWithoutDrain(app, f, "att-off-mid-copy", [
       { sourceId: "a", url: URL_OK, filename: "first.png" },
       { sourceId: "b", url: URL_OK, filename: "second.png" },
     ]);
     expect(await resumePendingImportAttachments(run.id)).toEqual({
-      written: 1,
+      written: 0,
       losses: [],
       deferred: true,
     });
     expect(download).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(await db.select().from(schema.attachmentTable)).toHaveLength(0);
     const waiting = await listPendingImportAttachmentJobs(run.id);
-    expect(waiting).toHaveLength(1);
+    expect(waiting).toHaveLength(2);
     // Waiting is not a failed attempt.
-    expect(waiting[0]?.attempts ?? 0).toBe(0);
+    expect(waiting.every((job) => (job.attempts ?? 0) === 0)).toBe(true);
   });
 
   it("counts a loss once when an overlapping replay settles a job another pass already settled", async () => {
