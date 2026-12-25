@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { isStaffPageUrl } from "@taskdesk/domain/staff-page-url";
 import {
   Alert,
   AlertAction,
@@ -232,6 +233,8 @@ function DocumentRow({
   const { t } = useTranslation("projectOverview");
   // The type badge adds nothing when the title already says it ("Statement of work").
   const kindLabel = t(`documents.kinds.${link.kind}`);
+  // The portal drops Page links, so an older flag on one does not reach the customer.
+  const shared = link.customerVisible && !isProjectPageLink(link.url);
   return (
     <li
       className="flex items-start gap-3 py-3"
@@ -266,10 +269,8 @@ function DocumentRow({
           {link.url}
         </span>
       </div>
-      <Badge variant={link.customerVisible ? "info" : "outline"}>
-        {link.customerVisible
-          ? t("documents.customerVisible")
-          : t("documents.staffOnly")}
+      <Badge variant={shared ? "info" : "outline"}>
+        {shared ? t("documents.customerVisible") : t("documents.staffOnly")}
       </Badge>
       {canUpdate ? (
         <Menu>
@@ -301,31 +302,15 @@ function DocumentRow({
   );
 }
 
-/** Matches `routes.projectPage` paths, derived from the route so the two cannot drift. */
-const PROJECT_PAGE_PATH = new RegExp(
-  `^${routes.projectPage.path.replace(/\$[A-Za-z]+/gu, "[^/]+")}/?$`,
-  "u",
-);
-
 /** True when `value` links to a Page on this agent host, which a customer cannot open. */
-export function isProjectPageLink(value: string): boolean {
-  try {
-    const url = new URL(value.trim());
-    return (
-      url.origin === window.location.origin &&
-      PROJECT_PAGE_PATH.test(url.pathname)
-    );
-  } catch {
-    return false;
-  }
-}
+const isProjectPageLink = (value: string) =>
+  isStaffPageUrl(value.trim(), window.location.origin);
 
 /**
  * Adds or edits one Documents entry. `existing` edits it; `initial` prefills a new entry.
  * `staffOnly` keeps a new entry staff-only and says why: used by a Page's "Add to
  * Documents", since Pages never appear in the portal and a customer cannot open them.
- * Otherwise, when the URL links to a Page, the dialog shows the same note above the
- * customer-visible switch but does not change it (staff-only by default, not forced).
+ * Page links are always staff-only.
  */
 export function DocumentLinkDialog({
   projectId,
@@ -353,7 +338,7 @@ export function DocumentLinkDialog({
   );
   const [problem, setProblem] = useState<string | null>(null);
   const urlValid = /^https?:\/\/\S+$/iu.test(url.trim());
-  const pageLink = isProjectPageLink(url);
+  const pageLink = urlValid && isProjectPageLink(url);
   const kindOptions = DOCUMENT_KINDS.map((value) => ({
     value,
     label: t(`documents.kinds.${value}`),
@@ -365,7 +350,7 @@ export function DocumentLinkDialog({
         url: url.trim(),
         kind,
         description: description.trim() ? description.trim() : null,
-        customerVisible,
+        customerVisible: staffOnly || pageLink ? false : customerVisible,
       };
       return existing
         ? updateDocumentLink(projectId, existing.id, input)
@@ -447,7 +432,7 @@ export function DocumentLinkDialog({
               onChange={(event) => setDescription(event.target.value)}
             />
           </div>
-          {staffOnly ? (
+          {staffOnly || pageLink ? (
             <Alert variant="info" data-testid="document-staff-only-note">
               <AlertDescription>
                 {t("documents.pageStaffOnly")}
@@ -455,17 +440,6 @@ export function DocumentLinkDialog({
             </Alert>
           ) : (
             <>
-              {pageLink ? (
-                <Alert
-                  id="document-page-link-note"
-                  variant="info"
-                  data-testid="document-page-link-note"
-                >
-                  <AlertDescription>
-                    {t("documents.pageStaffOnly")}
-                  </AlertDescription>
-                </Alert>
-              ) : null}
               <div className="flex items-start justify-between gap-3">
                 <div className="flex flex-col gap-0.5">
                   <Label htmlFor="document-customer-visible">
@@ -480,11 +454,7 @@ export function DocumentLinkDialog({
                 </div>
                 <Switch
                   id="document-customer-visible"
-                  aria-describedby={
-                    pageLink
-                      ? "document-customer-visible-hint document-page-link-note"
-                      : "document-customer-visible-hint"
-                  }
+                  aria-describedby="document-customer-visible-hint"
                   checked={customerVisible}
                   onCheckedChange={setCustomerVisible}
                 />

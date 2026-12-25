@@ -18,6 +18,10 @@
 			"types": "./dist/due-date.d.ts",
 			"default": "./dist/due-date.js"
 		},
+		"./staff-page-url": {
+			"types": "./dist/staff-page-url.d.ts",
+			"default": "./dist/staff-page-url.js"
+		},
 		"./webhook-secret-rotation": {
 			"types": "./dist/webhook-secret-rotation.d.ts",
 			"default": "./dist/webhook-secret-rotation.js"

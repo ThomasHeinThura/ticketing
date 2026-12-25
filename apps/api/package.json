@@ -27,6 +27,7 @@
     "db:studio": "drizzle-kit studio",
     "db:seed:user-data": "tsx scripts/seed-user-data.ts",
     "report:v2-1-data": "tsx scripts/report-v2-1-data.ts",
+    "held-email-backlog": "tsx scripts/held-email-backlog.ts",
     "openapi:export": "tsx scripts/export-openapi.ts",
     "audit:reserved-role-names": "tsx scripts/audit-reserved-workspace-role-names.ts"
   },

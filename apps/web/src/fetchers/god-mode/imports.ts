@@ -41,6 +41,7 @@ export type ImportRun = {
   version: number;
   nextCursor: string | null;
   lastCommittedChunk: number;
+  finishEligible?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -153,6 +154,25 @@ export async function getImportRun(id: string): Promise<ImportRun> {
       cache: "no-store",
     }),
     "Import run could not be loaded",
+  );
+}
+
+export async function finishImportRun(
+  id: string,
+  expectedVersion: number,
+  idempotencyKey: string,
+): Promise<ImportRun> {
+  return readJson(
+    await apiFetch(getApiUrl(`imports/${encodeURIComponent(id)}/finish`), {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({ expectedVersion }),
+    }),
+    "Import run could not be finished",
   );
 }
 
@@ -303,6 +323,7 @@ export type EngineRun = {
   sourceRef: string;
   sourceConnectionId: string | null;
   state: ImportRunState;
+  workerAlive?: boolean;
   phase: ImportEnginePhase;
   pausedReason: ImportPausedReason | null;
   version: number;

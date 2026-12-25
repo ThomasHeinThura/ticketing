@@ -44,4 +44,4 @@ God Mode is an instance-level administration capability (`instance:admin`), comp
 - [ ] Portal cannot open `/agent` pages.
 
 ## Known boundaries (not failures)
-Pages stay staff-only (shared via links in Documents); external S3 storage requires an operator-tested paired database and bucket backup/restore drill per [S3 storage](guide/s3-storage.md).
+Pages stay staff-only (cannot be shared with customers via Documents until a portal Page view exists); external S3 storage requires an operator-tested paired database and bucket backup/restore drill per [S3 storage](guide/s3-storage.md).

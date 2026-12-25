@@ -100433,6 +100433,21 @@
         ],
         "category": "body",
         "chain": [
+          "apps/web/src/components/god-mode/imports/import-run-detail-panel.tsx:McpImportRunDetail",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/components/god-mode/imports/import-run-detail-panel.tsx:McpImportRunDetail",
+          "AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/god-mode/legal-holds-panel.tsx:LiftLegalHoldDialog",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/components/god-mode/legal-holds-panel.tsx:LiftLegalHoldDialog",
@@ -108097,6 +108112,21 @@
           "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/components/god-mode/imports/import-run-create-dialog.tsx:ImportRunCreateDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/god-mode/imports/import-run-detail-panel.tsx:McpImportRunDetail",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/components/god-mode/imports/import-run-detail-panel.tsx:McpImportRunDetail",
+          "AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
         ],
         "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
@@ -126841,6 +126871,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/god-mode/imports/import-run-detail-panel.tsx:McpImportRunDetail",
+          "AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert-dialog.tsx::AlertDialogDescription::AlertDialogPrimitive.Description[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert-dialog.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
           "AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
         ],
@@ -133456,6 +133497,17 @@
         "category": "body",
         "chain": [
           "apps/web/src/components/editor/leave-unsaved-dialog.tsx:LeaveUnsavedDialog",
+          "AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert-dialog.tsx::AlertDialogDescription::AlertDialogPrimitive.Description[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert-dialog.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/god-mode/imports/import-run-detail-panel.tsx:McpImportRunDetail",
           "AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
         ],
         "id": "packages/ui/src/components/alert-dialog.tsx::AlertDialogDescription::AlertDialogPrimitive.Description[0]::text-muted-foreground#0",

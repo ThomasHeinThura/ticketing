@@ -41,7 +41,12 @@ export function CustomerProjectAccess({ projectId }: { projectId: string }) {
       );
       if (!response.ok) throw new Error("Cannot change customer access");
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+    // An open ticket caches `customerCanRead`, which follows project access.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({ queryKey: ["work-items", "detail"] }),
+      ]),
   });
   if (customers.data === null) return null;
   return (

@@ -596,148 +596,29 @@ describe("WorkItemDetail", () => {
     ).toBeInTheDocument();
   });
 
-  it("derives customer visibility for F-11 from actual portal reach facts and fails closed while loading", () => {
+  it("uses the server customer reach result even while project data loads", () => {
     const view = render(
       <WorkItemDetail
         {...baseProps}
-        item={makeItem({
-          projectId: "proj_internal",
-          requesterId: "cust_1",
-          customerVisibility: "organisation",
-        })}
-        project={{ name: "Internal Ops", slug: "OPS", organisationId: null }}
+        item={makeItem({ customerCanRead: false, requesterId: "cust_1" })}
+        project={undefined}
+        isProjectLoading
       />,
     );
     const activity = screen.getByTestId("work-item-activity");
-    expect(activity).toHaveAttribute("data-project-id", "proj_internal");
     expect(activity).toHaveAttribute("data-customer-visible", "false");
     expect(activity).toHaveAttribute(
       "data-customer-visibility-pending",
       "false",
     );
-
-    // A private customer-project item without a requester is not visible to customers.
     view.rerender(
       <WorkItemDetail
         {...baseProps}
-        item={makeItem({ requesterId: null, customerVisibility: "private" })}
-        project={{ name: "Contoso", slug: "CON", organisationId: "org_1" }}
-      />,
-    );
-    expect(activity).toHaveAttribute("data-customer-visible", "false");
-    expect(activity).toHaveAttribute(
-      "data-customer-visibility-pending",
-      "false",
-    );
-
-    view.rerender(
-      <WorkItemDetail
-        {...baseProps}
-        item={makeItem({
-          requesterId: null,
-          customerVisibility: "organisation",
-        })}
-        project={{ name: "Contoso", slug: "CON", organisationId: "org_1" }}
+        item={makeItem({ customerCanRead: true, requesterId: null })}
+        project={undefined}
+        isProjectLoading
       />,
     );
     expect(activity).toHaveAttribute("data-customer-visible", "true");
-    expect(activity).toHaveAttribute(
-      "data-customer-visibility-pending",
-      "false",
-    );
-
-    // Non-null requester fails closed (pending) while the project record is still loading.
-    view.rerender(
-      <WorkItemDetail
-        {...baseProps}
-        item={makeItem({
-          requesterId: "cust_1",
-          customerVisibility: "private",
-        })}
-        project={undefined}
-        isProjectLoading={true}
-      />,
-    );
-    expect(activity).toHaveAttribute("data-customer-visible", "false");
-    expect(activity).toHaveAttribute(
-      "data-customer-visibility-pending",
-      "true",
-    );
-
-    // Fails closed if the project query settles without a project record.
-    view.rerender(
-      <WorkItemDetail
-        {...baseProps}
-        item={makeItem({
-          requesterId: "cust_1",
-          customerVisibility: "private",
-        })}
-        project={undefined}
-        isProjectLoading={false}
-      />,
-    );
-    expect(activity).toHaveAttribute("data-customer-visible", "false");
-    expect(activity).toHaveAttribute(
-      "data-customer-visibility-pending",
-      "false",
-    );
-
-    // Live customer project + customer requester -> customer-visible.
-    view.rerender(
-      <WorkItemDetail
-        {...baseProps}
-        item={makeItem({
-          requesterId: "cust_1",
-          customerVisibility: "private",
-        })}
-        project={{
-          name: "Contoso",
-          slug: "CON",
-          organisationId: "org_1",
-          archivedAt: null,
-          deletedAt: null,
-        }}
-        isProjectLoading={false}
-      />,
-    );
-    expect(activity).toHaveAttribute("data-customer-visible", "true");
-    expect(activity).toHaveAttribute(
-      "data-customer-visibility-pending",
-      "false",
-    );
-
-    // Archived item or archived project is never portal-reachable.
-    view.rerender(
-      <WorkItemDetail
-        {...baseProps}
-        item={makeItem({
-          requesterId: "cust_1",
-          archivedAt: "2026-11-12T00:00:00.000Z",
-        })}
-        project={{
-          name: "Contoso",
-          slug: "CON",
-          organisationId: "org_1",
-          archivedAt: null,
-          deletedAt: null,
-        }}
-      />,
-    );
-    expect(activity).toHaveAttribute("data-customer-visible", "false");
-
-    view.rerender(
-      <WorkItemDetail
-        {...baseProps}
-        item={makeItem({ requesterId: "cust_1" })}
-        project={{
-          name: "Contoso",
-          slug: "CON",
-          organisationId: "org_1",
-          archivedAt: "2026-11-12T00:00:00.000Z",
-          deletedAt: null,
-        }}
-      />,
-    );
-    expect(activity).toHaveAttribute("data-customer-visible", "false");
   });
 });

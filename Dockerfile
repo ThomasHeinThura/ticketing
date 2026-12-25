@@ -70,6 +70,7 @@ ARG VERSION=0.0.0-dev
 ARG GIT_SHA=unknown
 RUN pnpm turbo build --ui=stream --filter=@taskdesk/api --filter=@taskdesk/web
 RUN pnpm --filter @taskdesk/api exec esbuild ../../scripts/seed-uat.mjs --bundle --platform=node --format=esm --packages=external --outfile=dist/seed-uat.js
+RUN pnpm --filter @taskdesk/api exec esbuild scripts/held-email-backlog.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/held-email-backlog.js
 #   api: esbuild --bundle --platform=node --packages=external -> apps/api/dist/index.js
 #   web: vite build                                           -> apps/web/dist
 # When #9 splits the web app into two entries the output becomes

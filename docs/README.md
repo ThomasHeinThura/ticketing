@@ -1,6 +1,6 @@
 # TaskDesk: current direction
 
-**25 December 2026:** `v2.0.0` is the current release. `v2.1.0` is on `main`, with three approved fixes to merge before it is tagged; see [status](status.md).
+**25 December 2026:** `v2.1.1` is the current release (hotfix on `v2.1.0`), verified and deployed across Technexus UAT and Production; see [status](status.md).
 
 | Read | Purpose |
 | --- | --- |

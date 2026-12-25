@@ -15,6 +15,10 @@ import db, { schema } from "../../database";
 import type { Transaction } from "../../database/executor";
 import { instanceFeatureEnabled } from "../../feature-flag/enforce";
 import {
+  holdJobExecutionLease,
+  JobExecutionReservationLostError,
+} from "../../scheduler/leader-lock";
+import {
   buildAttachmentStorageKey,
   deleteStorageObject,
   getFileExtension,
@@ -23,6 +27,7 @@ import {
   toFinalAttachmentObjectKey,
 } from "../../storage";
 import type { ImportAttachment, ImportRecord } from "../schema";
+import { lockImportRunRow } from "./attachments.repository";
 import {
   attachmentExternalId,
   claimEntityProvenance,
@@ -368,6 +373,8 @@ async function processOne(
     return "written";
   } catch (error) {
     await dependencies.remove(objectKey).catch(() => {});
+    // A superseded worker records no outcome: the successor owns this file.
+    if (error instanceof JobExecutionReservationLostError) throw error;
     if (error instanceof HTTPException && error.status === 429) {
       return loss("attachment_limit_reached");
     }
@@ -381,6 +388,45 @@ async function processOne(
   }
 }
 
+/**
+ * Every transaction that records an attachment outcome locks the run row and then this worker's
+ * lease, as chunk, finalize and pause do. No-op lease fence outside a leased import job.
+ */
+async function fenceAttachmentOutcome(tx: Transaction, runId: string) {
+  await lockImportRunRow(tx, runId);
+  await holdJobExecutionLease(tx);
+}
+
+/** The chunk's report and pending ledger, locked until `tx` ends. */
+async function lockChunkLedger(tx: Transaction, chunkRowId: string) {
+  const [chunk] = await tx
+    .select({ report: schema.importChunkTable.report })
+    .from(schema.importChunkTable)
+    .where(eq(schema.importChunkTable.id, chunkRowId))
+    .for("update")
+    .limit(1);
+  if (!chunk) return null;
+  const ledger = Array.isArray(chunk.report.pendingAttachments)
+    ? (chunk.report.pendingAttachments as ImportAttachmentJob[])
+    : [];
+  return { report: chunk.report, ledger };
+}
+
+async function writeChunkLedger(
+  tx: Transaction,
+  chunkRowId: string,
+  report: Record<string, unknown>,
+  pending: readonly ImportAttachmentJob[],
+) {
+  const { pendingAttachments: _previous, ...rest } = report;
+  await tx
+    .update(schema.importChunkTable)
+    .set({
+      report: pending.length ? { ...rest, pendingAttachments: pending } : rest,
+    })
+    .where(eq(schema.importChunkTable.id, chunkRowId));
+}
+
 async function insertAttachment(
   tx: Transaction,
   job: ImportAttachmentJob,
@@ -391,6 +437,7 @@ async function insertAttachment(
     size: number;
   },
 ): Promise<"written" | "duplicate" | "conflict" | "deferred"> {
+  await fenceAttachmentOutcome(tx, job.runId);
   if (!(await instanceFeatureEnabled("feature.import", tx))) return "deferred";
   const { attachment } = job;
   const [item] = await tx
@@ -407,6 +454,14 @@ async function insertAttachment(
     .for("share")
     .limit(1);
   if (!item) throw new Error(ITEM_GONE);
+  // Another pass may have settled this file already, as stored or as lost.
+  const chunk = await lockChunkLedger(tx, job.chunkRowId);
+  const key = importAttachmentJobKey(job);
+  const pending = chunk?.ledger.filter(
+    (entry) => importAttachmentJobKey(entry) !== key,
+  );
+  if (!chunk || !pending || pending.length === chunk.ledger.length)
+    return "duplicate";
   const now = new Date();
   const created = readSourceTime(attachment.createdAt, now, now);
   const ctx: ImportWriterContext = {
@@ -472,6 +527,7 @@ async function insertAttachment(
     origin: "imported",
     importedAt: now,
   });
+  await writeChunkLedger(tx, job.chunkRowId, chunk.report, pending);
   return "written";
 }
 
@@ -496,6 +552,7 @@ export function importAttachmentJobKey(job: {
  * keep the full tally.
  */
 export async function settleChunkAttachments(
+  runId: string,
   chunkRowId: string,
   settled: readonly ImportAttachmentJob[],
   losses: readonly ImportLoss[],
@@ -507,22 +564,15 @@ export async function settleChunkAttachments(
 ): Promise<ImportLoss[]> {
   if (!settled.length && !losses.length && !retried.length) return [];
   return db.transaction(async (tx) => {
-    const [chunk] = await tx
-      .select({ report: schema.importChunkTable.report })
-      .from(schema.importChunkTable)
-      .where(eq(schema.importChunkTable.id, chunkRowId))
-      .for("update")
-      .limit(1);
+    await fenceAttachmentOutcome(tx, runId);
+    const chunk = await lockChunkLedger(tx, chunkRowId);
     if (!chunk) return [];
     const done = new Set(settled.map(importAttachmentJobKey));
     const again = new Map(
       retried.map((job) => [importAttachmentJobKey(job), job]),
     );
-    const ledger = Array.isArray(chunk.report.pendingAttachments)
-      ? (chunk.report.pendingAttachments as ImportAttachmentJob[])
-      : [];
-    const stillPending = new Set(ledger.map(importAttachmentJobKey));
-    const pending = ledger
+    const stillPending = new Set(chunk.ledger.map(importAttachmentJobKey));
+    const pending = chunk.ledger
       .filter((job) => !done.has(importAttachmentJobKey(job)))
       .map((job) => again.get(importAttachmentJobKey(job)) ?? job);
     // Under the chunk lock, a loss counts only for a job still in the ledger: a replay or a second
@@ -536,16 +586,12 @@ export async function settleChunkAttachments(
         }),
       ),
     );
-    const { pendingAttachments: _previous, ...rest } = chunk.report;
-    const merged = mergeLossesIntoReport(rest, accepted);
-    await tx
-      .update(schema.importChunkTable)
-      .set({
-        report: pending.length
-          ? { ...merged, pendingAttachments: pending }
-          : merged,
-      })
-      .where(eq(schema.importChunkTable.id, chunkRowId));
+    await writeChunkLedger(
+      tx,
+      chunkRowId,
+      mergeLossesIntoReport(chunk.report, accepted),
+      pending,
+    );
     // Only the losses accepted under the chunk lock are indexed, so the index never outruns the report.
     await indexLosses?.(tx, accepted);
     return accepted;

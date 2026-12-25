@@ -2691,6 +2691,10 @@
 				"title": "{{term_work_item_one}} terlambat",
 				"content": "{{taskTitle}} telah melewati tenggatnya"
 			},
+			"operator_anomaly": {
+				"title": "Anomali operasional memerlukan perhatian",
+				"content": "Tinjau halaman kesehatan instans untuk detailnya."
+			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "Aplikasi yang terhubung telah dikeluarkan",
 				"content": "Token penyegaran untuk \"{{clientName}}\" digunakan dua kali, sehingga aksesnya dicabut."
@@ -10689,6 +10693,14 @@
 		"rotateAllClose": "Close"
 	},
 	"godModeImports": {
+		"finish": {
+			"action": "Finish run",
+			"title": "Finish this import run?",
+			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
+			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"changed": "This run changed after you opened this dialog. Close it, review the run, then confirm again.",
+			"error": "The run could not be finished. Try again."
+		},
 		"title": "Imports",
 		"description": "Review persisted MCP import runs and start a run for a workspace project.",
 		"historyTitle": "Import run history",
@@ -10892,6 +10904,8 @@
 				"sourceType": "Record type"
 			},
 			"execute": {
+				"stalledTitle": "Import worker stopped",
+				"stalledDescription": "The worker is no longer active. Resume the import to continue from the last committed chunk.",
 				"approvalDescription": "This import writes a large number of records, so it needs your explicit approval first. Review the pending action, approve it, then start the import.",
 				"approvalTitle": "Approval required",
 				"approved": "Approved. You can start the import.",

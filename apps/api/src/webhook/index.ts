@@ -17,12 +17,13 @@ import {
   registeredDeletionRequestSchema,
   requestRegisteredDeletion,
 } from "../pending-action/deletion-targets";
+import { resolveRequestIdentity } from "../permissions/resolve-request-identity";
 import { callerReach } from "../utils/caller-reach";
-import { resolveCallerIdentity } from "../utils/has-project-reach";
 import { rejectNulByte } from "../utils/reject-nul-byte";
 import { requireApiKeyPermissionScope } from "../utils/require-api-key-permission-scope";
 import { requireSessionOnly } from "../utils/require-session-only";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
+import { serviceKeyOfRequest } from "../utils/service-key-gate";
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { WEBHOOK_DELETION_ROUTE } from "./deletion-target";
 import { deliverWebhookNow } from "./delivery";
@@ -72,13 +73,18 @@ function instanceUrl(): string {
   );
 }
 
-async function webhookRowReach(c: Context, next: Next) {
+async function webhookRowReach(c: Context, next: Next, allowService = false) {
   const id = c.req.param("id");
   if (!id) throw new HTTPException(400, { message: "Missing webhook id" });
   rejectNulByte(id, "Webhook id");
   const row = await findWebhookWorkspace(id);
   if (!row) throw new HTTPException(404, { message: "Webhook not found" });
-  await maskedWorkspaceAccess(c, row.workspaceId, "Webhook not found");
+  await maskedWorkspaceAccess(
+    c,
+    row.workspaceId,
+    "Webhook not found",
+    allowService,
+  );
   await next();
 }
 
@@ -97,7 +103,17 @@ async function maskedWorkspaceAccess(
   c: Context,
   workspaceId: string,
   notFound: string,
+  allowService = false,
 ) {
+  const service = allowService ? serviceKeyOfRequest(c) : null;
+  if (service) {
+    if (workspaceId !== service.workspaceId) {
+      throw new HTTPException(404, { message: notFound });
+    }
+    c.set("workspaceId", workspaceId);
+    c.set("workspaceIdSource", "row");
+    return;
+  }
   try {
     await validateWorkspaceAccess(
       c.get("userId"),
@@ -114,7 +130,11 @@ async function maskedWorkspaceAccess(
 }
 
 async function callerIdentity(c: Context) {
-  const identity = await resolveCallerIdentity(c, c.get("userId"));
+  const identity = await resolveRequestIdentity({
+    userId: c.get("userId"),
+    apiKey: c.get("apiKey"),
+    impersonatedBy: c.get("session")?.impersonatedBy,
+  });
   if (identity?.side !== "staff")
     throw new HTTPException(403, { message: "Insufficient permissions" });
   return identity;
@@ -205,6 +225,11 @@ function toWebhookResponse(
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   });
+}
+
+/** A destination path or query may carry a receiver token, so a service key gets the origin only. */
+function originOnly(url: string) {
+  return URL.canParse(url) ? new URL(url).origin : "";
 }
 
 const baseMiddleware = [
@@ -365,7 +390,10 @@ const deliveriesRoute = createRoute({
   operationId: "listWebhookDeliveries",
   tags: ["Webhooks"],
   summary: "Delivery history",
-  middleware: [webhookRowReach, ...baseMiddleware] as const,
+  middleware: [
+    (c, next) => webhookRowReach(c, next, true),
+    ...baseMiddleware,
+  ] as const,
   request: { params: webhookIdParam, query: deliveriesQuery },
   responses: {
     200: jsonResponse("Deliveries, newest first", webhookDeliveryListSchema),
@@ -404,6 +432,7 @@ async function toDeliveryResponses(
   const reach = await callerReach(c, c.get("userId"));
   const identity = await callerIdentity(c);
   const everything = receivesEverything(identity, workspaceId);
+  const isServiceKey = serviceKeyOfRequest(c) !== null;
   const projectVisible = new Map<string, boolean>();
   const out = [];
   for (const row of rows) {
@@ -423,13 +452,21 @@ async function toDeliveryResponses(
         visible = everything;
       }
     }
+    const requestBody = visible ? (row.requestBody ?? null) : null;
+    // A test request is ours, but the receiver writes the reply: a key with no reach never sees it.
+    const responseBody =
+      visible && !(isServiceKey && row.source === "test")
+        ? row.responseBody
+        : null;
     out.push(
       webhookDeliverySchema.parse({
         id: row.id,
         webhookId: row.webhookId,
         eventId: row.eventId,
         eventKind: row.eventKind,
-        source: row.source,
+        // The published v1 enum has no "automation", and adding a value needs a new path
+        // (safety-and-runtime.md#api-design-versioning), so it projects as "event" here.
+        source: row.source === "automation" ? "event" : row.source,
         redeliveryOf: row.redeliveryOf,
         attempt: row.attempt,
         state: row.state,
@@ -439,9 +476,11 @@ async function toDeliveryResponses(
         error: row.error,
         attemptedAt: row.attemptedAt,
         createdAt: row.createdAt,
-        requestBody: visible ? (row.requestBody ?? null) : null,
-        responseBody: visible ? row.responseBody : null,
-        bodyRedacted: !visible && row.requestBody !== null,
+        requestBody,
+        responseBody,
+        bodyRedacted:
+          (!visible && row.requestBody !== null) ||
+          (responseBody === null && row.responseBody !== null),
       }),
     );
   }
@@ -451,10 +490,15 @@ async function toDeliveryResponses(
 const router = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(listRoute, async (c) => {
     const rows = await listWebhooks(c.get("workspaceId"));
+    const isServiceKey = serviceKeyOfRequest(c) !== null;
     return c.json(
       webhookListSchema.parse({
         data: rows.map(({ row, ownerName, last }) =>
-          toWebhookResponse(row, ownerName, last),
+          toWebhookResponse(
+            isServiceKey ? { ...row, url: originOnly(row.url) } : row,
+            ownerName,
+            last,
+          ),
         ),
         meta: { total: rows.length },
       }),

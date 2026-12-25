@@ -10999,6 +10999,19 @@
 							},
 							"required": ["title", "contentWithTask", "contentWithoutTask"]
 						},
+						"operator_anomaly": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"content": {
+									"type": "string"
+								}
+							},
+							"required": ["title", "content"]
+						},
 						"mcp_oauth_refresh_reuse": {
 							"type": "object",
 							"additionalProperties": false,
@@ -11023,6 +11036,7 @@
 						"due_date_reminder",
 						"task_overdue",
 						"time_entry_created",
+						"operator_anomaly",
 						"mcp_oauth_refresh_reuse"
 					]
 				},
@@ -45930,6 +45944,38 @@
 			"type": "object",
 			"additionalProperties": false,
 			"properties": {
+				"finish": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"action": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"conflict": {
+							"type": "string"
+						},
+						"changed": {
+							"type": "string"
+						},
+						"error": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"action",
+						"title",
+						"description",
+						"conflict",
+						"changed",
+						"error"
+					]
+				},
 				"title": {
 					"type": "string"
 				},
@@ -47316,6 +47362,12 @@
 							"type": "object",
 							"additionalProperties": false,
 							"properties": {
+								"stalledTitle": {
+									"type": "string"
+								},
+								"stalledDescription": {
+									"type": "string"
+								},
 								"ready": {
 									"type": "string"
 								},
@@ -47422,6 +47474,8 @@
 								}
 							},
 							"required": [
+								"stalledTitle",
+								"stalledDescription",
 								"ready",
 								"bound",
 								"noDryRun",
@@ -47601,6 +47655,7 @@
 				}
 			},
 			"required": [
+				"finish",
 				"title",
 				"description",
 				"historyTitle",
