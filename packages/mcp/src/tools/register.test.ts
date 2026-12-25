@@ -2124,6 +2124,34 @@ describe("Wave 3 path IDs", () => {
 });
 
 describe("workspace member and invitation approval tools", () => {
+  it("reports a replay after execution as a recorded request and directs the caller to its state", async () => {
+    const receipt = {
+      pendingActionId: "pa-1",
+      action: "mcp_destructive",
+      summary: { kind: "workspace_invitation", role: "member" },
+    };
+    const { call } = harness(
+      (path) =>
+        path.includes("pending-actions") ? { state: "executed" } : receipt,
+      true,
+    );
+    const args = {
+      idempotencyKey: FIXTURE_ID,
+      workspaceId: "ws-1",
+      email: "invitee@example.test",
+      role: "member",
+    };
+    await call("invite_workspace_member", args);
+    const current = await call("get_pending_action", {
+      pendingActionId: "pa-1",
+    });
+    expect(JSON.stringify(current)).toContain("executed");
+    const replay = JSON_RESULT(await call("invite_workspace_member", args));
+    expect(replay.status).toBe("request_recorded");
+    expect(JSON.stringify(replay)).toContain("get_pending_action");
+    expect(JSON.stringify(replay)).not.toContain("pending_human_approval");
+  });
+
   it.each([
     {
       name: "add_workspace_member",
@@ -2171,8 +2199,7 @@ describe("workspace member and invitation approval tools", () => {
       const result = await call(name, args);
       expect(result.isError).not.toBe(true);
       expect(JSON_RESULT(result)).toMatchObject({
-        status: "pending_human_approval",
-        completed: false,
+        status: "request_recorded",
         pendingActionId: "pa-1",
         targetType: {
           untrusted_content: {

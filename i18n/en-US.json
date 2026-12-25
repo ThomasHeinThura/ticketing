@@ -5269,6 +5269,7 @@
 			"approve": "Approve assignment"
 		},
 		"workspaceAccess": {
+			"rateLimited": "Too many invitations. Wait {{seconds}} seconds, then try again.",
 			"addAction": "Add workspace member",
 			"invitationAction": "Invite workspace member",
 			"approveAdd": "Approve and add member",

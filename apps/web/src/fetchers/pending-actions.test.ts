@@ -140,6 +140,20 @@ describe("approveOwnPendingAction", () => {
   });
 });
 
+it("preserves the invitation approval retry delay", async () => {
+  mocks.approvePost.mockResolvedValueOnce(
+    new Response(JSON.stringify({ message: "rate limited" }), {
+      status: 429,
+      headers: { "Retry-After": "45" },
+    }),
+  );
+  const error = await approveOwnPendingAction({ id: "pa-1" }).catch(
+    (cause) => cause,
+  );
+  expect(error).toBeInstanceOf(PendingActionStepUpError);
+  expect(error.retryAfterSeconds).toBe(45);
+});
+
 describe("approveOwnPendingAction role refusals", () => {
   it("keeps the role code and body of a 409 refusal", async () => {
     const body = {

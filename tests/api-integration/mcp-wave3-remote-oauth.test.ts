@@ -1,20 +1,22 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPersonalApiKey,
   createServiceApiKey,
 } from "../../apps/api/src/api-key/service";
-import { getConfiguredCustomerOrigin } from "../../apps/api/src/auth";
+import { auth, getConfiguredCustomerOrigin } from "../../apps/api/src/auth";
 import { resetSharedAuthRateLimit } from "../../apps/api/src/auth/rate-limit-storage";
 import db, { schema } from "../../apps/api/src/database";
 import { idempotencyKeyTable } from "../../apps/api/src/database/schema";
 import { createApp } from "../../apps/api/src/index";
+import * as observability from "../../apps/api/src/instance/observability/runtime";
 import { makeInProcessFetch } from "../../apps/api/src/mcp-oauth/in-process-fetch";
 import { revokeGrant } from "../../apps/api/src/mcp-oauth/revoke";
 import { CURRENT_MCP_TOOL_CATALOG_VERSION } from "../../apps/api/src/mcp-oauth/tool-catalog";
 import { markMcpTransport } from "../../apps/api/src/mcp-oauth/transport-principal";
+import { withExplicitCredentialMutation } from "../../apps/api/src/pending-action/credential-invalidation";
 import { assertInviteRateLimitForUser } from "../../apps/api/src/utils/require-invite-rate-limit";
 import { requireSessionOnly } from "../../apps/api/src/utils/require-session-only";
 import * as invitationEmailModule from "../../apps/api/src/utils/send-workspace-invitation-email";
@@ -1293,6 +1295,483 @@ describe("Wave 3 remote OAuth MCP session exception", () => {
     expect(invitations).toHaveLength(0);
   });
 
+  it("invalidates an action when workspace access is removed and does not revive it after restoration", async () => {
+    const w = await organisationWorld();
+    const { app } = createApp();
+    const token = await connectManager(app, w);
+    const target = await memberTarget();
+    const request = await postMemberDirect(
+      app,
+      token.grantId,
+      w.workspaceId,
+      target.id,
+    );
+    expect(request.status).toBe(202);
+    const action = (await request.json()) as { pendingActionId: string };
+    mockAuthenticatedSession(w.owner.user);
+    const removed = await app.request(
+      `/api/workspace/${w.workspaceId}/members/${w.manager.id}`,
+      { method: "DELETE" },
+    );
+    expect(removed.status, await removed.clone().text()).toBe(200);
+    const [stored] = await db
+      .select({ state: schema.pendingActionTable.state })
+      .from(schema.pendingActionTable)
+      .where(eq(schema.pendingActionTable.id, action.pendingActionId));
+    expect(stored?.state).toBe("invalidated");
+    const restored = await app.request(
+      `/api/workspace/${w.workspaceId}/members`,
+      {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ userId: w.manager.id, role: "manager" }),
+      },
+    );
+    expect(restored.status, await restored.clone().text()).toBe(200);
+    const approval = await approvePendingAction(app, w, action.pendingActionId);
+    expect(approval.status).toBe(409);
+    const members = await db
+      .select()
+      .from(schema.workspaceUserTable)
+      .where(
+        and(
+          eq(schema.workspaceUserTable.workspaceId, w.workspaceId),
+          eq(schema.workspaceUserTable.userId, target.id),
+        ),
+      );
+    expect(members).toHaveLength(0);
+  });
+
+  it("refuses approval when the current OAuth absolute cap expires the grant", async () => {
+    const w = await organisationWorld();
+    const { app } = createApp();
+    const token = await connectManager(app, w);
+    const target = await memberTarget();
+    const request = await postMemberDirect(
+      app,
+      token.grantId,
+      w.workspaceId,
+      target.id,
+    );
+    expect(request.status).toBe(202);
+    const action = (await request.json()) as { pendingActionId: string };
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ createdAt: new Date(Date.now() - 7200_000) })
+      .where(eq(schema.oauthGrantTable.id, token.grantId));
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpOauthAbsoluteSec: 3600 })
+      .where(eq(schema.instanceSettingTable.id, "singleton"));
+    const approval = await approvePendingAction(app, w, action.pendingActionId);
+    expect(approval.status).toBe(409);
+    const members = await db
+      .select()
+      .from(schema.workspaceUserTable)
+      .where(
+        and(
+          eq(schema.workspaceUserTable.workspaceId, w.workspaceId),
+          eq(schema.workspaceUserTable.userId, target.id),
+        ),
+      );
+    expect(members).toHaveLength(0);
+  });
+
+  it("refuses a resend after the approved invitation is cancelled", async () => {
+    const w = await organisationWorld();
+    const { app } = createApp();
+    const token = await connectManager(app, w);
+    const email = `stale-${randomUUID()}@example.test`;
+    const initial = await browserRequest(app, w, {
+      method: "POST",
+      path: `/api/workspace/${w.workspaceId}/invitations`,
+      body: { email, role: "member" },
+    });
+    expect(initial.status).toBe(200);
+    const [invitation] = await db
+      .select({ id: schema.invitationTable.id })
+      .from(schema.invitationTable)
+      .where(eq(schema.invitationTable.email, email));
+    if (!invitation) throw new Error("invitation missing");
+    const request = await remoteRequest(app, token.grantId, {
+      method: "POST",
+      path: `/api/workspace/${w.workspaceId}/invitations`,
+      body: { email, resend: true },
+      idempotencyKey: randomUUID(),
+    });
+    expect(request.status).toBe(202);
+    const receiptText = await request.text();
+    expect(receiptText).not.toContain(invitation.id);
+    const action = JSON.parse(receiptText) as { pendingActionId: string };
+    await db
+      .update(schema.invitationTable)
+      .set({ status: "rejected" })
+      .where(eq(schema.invitationTable.id, invitation.id));
+    const sendEmail = vi.spyOn(
+      invitationEmailModule,
+      "sendNativeWorkspaceInvitationEmail",
+    );
+    const approval = await approvePendingAction(app, w, action.pendingActionId);
+    expect(approval.status).toBe(409);
+    expect(sendEmail).not.toHaveBeenCalled();
+    const rows = await db
+      .select()
+      .from(schema.invitationTable)
+      .where(eq(schema.invitationTable.email, email));
+    expect(rows).toHaveLength(1);
+    sendEmail.mockRestore();
+  });
+
+  it("refuses a resend that expires while its row is locked", async () => {
+    const w = await organisationWorld();
+    const { app } = createApp();
+    const token = await connectManager(app, w);
+    const email = `expiry-race-${randomUUID()}@example.test`;
+    const initial = await browserRequest(app, w, {
+      method: "POST",
+      path: `/api/workspace/${w.workspaceId}/invitations`,
+      body: { email, role: "member" },
+    });
+    expect(initial.status).toBe(200);
+    const [invitation] = await db
+      .select({ id: schema.invitationTable.id })
+      .from(schema.invitationTable)
+      .where(eq(schema.invitationTable.email, email));
+    if (!invitation) throw new Error("invitation missing");
+    const request = await remoteRequest(app, token.grantId, {
+      method: "POST",
+      path: `/api/workspace/${w.workspaceId}/invitations`,
+      body: { email, resend: true },
+      idempotencyKey: randomUUID(),
+    });
+    expect(request.status).toBe(202);
+    const action = (await request.json()) as { pendingActionId: string };
+    await persistSession(w.manager.id);
+    await db
+      .update(schema.invitationTable)
+      .set({ expiresAt: new Date(Date.now() + 1000) })
+      .where(eq(schema.invitationTable.id, invitation.id));
+    const sendEmail = vi.spyOn(
+      invitationEmailModule,
+      "sendNativeWorkspaceInvitationEmail",
+    );
+    let approval: Promise<Response> | undefined;
+    await db.transaction(async (tx) => {
+      await tx
+        .select()
+        .from(schema.invitationTable)
+        .where(eq(schema.invitationTable.id, invitation.id))
+        .for("update");
+      approval = approvePendingAction(app, w, action.pendingActionId);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    });
+    if (!approval) throw new Error("approval not started");
+    expect((await approval).status).toBe(409);
+    expect(sendEmail).not.toHaveBeenCalled();
+    sendEmail.mockRestore();
+  });
+
+  it("refuses an approved new invitation if a pending invitation appeared later", async () => {
+    const w = await organisationWorld();
+    const { app } = createApp();
+    const token = await connectManager(app, w);
+    const email = `new-stale-${randomUUID()}@example.test`;
+    const request = await remoteRequest(app, token.grantId, {
+      method: "POST",
+      path: `/api/workspace/${w.workspaceId}/invitations`,
+      body: { email, role: "member", resend: true },
+      idempotencyKey: randomUUID(),
+    });
+    expect(request.status).toBe(202);
+    const action = (await request.json()) as { pendingActionId: string };
+    const initial = await browserRequest(app, w, {
+      method: "POST",
+      path: `/api/workspace/${w.workspaceId}/invitations`,
+      body: { email, role: "member" },
+    });
+    expect(initial.status).toBe(200);
+    const sendEmail = vi.spyOn(
+      invitationEmailModule,
+      "sendNativeWorkspaceInvitationEmail",
+    );
+    const approval = await approvePendingAction(app, w, action.pendingActionId);
+    expect(approval.status).toBe(409);
+    expect(sendEmail).not.toHaveBeenCalled();
+    const rows = await db
+      .select()
+      .from(schema.invitationTable)
+      .where(eq(schema.invitationTable.email, email));
+    expect(rows).toHaveLength(1);
+    sendEmail.mockRestore();
+  });
+
+  it("sends one invitation when two approvals race", async () => {
+    const w = await organisationWorld();
+    const { app } = createApp();
+    const token = await connectManager(app, w);
+    const email = `concurrent-${randomUUID()}@example.test`;
+    const request = await remoteRequest(app, token.grantId, {
+      method: "POST",
+      path: `/api/workspace/${w.workspaceId}/invitations`,
+      body: { email, role: "member" },
+      idempotencyKey: randomUUID(),
+    });
+    expect(request.status).toBe(202);
+    const action = (await request.json()) as { pendingActionId: string };
+    await persistSession(w.manager.id);
+    const sendEmail = vi.spyOn(
+      invitationEmailModule,
+      "sendNativeWorkspaceInvitationEmail",
+    );
+    const responses = await Promise.all([
+      approvePendingAction(app, w, action.pendingActionId),
+      approvePendingAction(app, w, action.pendingActionId),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([
+      200, 409,
+    ]);
+    expect(sendEmail).toHaveBeenCalledOnce();
+    const rows = await db
+      .select()
+      .from(schema.invitationTable)
+      .where(eq(schema.invitationTable.email, email));
+    expect(rows).toHaveLength(1);
+    sendEmail.mockRestore();
+  });
+
+  it("reports a pending-action request audit failure after committing its receipt", async () => {
+    const w = await organisationWorld();
+    const { app } = createApp();
+    const token = await connectManager(app, w);
+    const target = await memberTarget();
+    await db.execute(
+      sql.raw(
+        `CREATE FUNCTION fail_pr1540_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action = 'pending_action.requested' THEN RAISE EXCEPTION 'test audit failure'; END IF; RETURN NEW; END; $$`,
+      ),
+    );
+    await db.execute(
+      sql.raw(
+        "CREATE TRIGGER fail_pr1540_audit BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION fail_pr1540_audit()",
+      ),
+    );
+    const metric = vi.spyOn(observability, "recordAuditWriteFailure");
+    try {
+      const response = await postMemberDirect(
+        app,
+        token.grantId,
+        w.workspaceId,
+        target.id,
+      );
+      expect(response.status).toBe(202);
+      const alerts = await db
+        .select()
+        .from(schema.notificationTable)
+        .where(eq(schema.notificationTable.type, "audit_write_failed"));
+      expect(alerts.length).toBeGreaterThan(0);
+      expect(metric).toHaveBeenCalledWith("mutation");
+    } finally {
+      metric.mockRestore();
+      await db.execute(sql.raw("DROP TRIGGER fail_pr1540_audit ON audit_log"));
+      await db.execute(sql.raw("DROP FUNCTION fail_pr1540_audit()"));
+    }
+  });
+
+  it("invalidates an MCP action when its OAuth key is narrowed and does not revive it", async () => {
+    const w = await organisationWorld();
+    const { app } = createApp();
+    const token = await connectManager(app, w);
+    const target = await memberTarget();
+    const request = await postMemberDirect(
+      app,
+      token.grantId,
+      w.workspaceId,
+      target.id,
+    );
+    expect(request.status).toBe(202);
+    const action = (await request.json()) as { pendingActionId: string };
+    const keyId = (await grantPrincipal(token.grantId)).apiKeyId;
+    const [key] = await db
+      .select({ permissions: schema.apikeyTable.permissions })
+      .from(schema.apikeyTable)
+      .where(eq(schema.apikeyTable.id, keyId));
+    if (!key?.permissions) throw new Error("key permissions missing");
+    const permissions = JSON.parse(key.permissions) as Record<string, string[]>;
+    const narrow = {
+      ...permissions,
+      workspace: (permissions.workspace ?? []).filter(
+        (item) => item !== "manage_members",
+      ),
+    };
+    const update = (value: Record<string, string[]>) =>
+      withExplicitCredentialMutation(
+        { kind: "api_key", route: "/api-key/update" },
+        () =>
+          auth.api.updateApiKey({
+            body: { keyId, userId: w.manager.id, permissions: value },
+          }),
+      );
+    await update(narrow);
+    const [stored] = await db
+      .select({ state: schema.pendingActionTable.state })
+      .from(schema.pendingActionTable)
+      .where(eq(schema.pendingActionTable.id, action.pendingActionId));
+    expect(stored?.state).toBe("invalidated");
+    await update(permissions);
+    const approval = await approvePendingAction(app, w, action.pendingActionId);
+    expect(approval.status).toBe(409);
+  });
+
+  it("refuses approval when remote OAuth is disabled", async () => {
+    const w = await organisationWorld();
+    const { app } = createApp();
+    const token = await connectManager(app, w);
+    const target = await memberTarget();
+    const request = await postMemberDirect(
+      app,
+      token.grantId,
+      w.workspaceId,
+      target.id,
+    );
+    expect(request.status).toBe(202);
+    const action = (await request.json()) as { pendingActionId: string };
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpRemoteEnabled: false })
+      .where(eq(schema.instanceSettingTable.id, "singleton"));
+    const approval = await approvePendingAction(app, w, action.pendingActionId);
+    expect(approval.status).toBe(409);
+    const members = await db
+      .select()
+      .from(schema.workspaceUserTable)
+      .where(
+        and(
+          eq(schema.workspaceUserTable.workspaceId, w.workspaceId),
+          eq(schema.workspaceUserTable.userId, target.id),
+        ),
+      );
+    expect(members).toHaveLength(0);
+  });
+
+  it.each(["deleted", "rank raised"])(
+    "refuses approval when the target role is %s",
+    async (change) => {
+      const w = await organisationWorld();
+      const { app } = createApp();
+      const token = await connectManager(app, w);
+      const target = await memberTarget();
+      const key = `temporary-${randomUUID()}`;
+      const [role] = await db
+        .insert(schema.roleTable)
+        .values({
+          scope: "workspace",
+          workspaceId: w.workspaceId,
+          key,
+          name: key,
+          rank: 1,
+          capabilities: [],
+        })
+        .returning();
+      if (!role) throw new Error("role missing");
+      const request = await remoteRequest(app, token.grantId, {
+        method: "POST",
+        path: `/api/workspace/${w.workspaceId}/members`,
+        body: { userId: target.id, role: key },
+        idempotencyKey: randomUUID(),
+      });
+      expect(request.status).toBe(202);
+      const action = (await request.json()) as { pendingActionId: string };
+      if (change === "deleted")
+        await db
+          .delete(schema.roleTable)
+          .where(eq(schema.roleTable.id, role.id));
+      else
+        await db
+          .update(schema.roleTable)
+          .set({ rank: 100000 })
+          .where(eq(schema.roleTable.id, role.id));
+      const approval = await approvePendingAction(
+        app,
+        w,
+        action.pendingActionId,
+      );
+      expect(approval.status).toBeGreaterThanOrEqual(400);
+      const members = await db
+        .select()
+        .from(schema.workspaceUserTable)
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, w.workspaceId),
+            eq(schema.workspaceUserTable.userId, target.id),
+          ),
+        );
+      expect(members).toHaveLength(0);
+    },
+  );
+
+  it("does not add the target twice when they join before approval", async () => {
+    const w = await organisationWorld();
+    const { app } = createApp();
+    const token = await connectManager(app, w);
+    const target = await memberTarget();
+    const request = await postMemberDirect(
+      app,
+      token.grantId,
+      w.workspaceId,
+      target.id,
+    );
+    expect(request.status).toBe(202);
+    const action = (await request.json()) as { pendingActionId: string };
+    const joined = await browserRequest(app, w, {
+      method: "POST",
+      path: `/api/workspace/${w.workspaceId}/members`,
+      body: { userId: target.id, role: "member" },
+    });
+    expect(joined.status).toBe(200);
+    const approval = await approvePendingAction(app, w, action.pendingActionId);
+    expect(approval.status).toBe(409);
+    const members = await db
+      .select()
+      .from(schema.workspaceUserTable)
+      .where(
+        and(
+          eq(schema.workspaceUserTable.workspaceId, w.workspaceId),
+          eq(schema.workspaceUserTable.userId, target.id),
+        ),
+      );
+    expect(members).toHaveLength(1);
+  });
+
+  it("refuses approval after the requester is deactivated", async () => {
+    const w = await organisationWorld();
+    const { app } = createApp();
+    const token = await connectManager(app, w);
+    const target = await memberTarget();
+    const request = await postMemberDirect(
+      app,
+      token.grantId,
+      w.workspaceId,
+      target.id,
+    );
+    expect(request.status).toBe(202);
+    const action = (await request.json()) as { pendingActionId: string };
+    await db
+      .update(schema.personTable)
+      .set({ active: false })
+      .where(eq(schema.personTable.userId, w.manager.id));
+    const approval = await approvePendingAction(app, w, action.pendingActionId);
+    expect(approval.status).toBeGreaterThanOrEqual(400);
+    const members = await db
+      .select()
+      .from(schema.workspaceUserTable)
+      .where(
+        and(
+          eq(schema.workspaceUserTable.workspaceId, w.workspaceId),
+          eq(schema.workspaceUserTable.userId, target.id),
+        ),
+      );
+    expect(members).toHaveLength(0);
+  });
+
   it("rechecks the requester's workspace capability and reach before approval", async () => {
     const w = await organisationWorld();
     const { app } = createApp();
@@ -2086,7 +2565,7 @@ describe("Wave 3 remote OAuth MCP session exception", () => {
       userId: workspaceTarget.id,
       role: "member",
     })) as { status: string; pendingActionId: string };
-    expect(memberAction.status).toBe("pending_human_approval");
+    expect(memberAction.status).toBe("request_recorded");
     expect(memberAction.pendingActionId).toEqual(expect.any(String));
     const membershipBeforeApproval = await db
       .select({ userId: schema.workspaceUserTable.userId })
@@ -2128,7 +2607,7 @@ describe("Wave 3 remote OAuth MCP session exception", () => {
       pendingActionId: string;
       summary: Record<string, unknown>;
     };
-    expect(invited.status).toBe("pending_human_approval");
+    expect(invited.status).toBe("request_recorded");
     expect(invited.pendingActionId).toEqual(expect.any(String));
     expect(invited.summary).toMatchObject({
       email: waveInviteEmail,

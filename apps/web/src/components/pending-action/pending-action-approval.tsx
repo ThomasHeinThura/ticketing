@@ -224,6 +224,7 @@ function parseHardPurgeSummary(action: {
 export function approvalErrorKey(
   cause: unknown,
   isRegisteredTypedName: boolean,
+  isInvitation = false,
 ): string {
   if (cause instanceof PendingActionRefusal) {
     const workspaceAccessMessages: Record<string, string> = {
@@ -254,7 +255,10 @@ export function approvalErrorKey(
     return isRegisteredTypedName
       ? "pendingActions:registered.nameMismatch"
       : "pendingActions:emailMismatch";
-  if (status === 429) return "pendingActions:stepUp.attemptLimit";
+  if (status === 429)
+    return isInvitation
+      ? "pendingActions:workspaceAccess.rateLimited"
+      : "pendingActions:stepUp.attemptLimit";
   if (status === 403)
     return cause instanceof HttpError && cause.message === "step_up_unavailable"
       ? "pendingActions:stepUp.proofRejected"
@@ -1190,7 +1194,13 @@ export function PendingActionApproval({
               approvalErrorKey(
                 cause,
                 isRegisteredTypedName || isHardPurgeTypedName,
+                isWorkspaceAccess &&
+                  action.data?.targetType === "workspace_invitation",
               ),
+              {
+                seconds:
+                  retryAfterFromError(cause) ?? DEFAULT_RATE_LIMIT_SECONDS,
+              },
             ),
       );
       setSecret("");

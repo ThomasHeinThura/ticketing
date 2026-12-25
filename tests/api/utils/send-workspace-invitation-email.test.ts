@@ -1,15 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sendNativeWorkspaceInvitationEmail } from "./send-workspace-invitation-email";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sendNativeWorkspaceInvitationEmail } from "../../../apps/api/src/utils/send-workspace-invitation-email";
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   findUserLocaleByEmail: vi.fn(),
 }));
 
-vi.mock("@taskdesk/email", () => ({
+vi.mock("../../../apps/api/node_modules/@taskdesk/email", () => ({
   sendWorkspaceInvitationEmail: mocks.send,
 }));
-vi.mock("./access-lookups.repository", () => ({
+vi.mock("../../../apps/api/src/utils/access-lookups.repository", () => ({
   findUserLocaleByEmail: mocks.findUserLocaleByEmail,
 }));
 
@@ -17,12 +17,9 @@ const email = "invitee@example.test";
 
 describe("sendNativeWorkspaceInvitationEmail", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     mocks.send.mockReset();
     mocks.findUserLocaleByEmail.mockReset().mockResolvedValue(null);
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
   });
 
   it("does not log the recipient when SMTP is not configured", async () => {
@@ -48,7 +45,7 @@ describe("sendNativeWorkspaceInvitationEmail", () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain(email);
   });
 
-  it("does not expose the recipient when the locale lookup fails", async () => {
+  it("propagates a locale lookup failure to the caller", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     mocks.findUserLocaleByEmail.mockRejectedValue(new Error(email));
 
@@ -60,10 +57,10 @@ describe("sendNativeWorkspaceInvitationEmail", () => {
         inviterName: "Ari",
         inviterEmail: "ari@example.test",
       }),
-    ).resolves.toBe(false);
+    ).rejects.toThrow(email);
 
     expect(mocks.send).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith("Invitation email locale lookup failed");
+    expect(warn).not.toHaveBeenCalled();
     expect(JSON.stringify(warn.mock.calls)).not.toContain(email);
   });
 

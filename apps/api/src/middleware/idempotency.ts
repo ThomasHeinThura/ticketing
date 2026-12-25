@@ -464,6 +464,26 @@ export function idempotencyKeyMiddleware(
       await release();
       return;
     }
+    if (allowsSecretFreeRemoteInvitationReceipt(c, c.req.path)) {
+      let parsed: unknown;
+      try {
+        parsed = await response.clone().json();
+      } catch {
+        await release();
+        return;
+      }
+      if (
+        response.status !== 201 ||
+        !parsed ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed) ||
+        "id" in parsed ||
+        "link" in parsed
+      ) {
+        await release();
+        return;
+      }
+    }
     const text = await response.clone().text();
     if (Buffer.byteLength(text, "utf8") > MAX_STORED_BODY_BYTES) {
       await release();

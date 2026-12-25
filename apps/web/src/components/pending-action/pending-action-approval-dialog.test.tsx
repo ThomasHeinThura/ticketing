@@ -2161,6 +2161,16 @@ describe("in-place deletion approval", () => {
     expect(mocks.approve).not.toHaveBeenCalled();
   });
 
+  it("uses an invitation-specific rate limit message for click approval", () => {
+    expect(
+      approvalErrorKey(
+        new PendingActionStepUpError(429, "rate limited", 45),
+        false,
+        true,
+      ),
+    ).toBe("pendingActions:workspaceAccess.rateLimited");
+  });
+
   it.each([
     {
       status: 403,

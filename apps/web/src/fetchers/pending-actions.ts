@@ -307,6 +307,8 @@ export async function approveOwnPendingAction(input: {
         body as Record<string, unknown>,
       );
   }
+  if ((response.status as number) === 429)
+    await ensureProofOk(response, "Unable to approve this pending action");
   await ensureOk(response, "Unable to approve this pending action");
   return response.json();
 }

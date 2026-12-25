@@ -95,6 +95,8 @@ vi.mock("../../apps/api/src/audit/audit-writer", () => ({
   },
 }));
 vi.mock("../../apps/api/src/instance/observability/runtime", () => ({
+  setAuthRateLimitUnshared: vi.fn(),
+  logTaskDesk: vi.fn(),
   recordAuditWriteFailure: (operation: string) =>
     fixture.signals.push(operation),
 }));

@@ -4,6 +4,9 @@ import { can } from "@taskdesk/permissions";
 import { HTTPException } from "hono/http-exception";
 import db, { type schema } from "../database";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
+import { recordAuditWriteFailure } from "../instance/observability/runtime";
+import { grantDeadlines } from "../mcp-oauth/grant-lifetime";
+import { readMcpOAuthSettings } from "../mcp-oauth/settings";
 import type { IdempotentWriteReservation } from "../middleware/idempotency";
 import { completeIdempotentWrite } from "../middleware/idempotency.repository";
 import { assertInviteAbuseAllowed } from "../utils/require-invite-abuse-gate";
@@ -179,7 +182,8 @@ export async function resolveMcpWorkspaceAccessRequestScope(
       kind: intent.kind,
       email: invitation.email,
       role: invitation.role,
-      resend,
+      resend: Boolean(invitation.existingInvitation),
+      invitation_id: invitation.existingInvitation?.id ?? null,
     };
     summary = {
       kind: intent.kind,
@@ -187,7 +191,7 @@ export async function resolveMcpWorkspaceAccessRequestScope(
       workspaceName: workspace.name,
       email: invitation.email,
       role: invitation.role,
-      resend,
+      resend: Boolean(invitation.existingInvitation),
     };
   } else {
     throw new HTTPException(409, {
@@ -318,14 +322,18 @@ export async function evaluateMcpWorkspaceAccess(
       requestedByPersonId: input.requestedByPersonId,
       readOnly: options.readOnly ?? false,
     });
-    const now = new Date();
+    const now = Date.now();
+    const settings = await readMcpOAuthSettings(tx);
+    const deadlines = grant && grantDeadlines(grant, settings);
     if (
+      !settings.enabled ||
       !grant ||
       grant.keyOrigin !== "oauth" ||
       grant.keyGrantId !== grant.grantId ||
       grant.revokedAt !== null ||
-      grant.refreshIdleExpiresAt <= now ||
-      grant.absoluteExpiresAt <= now
+      !deadlines ||
+      deadlines.idleAt <= now ||
+      deadlines.absoluteAt <= now
     )
       return { allowed: false, failure: "credential", status: 403 };
   } else if (input.credentialType !== "session") {
@@ -494,7 +502,7 @@ export async function requestMcpWorkspaceAccess(input: {
       : [input.workspaceId, inviteeHash(normalizedIntent.email)];
 
   try {
-    return await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       const result = await createPendingActionInTransaction(tx, {
         requesterPersonId,
         credentialType: "api_key",
@@ -523,6 +531,11 @@ export async function requestMcpWorkspaceAccess(input: {
       );
       return result;
     });
+    if (result.auditFailure) {
+      recordAuditWriteFailure("mutation");
+      await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
+    }
+    return result;
   } catch (error) {
     if (input.reservation) input.reservation.completedInTransaction = false;
     throw error;
@@ -623,6 +636,7 @@ export async function approveMcpWorkspaceAccess(
             email: access.email,
             role: access.role,
             resend: access.resend,
+            expectedInvitationId: access.invitation_id,
             inviterId: input.userId,
             actorType: "person",
             apiKeyId: row.credentialId,

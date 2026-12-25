@@ -47,6 +47,8 @@ export async function findMcpWorkspaceAccessOAuthGrant(
       grantPersonId: schema.oauthGrantTable.personId,
       grantApiKeyId: schema.oauthGrantTable.apiKeyId,
       revokedAt: schema.oauthGrantTable.revokedAt,
+      createdAt: schema.oauthGrantTable.createdAt,
+      lastUsedAt: schema.oauthGrantTable.lastUsedAt,
       refreshIdleExpiresAt: schema.oauthGrantTable.refreshIdleExpiresAt,
       absoluteExpiresAt: schema.oauthGrantTable.absoluteExpiresAt,
     })

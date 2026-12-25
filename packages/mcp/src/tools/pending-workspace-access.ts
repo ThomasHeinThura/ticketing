@@ -7,8 +7,7 @@ export type WorkspaceAccessTarget =
   | "workspace_invitation";
 
 export type PendingWorkspaceAccessResult = {
-  status: "pending_human_approval";
-  completed: false;
+  status: "request_recorded";
   pendingActionId: string;
   targetType: WorkspaceAccessTarget;
   expiresAt: string | null;
@@ -77,23 +76,14 @@ export async function requestPendingWorkspaceAccess(
     /^\/[\w./~-]*$/.test(record.approveUrl)
       ? record.approveUrl
       : null;
-  const targetLabel =
-    targetType === "workspace_member_add"
-      ? "add the workspace member"
-      : "send the invitation";
-  const beforeApproval =
-    targetType === "workspace_member_add"
-      ? "The member is not added yet."
-      : "No invitation email is sent before approval.";
 
   return {
-    status: "pending_human_approval",
-    completed: false,
+    status: "request_recorded",
     pendingActionId: record.pendingActionId,
     targetType,
     expiresAt,
     humanApprovalUrl,
     summary,
-    nextStep: `${beforeApproval} TaskDesk opened pending action ${record.pendingActionId} to ${targetLabel}. The requester must approve it in the TaskDesk web app${expiresAt ? ` before ${expiresAt}` : ""}. After the requester responds, poll get_pending_action with this pendingActionId for the outcome.`,
+    nextStep: `TaskDesk recorded request ${record.pendingActionId}. Call get_pending_action with this pendingActionId to read its current state before reporting an outcome or asking for approval.`,
   };
 }

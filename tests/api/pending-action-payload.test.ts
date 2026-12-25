@@ -188,6 +188,7 @@ describe("pending-action canonical payload", () => {
         email,
         role: "member",
         resend: true,
+        invitation_id: "invitation-1",
       },
     });
     const member = canonicalPendingActionPayload({
@@ -206,12 +207,25 @@ describe("pending-action canonical payload", () => {
       },
     });
 
+    expect(hashPendingActionPayload(invitation)).not.toBe(
+      hashPendingActionPayload({
+        ...invitation,
+        mcp_workspace_access: {
+          kind: "workspace_invitation",
+          email,
+          role: "member",
+          resend: true,
+          invitation_id: "invitation-2",
+        },
+      }),
+    );
     expect(invitation.target_ids).toEqual(["workspace-1", inviteeHash]);
     expect(invitation.mcp_workspace_access).toEqual({
       kind: "workspace_invitation",
       email,
       role: "member",
       resend: true,
+      invitation_id: "invitation-1",
     });
     expect(member.target_ids).toEqual(["workspace-1", "user-1"]);
     expect(member.mcp_workspace_access).toEqual({
@@ -235,6 +249,7 @@ describe("pending-action canonical payload", () => {
             email,
             role: "member",
             resend: false,
+            invitation_id: null,
           },
         }),
       ),
@@ -256,6 +271,7 @@ describe("pending-action canonical payload", () => {
         email: "invitee@example.test",
         role: "member",
         resend: false,
+        invitation_id: null,
       },
     };
     expect(() => canonicalPendingActionPayload(valid)).toThrow(
@@ -270,6 +286,7 @@ describe("pending-action canonical payload", () => {
           email: "Invitee@Example.Test",
           role: "member",
           resend: false,
+          invitation_id: null,
         },
       }),
     ).toThrow(/normalized/);

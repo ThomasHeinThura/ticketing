@@ -21565,6 +21565,9 @@
 					"type": "object",
 					"additionalProperties": false,
 					"properties": {
+						"rateLimited": {
+							"type": "string"
+						},
 						"addAction": {
 							"type": "string"
 						},
@@ -21621,6 +21624,7 @@
 						}
 					},
 					"required": [
+						"rateLimited",
 						"addAction",
 						"invitationAction",
 						"approveAdd",

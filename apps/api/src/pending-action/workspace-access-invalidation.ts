@@ -46,6 +46,7 @@ export async function captureWorkspaceDeletionAccessForWorkspaces(
     const decision = await evaluateActionRequiredAccess(
       tx,
       {
+        origin: row.origin,
         requestedByPersonId: row.requestedByPersonId,
         credentialType: row.credentialType,
         credentialId: row.credentialId,
@@ -85,6 +86,7 @@ export async function invalidateWorkspaceDeletionAccessLosses(
     const decision = await evaluateActionRequiredAccess(
       tx,
       {
+        origin: row.origin,
         requestedByPersonId: row.requestedByPersonId,
         credentialType: row.credentialType,
         credentialId: row.credentialId,

@@ -39,6 +39,7 @@ export type InviteWorkspaceMemberInput = {
   apiKeyId: string | null;
   traceId: string;
   resend?: boolean;
+  expectedInvitationId?: string | null;
 };
 
 export type InvitedWorkspaceMember = {
@@ -134,6 +135,12 @@ export async function inviteWorkspaceMemberInTransaction(
   const { email, inviteeHash, role, existingInvitation, now } =
     await assertCanInviteWorkspaceMemberInTransaction(tx, input);
 
+  if (
+    input.expectedInvitationId !== undefined &&
+    (existingInvitation?.id ?? null) !== input.expectedInvitationId
+  )
+    throw new HTTPException(409, { message: "pending_action_target_changed" });
+
   const invitationLifetimeHours = await readInvitationLifetimeHours(tx);
   const expiresAt = new Date(
     now.getTime() + invitationLifetimeHours * 3_600_000,
@@ -147,8 +154,15 @@ export async function inviteWorkspaceMemberInTransaction(
       expiresAt,
       role,
       input.inviterId,
+      input.expectedInvitationId !== undefined,
     );
-    if (!updated) throw new Error("invitation update returned no row");
+    if (!updated) {
+      if (input.expectedInvitationId !== undefined)
+        throw new HTTPException(409, {
+          message: "pending_action_target_changed",
+        });
+      throw new Error("invitation update returned no row");
+    }
     auditFailed = await appendAuditSavepoint(tx, {
       actorId: input.inviterId,
       actorType: input.actorType,

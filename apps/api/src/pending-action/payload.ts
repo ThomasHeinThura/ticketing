@@ -59,6 +59,7 @@ export type McpWorkspaceAccess =
       email: string;
       role: string;
       resend: boolean;
+      invitation_id: string | null;
     };
 
 export type McpWorkspaceAccessRequest =
@@ -142,7 +143,7 @@ function canonicalMcpWorkspaceAccess(
   const access = input.mcp_workspace_access as McpWorkspaceAccess;
   const expectedKeys = isMemberTarget
     ? "kind,role,user_id"
-    : "email,kind,resend,role";
+    : "email,invitation_id,kind,resend,role";
   if (
     !access ||
     typeof access !== "object" ||
@@ -169,7 +170,13 @@ function canonicalMcpWorkspaceAccess(
       access.kind !== "workspace_invitation" ||
       typeof access.email !== "string" ||
       !access.email ||
-      typeof access.resend !== "boolean"
+      typeof access.resend !== "boolean" ||
+      !(
+        access.invitation_id === null ||
+        (typeof access.invitation_id === "string" &&
+          access.invitation_id.length > 0)
+      ) ||
+      access.resend !== (access.invitation_id !== null)
     ) {
       throw new TypeError("MCP workspace access intent is malformed");
     }

@@ -27,13 +27,13 @@ describe("requestPendingWorkspaceAccess", () => {
     );
 
     expect(result).toMatchObject({
-      status: "pending_human_approval",
-      completed: false,
+      status: "request_recorded",
       pendingActionId: "pa-1",
       targetType: "workspace_member_add",
       humanApprovalUrl: "/dashboard/settings/account/pending-actions/pa-1",
     });
-    expect(result.nextStep).toContain("The member is not added yet.");
+    expect(result.nextStep).toContain("get_pending_action");
+    expect(result.nextStep).not.toContain("not added yet");
   });
 
   it("keeps an invitation email in the requester-facing summary only", async () => {
@@ -59,9 +59,7 @@ describe("requestPendingWorkspaceAccess", () => {
 
     expect(result.summary.email).toBe("invitee@example.test");
     expect(result.nextStep).not.toContain("invitee@example.test");
-    expect(result.nextStep).toContain(
-      "No invitation email is sent before approval.",
-    );
+    expect(result.nextStep).toContain("get_pending_action");
   });
 
   it("does not expose server error details that may echo an invitation email", async () => {
