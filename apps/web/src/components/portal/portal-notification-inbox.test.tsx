@@ -25,16 +25,18 @@ vi.mock("@tanstack/react-router", () => ({
     to,
     params,
     hash,
+    search,
     ...props
   }: {
     children: ReactNode;
     to: string;
     params?: Record<string, string>;
     hash?: string;
+    search?: Record<string, string>;
     [key: string]: unknown;
   }) => (
     <a
-      href={`${to.replace("$ref", params?.ref ?? "")}${hash ? `#${hash}` : ""}`}
+      href={`${to.replace("$ref", params?.ref ?? "").replace("$projectKey", params?.projectKey ?? "")}${search ? `?${new URLSearchParams(search)}` : ""}${hash ? `#${hash}` : ""}`}
       {...props}
     >
       {children}
@@ -95,6 +97,49 @@ describe("portal notification inbox", () => {
   });
 
   afterEach(() => cleanup());
+
+  it("links an overdue prerequisite to its project's Documents tab", async () => {
+    mocks.get.mockResolvedValue({
+      ...page,
+      data: [
+        {
+          ...page.data[0],
+          kind: "prerequisite.overdue",
+          targetKind: "project",
+          requestRef: "atlas",
+          commentId: null,
+        },
+      ],
+    });
+    renderInbox();
+    expect(
+      await screen.findByRole("link", {
+        name: "notifications.events.prerequisiteOverdue",
+      }),
+    ).toHaveAttribute("href", "/projects/atlas?tab=documents");
+    expect(screen.queryByText(/notifications.requestReference/)).toBeNull();
+  });
+
+  it("shows a kind and target it does not know as a generic row with no link", async () => {
+    mocks.get.mockResolvedValue({
+      ...page,
+      data: [
+        {
+          ...page.data[0],
+          kind: "release.published",
+          targetKind: "release",
+          requestRef: "R-1",
+          commentId: null,
+        },
+      ],
+    });
+    renderInbox();
+    expect(
+      await screen.findByText("notifications.title", { selector: "li span" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByText(/notifications.requestReference/)).toBeNull();
+  });
 
   it("shows a slow empty result as soon as it arrives", async () => {
     vi.useFakeTimers();

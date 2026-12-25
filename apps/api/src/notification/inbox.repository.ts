@@ -26,6 +26,7 @@ import {
   notificationTable,
   outboxTable,
   personTable,
+  prerequisiteTable,
   projectTable,
   requestTypeTable,
   requestTypeVersionTable,
@@ -65,6 +66,11 @@ import {
   type NativeInboxCandidate,
   nativeInboxResourceKey,
 } from "./native-inbox-reach";
+import {
+  canReadPrerequisiteNotification,
+  findPrerequisiteContext,
+  findPrerequisiteProjects,
+} from "./prerequisite-reach.repository";
 import {
   findCurrentNotificationResources,
   findCurrentOwnedApiKeyAutoDisableIds,
@@ -345,6 +351,7 @@ function registeredNotificationResource() {
     eq(notificationTable.resourceType, "person"),
     eq(notificationTable.resourceType, "submission"),
     eq(notificationTable.resourceType, "project"),
+    eq(notificationTable.resourceType, "prerequisite"),
     eq(notificationTable.resourceType, "webhook"),
     eq(notificationTable.resourceType, "api_key"),
     sql`false`,
@@ -621,6 +628,22 @@ async function readableNativeRows(
     identity,
     apiKeyIds,
   );
+  const readablePrerequisites = new Set<PolicyCandidate>();
+  for (const row of rows) {
+    if (
+      row.resourceType !== "prerequisite" ||
+      row.kind !== "prerequisite.overdue" ||
+      !row.resourceId ||
+      row.personId !== identity.personId
+    )
+      continue;
+    const context = await findPrerequisiteContext(tx, row.resourceId);
+    if (
+      context &&
+      (await canReadPrerequisiteNotification(tx, identity, context))
+    )
+      readablePrerequisites.add(row);
+  }
   return rows.filter((row) => {
     if (
       !identity ||
@@ -629,6 +652,8 @@ async function readableNativeRows(
       !row.resourceId
     )
       return false;
+    if (row.resourceType === "prerequisite")
+      return readablePrerequisites.has(row);
     if (row.resourceType === "task") {
       return [
         "task_created",
@@ -789,6 +814,23 @@ async function readableNativeRows(
   });
 }
 
+/**
+ * The customer candidate filter: own requests and approvals, plus prerequisite rows, whose
+ * whole read rule is `canReadPrerequisiteNotification`. `undefined` for staff.
+ */
+function customerRowPredicate(
+  identity: ResolvedIdentity,
+  executor: InboxExecutor,
+) {
+  const owned = customerOwnedRequestNotificationPredicate(
+    identity,
+    notificationTable.resourceType,
+    notificationTable.resourceId,
+    executor,
+  );
+  return owned && or(eq(notificationTable.resourceType, "prerequisite"), owned);
+}
+
 async function selectCandidatePage(
   tx: InboxExecutor,
   userId: string,
@@ -804,12 +846,7 @@ async function selectCandidatePage(
     registeredNotificationResource(),
     approvalNotificationReadable(userId, tx),
     taskNotificationReadable(userId, tx, credentialCanReadTask),
-    customerOwnedRequestNotificationPredicate(
-      identity,
-      notificationTable.resourceType,
-      notificationTable.resourceId,
-      tx,
-    ),
+    customerRowPredicate(identity, tx),
   );
   const visibleToUser = excludeInstanceAdminRows
     ? and(
@@ -888,6 +925,42 @@ function currentOwnerPredicate(
   executor: InboxExecutor,
   credentialCanReadTask = true,
 ) {
+  if (row.resourceType === "prerequisite") {
+    // SQL mirror of `canReadPrerequisiteNotification`; capability and portal flag stay in JS.
+    return and(
+      eq(notificationTable.personId, identity.personId),
+      eq(notificationTable.kind, "prerequisite.overdue"),
+      exists(
+        executor
+          .select({ one: sql`1` })
+          .from(prerequisiteTable)
+          .innerJoin(
+            projectTable,
+            eq(projectTable.id, prerequisiteTable.projectId),
+          )
+          .where(
+            and(
+              eq(prerequisiteTable.id, notificationTable.resourceId),
+              isNull(projectTable.deletedAt),
+              isNull(projectTable.archivedAt),
+              identity.side === "customer"
+                ? and(
+                    inArray(prerequisiteTable.ownerSide, ["customer", "both"]),
+                    eq(prerequisiteTable.isBlocking, true),
+                  )
+                : undefined,
+              currentProjectReachPredicate(
+                identity,
+                projectTable.id,
+                projectTable.workspaceId,
+                projectTable.organisationId,
+                executor,
+              ),
+            ),
+          ),
+      ),
+    );
+  }
   if (row.resourceType === "task") {
     return exists(
       executor
@@ -1412,12 +1485,7 @@ export async function markOwnReadableNotificationRead(
           registeredNotificationResource(),
           approvalNotificationReadable(userId, tx),
           taskNotificationReadable(userId, tx),
-          customerOwnedRequestNotificationPredicate(
-            identity,
-            notificationTable.resourceType,
-            notificationTable.resourceId,
-            tx,
-          ),
+          customerRowPredicate(identity, tx),
         ),
       )
       .limit(1);
@@ -1442,12 +1510,7 @@ export async function markOwnReadableNotificationRead(
           registeredNotificationResource(),
           approvalNotificationReadable(userId, tx),
           taskNotificationReadable(userId, tx),
-          customerOwnedRequestNotificationPredicate(
-            identity,
-            notificationTable.resourceType,
-            notificationTable.resourceId,
-            tx,
-          ),
+          customerRowPredicate(identity, tx),
         ),
       )
       .returning();
@@ -1704,6 +1767,27 @@ export async function findProjectWorkspaceId(
     .where(eq(projectTable.id, projectId))
     .limit(1);
   return project;
+}
+
+export async function resolvePrerequisiteProjectKeys(
+  rows: readonly MaterializedNotificationRow[],
+) {
+  const ids = rows.flatMap((row) =>
+    row.resourceType === "prerequisite" && row.resourceId
+      ? [row.resourceId]
+      : [],
+  );
+  const projects = await findPrerequisiteProjects(ids);
+  const byId = new Map(projects.map((project) => [project.id, project.key]));
+  return new Map(
+    rows.flatMap((row) => {
+      const key =
+        row.resourceType === "prerequisite" && row.resourceId
+          ? byId.get(row.resourceId)
+          : undefined;
+      return key ? [[row.id, key] as const] : [];
+    }),
+  );
 }
 
 /** The task's project id, or `undefined`. */

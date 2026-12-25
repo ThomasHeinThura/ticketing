@@ -27,6 +27,10 @@ import { isCurrentCustomerOwnRequest } from "./customer-request-scope";
 import type { NotificationProjection } from "./outbox-drain";
 import { resolveNotificationPreference } from "./preferences";
 import {
+  canReadPrerequisiteNotification,
+  findPrerequisiteContext,
+} from "./prerequisite-reach.repository";
+import {
   evaluateQuietHours,
   QUIET_HOURS_EXEMPT_EVENT_KINDS,
 } from "./quiet-hours";
@@ -188,6 +192,12 @@ function canonicalBinding(
     projectId === delivery.resourceId
   )
     return { payload, projectId };
+  if (
+    delivery.resourceType === "prerequisite" &&
+    delivery.eventKind === "prerequisite.overdue" &&
+    payload.prerequisiteId === delivery.resourceId
+  )
+    return { payload, projectId };
   return null;
 }
 
@@ -221,6 +231,19 @@ export async function evaluateCurrentNotificationReachAndPreference(
   );
   if (!identity || identity.personId !== delivery.recipientPersonId)
     return { kind: "suppress", reason: "recipient_identity_unavailable" };
+
+  if (delivery.resourceType === "prerequisite") {
+    const context = await findPrerequisiteContext(tx, delivery.resourceId);
+    if (
+      !context ||
+      context.workspaceId !== delivery.workspaceId ||
+      context.organisationId !== delivery.organisationId ||
+      context.projectId !== binding.projectId ||
+      !(await canReadPrerequisiteNotification(tx, identity, context))
+    )
+      return { kind: "suppress", reason: "reach_lost" };
+    return { kind: "suppress", reason: "in_app_only" };
+  }
 
   const resource = await findCurrentNotificationResource(tx, {
     resourceType: delivery.resourceType,

@@ -4725,6 +4725,7 @@
 				"approvalRequested": "An approval is waiting for your decision",
 				"approvalExpiring": "An approval waiting for you expires soon",
 				"approvalWithdrawn": "An approval request was withdrawn",
+				"prerequisiteOverdue": "A prerequisite is overdue",
 				"requestAccepted": "Your {{term_request_one}} was accepted"
 			},
 			"requestReference": "{{term_request_one}} {{ref}}"

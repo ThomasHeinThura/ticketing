@@ -61758,7 +61758,184 @@
         "tags": [
           "Portal notifications"
         ],
-        "summary": "List the current customer's notifications",
+        "deprecated": true,
+        "summary": "List the current customer's notifications (deprecated, use v2)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "unread",
+                "mentions"
+              ],
+              "default": "all"
+            },
+            "required": false,
+            "name": "filter",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Customer-safe notification inbox",
+            "headers": {
+              "Deprecation": {
+                "schema": {
+                  "type": "string",
+                  "example": "true"
+                }
+              },
+              "Sunset": {
+                "schema": {
+                  "type": "string",
+                  "example": "Wed, 30 Jun 2027 00:00:00 GMT"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "work_item.commented",
+                              "work_item.mentioned",
+                              "work_item.transitioned",
+                              "submission.replied",
+                              "submission.accepted",
+                              "submission.declined",
+                              "approval.requested",
+                              "approval.expiring",
+                              "approval.withdrawn"
+                            ]
+                          },
+                          "isRead": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "targetKind": {
+                            "type": "string",
+                            "enum": [
+                              "submission",
+                              "request",
+                              "approval"
+                            ]
+                          },
+                          "requestRef": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "commentId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "isRead",
+                          "createdAt",
+                          "targetKind",
+                          "requestRef",
+                          "commentId"
+                        ]
+                      }
+                    },
+                    "unreadCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "unreadCount",
+                    "hasMore",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid inbox cursor",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/portal/notification/v2/inbox": {
+      "get": {
+        "operationId": "getPortalNotificationInboxV2",
+        "tags": [
+          "Portal notifications"
+        ],
+        "summary": "List the current customer's notifications, all kinds",
         "parameters": [
           {
             "schema": {
@@ -61812,18 +61989,7 @@
                             "type": "string"
                           },
                           "kind": {
-                            "type": "string",
-                            "enum": [
-                              "work_item.commented",
-                              "work_item.mentioned",
-                              "work_item.transitioned",
-                              "submission.replied",
-                              "submission.accepted",
-                              "submission.declined",
-                              "approval.requested",
-                              "approval.expiring",
-                              "approval.withdrawn"
-                            ]
+                            "type": "string"
                           },
                           "isRead": {
                             "type": "boolean"
@@ -61833,12 +61999,7 @@
                             "format": "date-time"
                           },
                           "targetKind": {
-                            "type": "string",
-                            "enum": [
-                              "submission",
-                              "request",
-                              "approval"
-                            ]
+                            "type": "string"
                           },
                           "requestRef": {
                             "type": [

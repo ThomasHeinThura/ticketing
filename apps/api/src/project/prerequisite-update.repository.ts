@@ -1,6 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Executor, Transaction } from "../database/executor";
-import { prerequisiteTable } from "../database/schema";
+import {
+  prerequisiteReminderSentTable,
+  prerequisiteTable,
+} from "../database/schema";
 
 export type PrerequisiteUpdate = {
   title?: string;
@@ -52,6 +55,7 @@ export async function savePrerequisiteUpdate(
   projectId: string,
   prerequisiteId: string,
   changes: PrerequisiteUpdate,
+  previous: { dueDate: Date | null; completedAt: Date | null },
 ) {
   const [updated] = await tx
     .update(prerequisiteTable)
@@ -76,5 +80,15 @@ export async function savePrerequisiteUpdate(
       ),
     )
     .returning();
+  if (
+    updated &&
+    ((changes.dueDate !== undefined &&
+      changes.dueDate?.getTime() !== previous.dueDate?.getTime()) ||
+      (changes.completed === false && previous.completedAt !== null))
+  ) {
+    await tx
+      .delete(prerequisiteReminderSentTable)
+      .where(eq(prerequisiteReminderSentTable.prerequisiteId, prerequisiteId));
+  }
   return updated;
 }

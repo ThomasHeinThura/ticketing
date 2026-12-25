@@ -29,6 +29,8 @@ import {
   workspaceTable,
 } from "./schema";
 
+export { prerequisiteReminderSentTable } from "./schema";
+
 export const customFieldSectionTable = pgTable(
   "custom_field_section",
   {

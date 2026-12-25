@@ -6366,7 +6366,7 @@ async function installAuthenticatedFixture(page: Page) {
     } else if (path === "/api/portal/kb") {
       // `?limit=1` is the sidebar probe on EVERY portal page (see NOTES); the KB screen reads `?sort=recent&limit=50`.
       body = url.search === "?limit=1" ? vPorKbNav : vPorKbList;
-    } else if (path === "/api/portal/notification/inbox") {
+    } else if (path === "/api/portal/notification/v2/inbox") {
       // `?limit=1` is the header bell on EVERY portal page (see NOTES); the screen reads `?filter=unread&limit=25`.
       body = url.search === "?limit=1" ? vPorInboxBell : vPorInboxUnread;
     } else if (path === "/api/portal/notification-preferences/canonical") {

@@ -41,6 +41,7 @@ import { portalNotificationQueryKey } from "@/lib/portal-notification-query-keys
 import { routes } from "@/lib/portal-route-builders";
 
 const eventTranslation: Record<PortalNotificationKind, string> = {
+  "prerequisite.overdue": "notifications.events.prerequisiteOverdue",
   "work_item.commented": "notifications.events.comment",
   "work_item.mentioned": "notifications.events.mention",
   "work_item.transitioned": "notifications.events.transition",
@@ -252,6 +253,12 @@ function PortalNotificationRow({
   const toggleLabel = notification.isRead
     ? t("notifications.markUnread")
     : t("notifications.markRead");
+  const { targetKind, requestRef } = notification;
+  const requestTarget = targetKind === "submission" || targetKind === "request";
+  const label = t(
+    eventTranslation[notification.kind as PortalNotificationKind] ??
+      "notifications.title",
+  );
   return (
     <li className="relative flex min-w-0 items-center gap-3 px-4 py-3 transition-colors hover:bg-accent">
       <span
@@ -264,14 +271,24 @@ function PortalNotificationRow({
       />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-sm">
-          {notification.requestRef ? (
+          {targetKind === "project" && requestRef ? (
+            <Link
+              to={routes.portalProject.path}
+              params={{ projectKey: requestRef }}
+              search={{ tab: "documents" }}
+              className={linkClass}
+              onClick={() => onOpen(notification.id)}
+            >
+              {label}
+            </Link>
+          ) : requestTarget && requestRef ? (
             <Link
               to={
-                notification.targetKind === "request"
+                targetKind === "request"
                   ? routes.portalRequest.path
                   : routes.portalSubmission.path
               }
-              params={{ ref: notification.requestRef }}
+              params={{ ref: requestRef }}
               hash={
                 notification.commentId
                   ? `comment-${notification.commentId}`
@@ -280,27 +297,31 @@ function PortalNotificationRow({
               className={linkClass}
               onClick={() => onOpen(notification.id)}
             >
-              {t(eventTranslation[notification.kind])}
+              {label}
             </Link>
-          ) : (
+          ) : targetKind === "approval" ? (
             // AP-21: an approval event opens the Approvals screen (AP-19).
             <Link
               to="/approvals"
               className={linkClass}
               onClick={() => onOpen(notification.id)}
             >
-              {t(eventTranslation[notification.kind])}
+              {label}
             </Link>
+          ) : (
+            <span className={unread ? "font-semibold" : undefined}>
+              {label}
+            </span>
           )}
         </span>
         <span
           data-slot="portal-notification-meta"
           className="truncate text-muted-foreground text-xs"
         >
-          {notification.requestRef ? (
+          {requestTarget && requestRef ? (
             <>
               {t("notifications.requestReference", {
-                ref: notification.requestRef,
+                ref: requestRef,
               })}
               {" · "}
             </>

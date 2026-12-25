@@ -256,6 +256,20 @@ export function useNotificationClick() {
         markAsRead(notification.id);
       }
 
+      const eventData = getEventDataRecord(notification.eventData);
+      if (
+        notification.kind === "prerequisite.overdue" &&
+        notification.resourceType === "prerequisite" &&
+        typeof eventData?.projectKey === "string"
+      ) {
+        void navigate({
+          href: routes.projectPrerequisites.build({
+            projectKey: eventData.projectKey,
+          }),
+        });
+        return;
+      }
+
       const webhookHref = getWebhookNotificationHref(notification);
       if (webhookHref) {
         void navigate({ href: webhookHref });

@@ -34,21 +34,12 @@ const customerEventSchema = z.enum([
   "approval.expiring",
   "approval.withdrawn",
 ]);
-type CustomerEventKind = z.infer<typeof customerEventSchema>;
-
-function isCustomerEventKind(kind: string | null): kind is CustomerEventKind {
-  return (
-    kind === "work_item.commented" ||
-    kind === "work_item.mentioned" ||
-    kind === "work_item.transitioned" ||
-    kind === "submission.replied" ||
-    kind === "submission.accepted" ||
-    kind === "submission.declined" ||
-    kind === "approval.requested" ||
-    kind === "approval.expiring" ||
-    kind === "approval.withdrawn"
-  );
-}
+/** The kinds published v1 declares. A new kind goes to v2 only: v1's enum is closed. */
+const v1Kinds: ReadonlySet<string> = new Set(customerEventSchema.options);
+const v2Kinds: ReadonlySet<string> = new Set([
+  ...v1Kinds,
+  "prerequisite.overdue",
+]);
 
 const portalNotificationSchema = z.object({
   id: z.string(),
@@ -70,6 +61,19 @@ const inboxResponseSchema = z.object({
   unreadCount: z.number().int().nonnegative(),
   hasMore: z.boolean(),
   nextCursor: z.string().nullable(),
+});
+/** v2 keeps `kind` and `targetKind` open, so a new portal event is an additive change. */
+const inboxV2ResponseSchema = inboxResponseSchema.extend({
+  data: z.array(
+    portalNotificationSchema.extend({
+      kind: z.string(),
+      /**
+       * The v1 targets, plus `project`: the project's Documents tab, which lists
+       * prerequisites; `requestRef` is its key.
+       */
+      targetKind: z.string(),
+    }),
+  ),
 });
 const mutationResponseSchema = z.object({ success: z.boolean() });
 const inboxQuerySchema = z.object({
@@ -101,16 +105,46 @@ async function requireCustomerSession(c: {
   return identity;
 }
 
+const deprecationHeaders = {
+  Deprecation: "true",
+  Sunset: "Wed, 30 Jun 2027 00:00:00 GMT",
+} as const;
 const getInboxRoute = createRoute({
   method: "get",
   path: "/inbox",
   operationId: "getPortalNotificationInbox",
   tags: ["Portal notifications"],
-  summary: "List the current customer's notifications",
+  deprecated: true,
+  summary: "List the current customer's notifications (deprecated, use v2)",
   middleware: [requireSessionOnly()] as const,
   request: { query: inboxQuerySchema },
   responses: {
-    200: jsonResponse("Customer-safe notification inbox", inboxResponseSchema),
+    200: {
+      ...jsonResponse("Customer-safe notification inbox", inboxResponseSchema),
+      headers: Object.fromEntries(
+        Object.entries(deprecationHeaders).map(([name, example]) => [
+          name,
+          { schema: { type: "string" as const, example } },
+        ]),
+      ),
+    },
+    400: errorResponse("Invalid inbox cursor"),
+    404: errorResponse("Not found"),
+  },
+});
+const getInboxV2Route = createRoute({
+  method: "get",
+  path: "/v2/inbox",
+  operationId: "getPortalNotificationInboxV2",
+  tags: ["Portal notifications"],
+  summary: "List the current customer's notifications, all kinds",
+  middleware: [requireSessionOnly()] as const,
+  request: { query: inboxQuerySchema },
+  responses: {
+    200: jsonResponse(
+      "Customer-safe notification inbox",
+      inboxV2ResponseSchema,
+    ),
     400: errorResponse("Invalid inbox cursor"),
     404: errorResponse("Not found"),
   },
@@ -159,9 +193,10 @@ type AdmissionRows = Parameters<NotificationInboxAdmission>[0];
 async function admitListablePortalNotifications(
   rows: AdmissionRows,
   personId: string,
+  kinds: ReadonlySet<string>,
 ): Promise<Set<string>> {
   const customerRows = rows.filter(({ notification }) =>
-    isCustomerEventKind(notification.kind),
+    kinds.has(notification.kind ?? ""),
   );
   const flagged = await admitPortalNotifications(customerRows);
   const candidates = customerRows.filter(({ notification }) =>
@@ -181,7 +216,7 @@ function customerNotificationRows(
 ) {
   return rows.flatMap(({ notification }) => {
     const kind = notification.kind;
-    if (!isCustomerEventKind(kind)) return [];
+    if (!kind) return [];
 
     // Generic notification title/body/eventData may contain internal terminology or staff
     // names. The portal receives only the customer event key and its request/comment target.
@@ -201,41 +236,58 @@ function customerNotificationRows(
   });
 }
 
+/** One read for both versions; `kinds` is what the version may list and count. */
+async function readPortalInbox(
+  identity: Awaited<ReturnType<typeof requireCustomerSession>>,
+  query: z.infer<typeof inboxQuerySchema>,
+  kinds: ReadonlySet<string>,
+) {
+  const cursor = query.cursor
+    ? decodeNotificationInboxCursor(query.cursor)
+    : undefined;
+  if (query.cursor && !cursor) {
+    throw new HTTPException(400, { message: "Invalid inbox cursor" });
+  }
+  const result = await listVisibleNotificationInbox({
+    userId: identity.userId,
+    credentialCanReadTask: true,
+    filter: query.filter,
+    limit: query.limit,
+    ...(cursor ? { cursor } : {}),
+    // P4R2-M2: notifications of a project or workspace with the customer portal off are
+    // neither listed nor counted. A row the portal cannot open (no kind of this version, or no
+    // request the customer may still read) is neither listed nor counted either, so the bell
+    // and the list always agree.
+    admit: (rows) =>
+      admitListablePortalNotifications(rows, identity.personId, kinds),
+  });
+  const targets = await resolvePortalNotificationTargets(
+    result.rows.map(({ notification }) => ({ notification })),
+    identity.personId,
+  );
+  return {
+    data: customerNotificationRows(result.rows, targets),
+    unreadCount: result.unreadCount,
+    hasMore: result.nextCursor !== null,
+    nextCursor: result.nextCursor,
+  };
+}
+
 export const portalNotificationRouter = apiRouter()
   .openapi(getInboxRoute, async (c) => {
     const identity = await requireCustomerSession(c);
-    const query = c.req.valid("query");
-    const cursor = query.cursor
-      ? decodeNotificationInboxCursor(query.cursor)
-      : undefined;
-    if (query.cursor && !cursor) {
-      throw new HTTPException(400, { message: "Invalid inbox cursor" });
-    }
-    const result = await listVisibleNotificationInbox({
-      userId: identity.userId,
-      credentialCanReadTask: true,
-      filter: query.filter,
-      limit: query.limit,
-      ...(cursor ? { cursor } : {}),
-      // P4R2-M2: notifications of a project or workspace with the customer portal off are
-      // neither listed nor counted. A row the portal cannot open (no customer event kind, or no
-      // request the customer may still read) is neither listed nor counted either, so the bell
-      // and the list always agree.
-      admit: (rows) =>
-        admitListablePortalNotifications(rows, identity.personId),
-    });
-    const targets = await resolvePortalNotificationTargets(
-      result.rows.map(({ notification }) => ({ notification })),
-      identity.personId,
-    );
-    const response = {
-      data: customerNotificationRows(result.rows, targets),
-      unreadCount: result.unreadCount,
-      hasMore: result.nextCursor !== null,
-      nextCursor: result.nextCursor,
-    };
+    const page = await readPortalInbox(identity, c.req.valid("query"), v1Kinds);
+    for (const [name, value] of Object.entries(deprecationHeaders))
+      c.header(name, value);
     c.header("Cache-Control", "no-store");
-    return c.json(response, 200);
+    // Parsing enforces the closed v1 enums at runtime.
+    return c.json(inboxResponseSchema.parse(page), 200);
+  })
+  .openapi(getInboxV2Route, async (c) => {
+    const identity = await requireCustomerSession(c);
+    const page = await readPortalInbox(identity, c.req.valid("query"), v2Kinds);
+    c.header("Cache-Control", "no-store");
+    return c.json(page, 200);
   })
   .openapi(markReadRoute, async (c) => {
     const identity = await requireCustomerSession(c);

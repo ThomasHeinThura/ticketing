@@ -15,6 +15,7 @@ import {
   findPortalSubmissionScopes,
   listVisibleNotificationInbox,
 } from "./inbox.repository";
+import { findPrerequisiteProjects } from "./prerequisite-reach.repository";
 
 type InboxRow = {
   notification: {
@@ -28,9 +29,10 @@ type InboxRow = {
 export type PortalNotificationTarget = {
   /**
    * What the row opens: an accepted or open submission (`/submissions/{ref}`), a request staff
-   * raised for the customer (`/requests/{ref}`, U-12), or the portal Approvals screen.
+   * raised for the customer (`/requests/{ref}`, U-12), the portal Approvals screen, or a
+   * project (an overdue prerequisite; `requestRef` is the project key).
    */
-  targetKind: "submission" | "request" | "approval";
+  targetKind: "submission" | "request" | "approval" | "project";
   /** Null for an approval row, which links to the portal Approvals screen (AP-19/AP-21). */
   requestRef: string | null;
   commentId: string | null;
@@ -166,10 +168,32 @@ export async function resolvePortalNotificationTargets(
       )
     : new Map<string, string>();
 
+  const prerequisiteKeys = new Map(
+    (
+      await findPrerequisiteProjects(
+        rows.flatMap(({ notification }) =>
+          notification.resourceType === "prerequisite" &&
+          notification.resourceId
+            ? [notification.resourceId]
+            : [],
+        ),
+      )
+    ).map((row) => [row.id, row.key]),
+  );
   const result = new Map<string, PortalNotificationTarget>();
   for (const { notification } of rows) {
     const resourceId = notification.resourceId;
     if (!resourceId) continue;
+    if (notification.resourceType === "prerequisite") {
+      const key = prerequisiteKeys.get(resourceId);
+      if (key)
+        result.set(notification.id, {
+          targetKind: "project",
+          requestRef: key,
+          commentId: null,
+        });
+      continue;
+    }
     // `P2R1-04`: the inbox read predicate already admits only the addressed customer approver
     // of a reachable customer approval; the row carries no request reference or internal id.
     if (notification.resourceType === "approval") {
@@ -243,53 +267,55 @@ async function portalNotificationScopes(
   const commentIds = ids("comment");
   const submissionIds = ids("submission");
   const approvalIds = ids("approval");
-  const [items, comments, submissions, approvals] = await Promise.all([
-    workItemRefs.length
-      ? db
-          .select({
-            id: schema.workItemTable.id,
-            key: schema.workItemTable.key,
-            workspaceId: schema.workItemTable.workspaceId,
-            projectId: schema.workItemTable.projectId,
-          })
-          .from(schema.workItemTable)
-          .where(
-            or(
-              inArray(schema.workItemTable.id, workItemRefs),
-              inArray(schema.workItemTable.key, workItemRefs),
-            ),
-          )
-      : [],
-    commentIds.length
-      ? db
-          .select({
-            id: schema.commentTable.id,
-            workspaceId: schema.workItemTable.workspaceId,
-            projectId: schema.workItemTable.projectId,
-          })
-          .from(schema.commentTable)
-          .innerJoin(
-            schema.workItemTable,
-            eq(schema.workItemTable.id, schema.commentTable.workItemId),
-          )
-          .where(inArray(schema.commentTable.id, commentIds))
-      : [],
-    submissionIds.length ? findPortalSubmissionScopes(submissionIds) : [],
-    approvalIds.length
-      ? db
-          .select({
-            id: schema.approvalTable.id,
-            workspaceId: schema.approvalTable.workspaceId,
-            projectId: schema.workItemTable.projectId,
-          })
-          .from(schema.approvalTable)
-          .innerJoin(
-            schema.workItemTable,
-            eq(schema.workItemTable.id, schema.approvalTable.workItemId),
-          )
-          .where(inArray(schema.approvalTable.id, approvalIds))
-      : [],
-  ]);
+  const [items, comments, submissions, approvals, prerequisites] =
+    await Promise.all([
+      workItemRefs.length
+        ? db
+            .select({
+              id: schema.workItemTable.id,
+              key: schema.workItemTable.key,
+              workspaceId: schema.workItemTable.workspaceId,
+              projectId: schema.workItemTable.projectId,
+            })
+            .from(schema.workItemTable)
+            .where(
+              or(
+                inArray(schema.workItemTable.id, workItemRefs),
+                inArray(schema.workItemTable.key, workItemRefs),
+              ),
+            )
+        : [],
+      commentIds.length
+        ? db
+            .select({
+              id: schema.commentTable.id,
+              workspaceId: schema.workItemTable.workspaceId,
+              projectId: schema.workItemTable.projectId,
+            })
+            .from(schema.commentTable)
+            .innerJoin(
+              schema.workItemTable,
+              eq(schema.workItemTable.id, schema.commentTable.workItemId),
+            )
+            .where(inArray(schema.commentTable.id, commentIds))
+        : [],
+      submissionIds.length ? findPortalSubmissionScopes(submissionIds) : [],
+      approvalIds.length
+        ? db
+            .select({
+              id: schema.approvalTable.id,
+              workspaceId: schema.approvalTable.workspaceId,
+              projectId: schema.workItemTable.projectId,
+            })
+            .from(schema.approvalTable)
+            .innerJoin(
+              schema.workItemTable,
+              eq(schema.workItemTable.id, schema.approvalTable.workItemId),
+            )
+            .where(inArray(schema.approvalTable.id, approvalIds))
+        : [],
+      findPrerequisiteProjects(ids("prerequisite")),
+    ]);
   const byKey = new Map<string, { workspaceId: string; projectId: string }>();
   for (const item of items) {
     byKey.set(item.id, item);
@@ -323,6 +349,7 @@ async function portalNotificationScopes(
       ),
     ],
     ["approval", new Map(approvals.map((row) => [row.id, row]))],
+    ["prerequisite", new Map(prerequisites.map((row) => [row.id, row]))],
   ]);
   for (const row of rows) {
     if (!row.resourceType || !row.resourceId) continue;
