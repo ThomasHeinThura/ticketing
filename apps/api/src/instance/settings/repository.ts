@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Executor } from "../../database/executor";
 import { executorOrDefault } from "../../database/executor";
-import { instanceSettingTable } from "../../database/schema";
+import { instanceSettingTable, workspaceTable } from "../../database/schema";
 
 /** The configured instance IANA timezone, falling back to UTC when the singleton is absent. */
 export async function findInstanceTimezone(
@@ -41,4 +41,13 @@ export async function lockInstanceTimezone(
     .where(eq(instanceSettingTable.id, "singleton"))
     .for("update");
   return row?.timezone;
+}
+
+/** Whether at least one workspace exists anywhere on the instance. */
+export async function hasAnyWorkspace(executor?: Executor): Promise<boolean> {
+  const [workspace] = await executorOrDefault(executor)
+    .select({ id: workspaceTable.id })
+    .from(workspaceTable)
+    .limit(1);
+  return Boolean(workspace);
 }

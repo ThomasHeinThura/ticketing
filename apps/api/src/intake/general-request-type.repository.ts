@@ -15,6 +15,8 @@ import {
   customerPortalOnFor,
   customerPortalScope,
 } from "../feature-flag/enforce";
+import { logDatabaseFailure } from "../instance/observability/http-lifecycle";
+import { retryDatabaseDeadlock } from "../utils/retry-database-deadlock";
 import { appendIntakeAudit } from "./audit";
 import {
   lockRequestTypeGroupOrder,
@@ -60,17 +62,19 @@ const GENERAL_FORM = {
  * - the key is globally unique, so a taken key (another workspace's) picks the next free suffix.
  * The type is assigned to every organisation with a portal-enabled project in the workspace that
  * was never offered it (`general_request_type_offer` marks each pair once), so an organisation
- * onboarded later gets it on the next boot while an unassignment, which keeps its marker, sticks.
+ * onboarded later gets it when its project is created or brought back, while an unassignment, which
+ * keeps its marker, sticks.
  * It is published, customer-visible and never `auto_accept`, so every request lands in triage.
  */
 export async function ensureGeneralRequestTypes(
   tx: DbTransaction,
+  onlyWorkspaceId?: string,
 ): Promise<{ created: string[]; skipped: string[] }> {
   // Several replicas boot at once; the key's unique index would otherwise decide the race.
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtext('general-request-type-seed'))`,
   );
-  const scope = await customerPortalScope();
+  const scope = await customerPortalScope(tx);
   const projects = await tx
     .select({
       id: schema.projectTable.id,
@@ -84,6 +88,9 @@ export async function ensureGeneralRequestTypes(
     )
     .where(
       and(
+        onlyWorkspaceId
+          ? eq(schema.projectTable.workspaceId, onlyWorkspaceId)
+          : undefined,
         isNotNull(schema.projectTable.organisationId),
         isNull(schema.projectTable.deletedAt),
         isNull(schema.projectTable.archivedAt),
@@ -108,6 +115,20 @@ export async function ensureGeneralRequestTypes(
   const result = { created: [] as string[], skipped: [] as string[] };
   const workspaceIds = [...organisationsByWorkspace.keys()];
   if (workspaceIds.length === 0) return result;
+  // Organisation before workspace, as profile edits and identity writers lock. Left to the
+  // assignment's foreign key it would come after the workspace and deadlock against them.
+  await tx
+    .select({ id: schema.organisationTable.id })
+    .from(schema.organisationTable)
+    .where(
+      inArray(schema.organisationTable.id, [
+        ...new Set(
+          [...organisationsByWorkspace.values()].flatMap((ids) => [...ids]),
+        ),
+      ]),
+    )
+    .orderBy(asc(schema.organisationTable.id))
+    .for("key share");
   const workspaces = await tx
     .select({
       id: schema.workspaceTable.id,
@@ -364,7 +385,43 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
-/** Boot entry: its own transaction, so a failure leaves no half-seeded workspace. */
+/** Boot entry: seeds each workspace in its own transaction, like the request paths. */
 export function seedGeneralRequestTypes() {
-  return db.transaction((tx) => ensureGeneralRequestTypes(tx));
+  return ensureGeneralRequestTypesAfterCommit();
+}
+
+/**
+ * Request paths call this after their write has committed: seeding locks the workspace row, so
+ * inside that write it could deadlock. One transaction per workspace, and a failure is only
+ * logged because the write already stands and the next boot repairs a missed run.
+ */
+export async function ensureGeneralRequestTypesAfterCommit(
+  workspaceId?: string,
+) {
+  try {
+    const workspaceIds = workspaceId
+      ? [workspaceId]
+      : (
+          await db
+            .selectDistinct({ id: schema.projectTable.workspaceId })
+            .from(schema.projectTable)
+            .where(isNotNull(schema.projectTable.organisationId))
+            .orderBy(asc(schema.projectTable.workspaceId))
+        ).map((row) => row.id);
+    for (const id of workspaceIds) {
+      try {
+        await retryDatabaseDeadlock(() =>
+          db.transaction((tx) => ensureGeneralRequestTypes(tx, id)),
+        );
+      } catch {
+        logDatabaseFailure();
+        // The structured log carries no identifiers; the operator needs to know which one.
+        console.error(
+          `General request type seeding failed for workspace ${id}`,
+        );
+      }
+    }
+  } catch {
+    logDatabaseFailure();
+  }
 }

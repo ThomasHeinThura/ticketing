@@ -47,7 +47,7 @@ export const capabilitiesResponseSchema = z
     manageProjectSettings: z.boolean(),
     archiveProjects: z.boolean().optional().openapi({
       description:
-        "Strict project:archive; gates Archive, Unarchive and Restore of a project. Absent means denied.",
+        "Archive, unarchive and restore require project reach, project:archive and workspace-level project:update; API keys also require the project:update scope. Absent means denied.",
     }),
     manageRoles: z.boolean().optional().openapi({
       description:
