@@ -65,6 +65,43 @@ describe("API integration: project document links", () => {
     await resetTestDatabase();
   });
 
+  it("rejects customer-visible staff Pages on add and update while allowing external links", async () => {
+    const member = await createWorkspaceMember({ role: "admin" });
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantProjectManageAccess(member.user.id, project.id);
+    await grantProjectRole(member.user.id, project.id, ["project:read"]);
+    mockAuthenticatedSession(member.user);
+    const page = `${process.env.TASKDESK_AGENT_URL || "http://localhost:5173"}/agent/projects/help/pages/page`;
+    expect(
+      (
+        await addDocumentLink(project.id, {
+          title: "Page",
+          url: page,
+          customerVisible: true,
+        })
+      ).status,
+    ).toBe(400);
+    const created = await addDocumentLink(project.id, {
+      title: "External",
+      url: "https://external.example.test/doc",
+      customerVisible: true,
+    });
+    expect(created.status).toBe(200);
+    const body = (await created.json()) as { id: string };
+    const { app } = createApp();
+    const updated = await app.request(
+      `/api/project/${project.id}/document-links/${body.id}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: page }),
+      },
+    );
+    expect(updated.status).toBe(400);
+  });
+
   it("rejects a non-URL value", async () => {
     const member = await createWorkspaceMember({ role: "admin" });
     const { project } = await createProjectFixture({
