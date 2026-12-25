@@ -31,7 +31,7 @@ export class FeatureFlagConflictError extends Error {
 }
 
 /**
- * P4R2-M2: an instance-only flag (`INSTANCE_ONLY_FEATURES`: SCIM, MCP) has no workspace or
+ * P4R2-M2: an instance-only flag (`INSTANCE_ONLY_FEATURES`: SCIM, MCP, imports) has no workspace or
  * project level; a lower-level write is refused 422 and nothing is stored.
  */
 export class FeatureFlagScopeError extends Error {

@@ -279,7 +279,7 @@ describe("WorkspaceSettingsFrame", () => {
     );
   });
 
-  it("hides Service calendars and SLA policies while feature.sla is off or loading (P4R2-M1)", () => {
+  it("keeps Service calendars available while feature.sla is off", () => {
     permissions.requestTypes = true;
     permissions.settings = true;
     permissions.calendars = true;
@@ -287,7 +287,7 @@ describe("WorkspaceSettingsFrame", () => {
     render(<WorkspaceSettingsFrame>body</WorkspaceSettingsFrame>);
     let hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(hrefs).not.toContain("/dashboard/settings/workspace/sla-policies");
-    expect(hrefs).not.toContain("/dashboard/settings/workspace/calendars");
+    expect(hrefs).toContain("/dashboard/settings/workspace/calendars");
     expect(hrefs).toContain("/dashboard/settings/workspace/request-types");
     cleanup();
 

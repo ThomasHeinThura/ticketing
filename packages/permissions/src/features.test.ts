@@ -117,6 +117,7 @@ describe("feature flag registry", () => {
 
   it("ignores workspace and project overrides of instance-only flags (P4R2-M2)", () => {
     expect([...INSTANCE_ONLY_FEATURES].sort()).toEqual([
+      "feature.import",
       "feature.mcp",
       "feature.scim",
     ]);

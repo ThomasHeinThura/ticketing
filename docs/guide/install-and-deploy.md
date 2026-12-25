@@ -62,7 +62,7 @@ The application reads five required variables and a few optional ones. Everythin
 | `TASKDESK_ENCRYPTION_KEY` | 64 hex characters, from `openssl rand -hex 32`. It decrypts stored integration secrets. If you lose it, every configured integration must be set up again. Keep a copy outside the server. |
 | `TASKDESK_AUTH_SECRET` | 64 hex characters. It signs sessions. Changing it signs everyone out. |
 | `TASKDESK_AGENT_URL`, `TASKDESK_PORTAL_URL` | The two public origins. |
-| `TASKDESK_DATABASE_URL` | Composed for you in the shipped stack from `TASKDESK_APP_DB_PASSWORD`. Set it only to use a database outside the stack. |
+| `TASKDESK_DATABASE_URL` | Composed for you in the shipped stack from `TASKDESK_APP_DB_PASSWORD`. Setting it in `.env` has no effect there. A database outside the stack needs your own Compose overlay that sets this variable and `TASKDESK_MIGRATION_DATABASE_URL`, and your own backup procedure. |
 | `TASKDESK_ROLE` | `all` (default), `web` or `jobs`. Selects which parts run in the process. |
 | `TASKDESK_VALKEY_URL` | Needed for more than one replica. The stack points it at the bundled Valkey. |
 | `TASKDESK_TRUST_PROXY` | Number of trusted proxy hops, not a boolean. The production overlay sets `1`. |
@@ -122,7 +122,7 @@ Start it with `docker compose up -d`, then run the TaskDesk deploy. This setup d
 
 ## Verify the signed image
 
-Each release image is signed with cosign from the project's release workflow. `scripts/deploy.sh` checks the signature on every `production`, `upgrade` and `rollback` run and refuses to pull an image that fails. To check by hand:
+Each release image is signed with cosign from the project's release workflow. `scripts/deploy.sh` verifies the image signature before every deployment target and refuses to pull an image that fails. `install.sh` verifies the release archive and checksum signatures before extraction. To check an image by hand:
 
 ```sh
 cosign verify \
@@ -132,7 +132,7 @@ cosign verify \
   <image>@sha256:<digest>
 ```
 
-Copy the workflow identity from `COSIGN_IDENTITY` in `scripts/deploy.sh`, and the image name from `compose.yml`. The `--no-verify` flag skips the check for hosts that cannot reach the transparency log. It prints a warning, and it is refused for SIT and UAT targets.
+Copy the workflow identity from `COSIGN_IDENTITY` in `scripts/deploy.sh`, and the image name from `compose.yml`. Every install and deploy verifies signatures. `--skip-verify` and `--no-verify` were removed; there is no bypass. Install cosign on any host that does not have it.
 
 ## Upgrade
 
@@ -169,7 +169,7 @@ The wrapper stops the stack's long-running services, checks that PostgreSQL has 
 - an archive of the attachment data volume;
 - a `SHA256SUMS` file.
 
-Use `--output-dir <dir>` instead of `--backup` to choose a new target directory. The script refuses to run when attachments use S3 storage or an unknown driver, so back up object storage separately. It does not copy `.env`. Store `TASKDESK_ENCRYPTION_KEY` and `TASKDESK_AUTH_SECRET` somewhere safe, because a restore needs them.
+Use `--output-dir <dir>` instead of `--backup` to choose a new target directory. The script refuses to run when attachments use S3 storage or an unknown driver, so back up object storage separately. It does not copy `.env`. Store `TASKDESK_ENCRYPTION_KEY` and `TASKDESK_AUTH_SECRET` somewhere safe, because a restore needs them. If a key rotation is running, store `TASKDESK_ENCRYPTION_KEY_PREVIOUS` as well, and keep it until every backup taken during the rotation has expired.
 
 ## Restore
 
@@ -177,4 +177,4 @@ Use `--output-dir <dir>` instead of `--backup` to choose a new target directory.
 scripts/restore.sh --backup <id-or-dir> --mode production --confirm
 ```
 
-The script verifies checksums first, stops the application, restores the database into a staging database and swaps it in, restores the attachment volume, then starts `migrate` and `taskdesk` and probes readiness. `--confirm` is required because the restore overwrites the live database and attachments. The default mode is `local`, so pass `--mode production` on a production host. `--project-name <name>` selects another Compose project.
+The script verifies checksums first, stops the application, restores the database into a staging database and swaps it in, restores the attachment volume, then starts `migrate` and `taskdesk` and probes readiness. `--confirm` is required because the restore overwrites the live database and attachments. `--mode` is required; use `--mode production` on a production host. The restore starts the image set in `.env` (or one named with `--image-tag` and `--image-digest`), and always verifies its signature before anything changes, even when the image is already on the host. When `TASKDESK_IMAGE_TAG` is omitted, it defaults to `v2.1.0` to match `compose.yml` and `scripts/deploy.sh`. `--project-name <name>` selects another Compose project.

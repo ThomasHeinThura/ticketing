@@ -146,7 +146,7 @@ describe("API integration: project milestones", () => {
     expect(secondDelete.status).toBe(404);
   });
 
-  it("shows a milestone to customers by default, and a staff toggle is audited", async () => {
+  it("keeps new milestones private by default and audits visible creations", async () => {
     const member = await createWorkspaceMember({ role: "admin" });
     const { project } = await createProjectFixture({
       workspaceId: member.workspace.id,
@@ -161,7 +161,7 @@ describe("API integration: project milestones", () => {
         date: "2026-01-01T00:00:00.000Z",
       })
     ).json()) as { id: string; customerVisible: boolean };
-    expect(created.customerVisible).toBe(true);
+    expect(created.customerVisible).toBe(false);
 
     const audit = () =>
       db
@@ -173,38 +173,67 @@ describe("API integration: project milestones", () => {
             eq(schema.auditLogTable.entityId, created.id),
           ),
         );
-    // Nothing changed for customers, so nothing is audited.
     expect(await audit()).toHaveLength(0);
 
-    // A rename alone does not touch visibility or the audit log.
     await updateMilestone(project.id, created.id, { name: "Start" });
     expect(await audit()).toHaveLength(0);
 
-    const hidden = await updateMilestone(project.id, created.id, {
-      customerVisible: false,
+    const visibleResponse = await createMilestone(project.id, {
+      name: "Customer launch",
+      date: "2026-02-01T00:00:00.000Z",
+      customerVisible: true,
     });
-    expect(hidden.status).toBe(200);
-    expect(await hidden.json()).toMatchObject({ customerVisible: false });
-    const rows = await audit();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
+    expect(visibleResponse.status).toBe(200);
+    const visible = (await visibleResponse.json()) as {
+      id: string;
+      customerVisible: boolean;
+    };
+    expect(visible.customerVisible).toBe(true);
+    const visibleAudit = await db
+      .select()
+      .from(schema.auditLogTable)
+      .where(eq(schema.auditLogTable.entityId, visible.id));
+    expect(visibleAudit).toHaveLength(1);
+    expect(visibleAudit[0]).toMatchObject({
       action: "milestone.visibility_changed",
       projectId: project.id,
-      before: { customerVisible: true },
-      after: { customerVisible: false },
     });
 
-    // Setting the same value again is not a change.
-    await updateMilestone(project.id, created.id, { customerVisible: false });
+    // A rename alone does not touch visibility or the audit log.
+    await updateMilestone(project.id, visible.id, { name: "Launch" });
+    expect(await audit()).toHaveLength(0);
+
+    const shared = await updateMilestone(project.id, created.id, {
+      customerVisible: true,
+    });
+    expect(shared.status).toBe(200);
+    expect(await shared.json()).toMatchObject({ customerVisible: true });
+    const toggled = await audit();
+    expect(toggled).toHaveLength(1);
+    expect(toggled[0]).toMatchObject({
+      action: "milestone.visibility_changed",
+      projectId: project.id,
+      before: { customerVisible: false },
+      after: { customerVisible: true },
+    });
+
+    // Setting the same value again is not a change; hiding it again is.
+    await updateMilestone(project.id, created.id, { customerVisible: true });
     expect(await audit()).toHaveLength(1);
+    await updateMilestone(project.id, created.id, { customerVisible: false });
+    expect(await audit()).toHaveLength(2);
 
     const listed = (await (await listMilestones(project.id)).json()) as Array<{
+      id: string;
       customerVisible: boolean;
     }>;
-    expect(listed[0]?.customerVisible).toBe(false);
+    expect(listed).toEqual([
+      expect.objectContaining({ id: created.id, customerVisible: false }),
+      expect.objectContaining({ id: visible.id, customerVisible: true }),
+    ]);
   });
 
-  it("audits a milestone created hidden, and refuses the toggle without project:update", async () => {
+  it("does not audit a private milestone creation and refuses a visibility update without project:update", async () => {
     const admin = await createWorkspaceMember({ role: "admin" });
     const { project } = await createProjectFixture({
       workspaceId: admin.workspace.id,
@@ -226,9 +255,7 @@ describe("API integration: project milestones", () => {
       .select()
       .from(schema.auditLogTable)
       .where(eq(schema.auditLogTable.entityId, created.id));
-    expect(rows.map((row) => row.action)).toEqual([
-      "milestone.visibility_changed",
-    ]);
+    expect(rows).toHaveLength(0);
 
     const member = await createWorkspaceMember({ role: "member" });
     const other = await createProjectFixture({

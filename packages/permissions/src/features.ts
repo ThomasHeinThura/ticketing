@@ -62,12 +62,13 @@ export const LOCKED_FEATURE_DEFAULTS: ReadonlySet<FeatureFlag> = new Set([
 
 /**
  * Flags that exist only at instance level (features.md): their surface belongs to no workspace
- * or project (`/scim/v2/*`, MCP-flagged API keys), so a workspace or project override could never
+ * or project (`/scim/v2/*`, MCP-flagged API keys, imports run by an instance administrator), so a workspace or project override could never
  * be honoured. Lower-level writes are refused and any stored lower row is ignored.
  */
 export const INSTANCE_ONLY_FEATURES: ReadonlySet<FeatureFlag> = new Set([
   "feature.scim",
   "feature.mcp",
+  "feature.import",
 ]);
 
 /**

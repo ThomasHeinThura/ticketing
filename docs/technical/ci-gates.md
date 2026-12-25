@@ -157,8 +157,9 @@ Generate the source digest with `node scripts/ci/check-reviews.mjs --print-sourc
 --report docs/evidence/Pn-review.json`; `--print-evidence-digests --report <report>` prints
 hashes for paths already listed in the report. These commands do not conduct a review.
 
-Ordinary PRs describe their result and actual validation. No per-change reviewer, model,
-security-review note or screenshot section is mandatory. An explicit `Phase completion`
+Ordinary PRs describe their result and actual validation. The template checker does not require a
+reviewer note, but [AGENTS.md](../../AGENTS.md) still requires an independent review for high-risk
+changes. An explicit `Phase completion`
 section with Phase/Report fields invokes this same source-bound validator in the existing
 required PR job. Unfinished integration reports phase not submitted, never accepted.
 Versioned release dispatch takes only `source_sha` and `version`. Before build or publication
@@ -184,5 +185,6 @@ run and the JSON reports are uploaded. It is read-only and is not a required che
 `.github/dependabot.yml` opens weekly npm, GitHub Actions and Docker update PRs, with minor and
 patch bumps grouped.
 
-G11 stays non-required. It becomes required only after three consecutive green G11 runs on
-`main`; until then do not add it to the ruleset.
+G11 stays report-only. CI Full does not run on pushes to `main`, so the old condition of three
+green runs on `main` could never be met. Making G11 required needs a decision by Thomas. The
+inbox speed test runs in the required database shards instead.

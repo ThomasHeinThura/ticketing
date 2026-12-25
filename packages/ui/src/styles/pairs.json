@@ -3683,23 +3683,6 @@
         "chain": [
           "packages/ui/src/components/select.tsx:SelectItem",
           "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-          "apps/web/src/components/settings/workspace-project-defaults-panel.tsx:WorkspaceProjectDefaultsPanel",
-          "jsx:section[0]/div[0]/div[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
-          "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-          "opaque-backdrop:bg-popover"
-        ],
-        "id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "packages/ui/src/components/select.tsx"
-      },
-      {
-        "backdropLayers": [
-          "bg-popover"
-        ],
-        "category": "body",
-        "chain": [
-          "packages/ui/src/components/select.tsx:SelectItem",
-          "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
           "apps/web/src/components/shared/modals/create-project-modal.tsx:CreateProjectModal",
           "jsx:Dialog[0]/DialogContent[0]/form[0]/DialogPanel[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
           "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -7181,23 +7164,6 @@
           "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
           "apps/web/src/components/settings/workspace-project-defaults-panel.tsx:WorkspaceProjectDefaultsPanel",
           "jsx:section[0]/div[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-          "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-          "opaque-backdrop:bg-popover"
-        ],
-        "id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "packages/ui/src/components/select.tsx"
-      },
-      {
-        "backdropLayers": [
-          "bg-popover"
-        ],
-        "category": "body",
-        "chain": [
-          "packages/ui/src/components/select.tsx:SelectItem",
-          "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-          "apps/web/src/components/settings/workspace-project-defaults-panel.tsx:WorkspaceProjectDefaultsPanel",
-          "jsx:section[0]/div[0]/div[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
           "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
           "opaque-backdrop:bg-popover"
         ],
@@ -86286,7 +86252,7 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRouteContent",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRoute",
           "EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
         ],
         "id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::text-muted-foreground#0",
@@ -93643,7 +93609,7 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRouteContent",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRoute",
           "EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
         ],
         "id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::text-muted-foreground#0",
@@ -98684,7 +98650,7 @@
         ],
         "category": "body",
         "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRouteContent",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRoute",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:/_layout/_authenticated/dashboard/settings/workspace/calendars",
           "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace.tsx:/_layout/_authenticated/dashboard/settings/workspace",
@@ -106359,7 +106325,7 @@
         ],
         "category": "body",
         "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRouteContent",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRoute",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:/_layout/_authenticated/dashboard/settings/workspace/calendars",
           "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace.tsx:/_layout/_authenticated/dashboard/settings/workspace",
@@ -110665,7 +110631,7 @@
         ],
         "category": "body",
         "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRouteContent",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRoute",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:/_layout/_authenticated/dashboard/settings/workspace/calendars",
           "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace.tsx:/_layout/_authenticated/dashboard/settings/workspace",
@@ -112125,7 +112091,7 @@
         ],
         "category": "body",
         "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRouteContent",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRoute",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:/_layout/_authenticated/dashboard/settings/workspace/calendars",
           "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace.tsx:/_layout/_authenticated/dashboard/settings/workspace",
@@ -144076,7 +144042,7 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRouteContent",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRoute",
           "EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
         ],
         "id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0",
@@ -145005,7 +144971,7 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRouteContent",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/calendars.tsx:ServiceCalendarsRoute",
           "EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
         ],
         "id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0",

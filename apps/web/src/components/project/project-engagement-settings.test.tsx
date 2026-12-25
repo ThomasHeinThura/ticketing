@@ -52,9 +52,9 @@ const { mocks } = vi.hoisted(() => ({
       workspaceVersion: 1,
       slaPolicy: {
         mode: "inherit",
-        overrideId: null,
-        effectiveId: null,
-        effectiveName: null,
+        overrideId: null as string | null,
+        effectiveId: null as string | null,
+        effectiveName: null as string | null,
         source: "none",
       },
       serviceCalendar: {
@@ -71,6 +71,15 @@ const { mocks } = vi.hoisted(() => ({
       },
     },
     inheritanceOptions: { data: [] as Array<{ id: string; name: string }> },
+    getSlaPolicies: vi.fn(async () => ({
+      data: [{ id: "sla-1", name: "Standard" }],
+      page: { nextCursor: null },
+    })),
+    getServiceCalendars: vi.fn(async () => ({
+      data: [{ id: "cal-1", name: "Support hours" }],
+      page: { nextCursor: null },
+    })),
+    refetchQuery: vi.fn(),
     updateProject: vi.fn(),
     patchInheritance: vi.fn(),
     updateHealth: vi.fn(),
@@ -146,8 +155,28 @@ vi.mock("@tanstack/react-query", () => ({
     invalidateQueries: mocks.invalidateQueries,
     setQueryData: mocks.setQueryData,
   }),
-  useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
+  useQuery: ({
+    queryKey,
+    enabled,
+    queryFn,
+  }: {
+    queryKey: unknown[];
+    enabled?: boolean;
+    queryFn?: () => Promise<unknown>;
+  }) => {
     const key = queryKey.map(String).join("/");
+    const isSlaQuery = queryKey[0] === "sla-policies";
+    const isCalendarQuery = queryKey[0] === "service-calendars";
+    const isError = isSlaQuery
+      ? workspaceFeatureState.slaQueryError
+      : isCalendarQuery
+        ? workspaceFeatureState.calendarQueryError
+        : false;
+    const refetch = async () => {
+      mocks.refetchQuery(queryKey[0]);
+      await queryFn?.();
+    };
+    if (enabled && (isSlaQuery || isCalendarQuery)) void queryFn?.();
     if (key.includes("settings-inheritance"))
       return {
         data: mocks.inheritance,
@@ -158,8 +187,8 @@ vi.mock("@tanstack/react-query", () => ({
     return {
       data: mocks.inheritanceOptions.data,
       isLoading: false,
-      isError: false,
-      refetch: mocks.refetch,
+      isError,
+      refetch,
     };
   },
 }));
@@ -192,19 +221,18 @@ vi.mock("@/fetchers/project-settings-inheritance", () => ({
   },
 }));
 vi.mock("@/fetchers/sla-policy", () => ({
-  getSlaPolicies: vi.fn(async () => ({
-    data: [{ id: "sla-1", name: "Standard" }],
-    page: { nextCursor: null },
-  })),
+  getSlaPolicies: mocks.getSlaPolicies,
 }));
 vi.mock("@/fetchers/service-calendar", () => ({
-  getServiceCalendars: vi.fn(async () => ({
-    data: [{ id: "cal-1", name: "Support hours" }],
-    page: { nextCursor: null },
-  })),
+  getServiceCalendars: mocks.getServiceCalendars,
 }));
 // P4R2-M1: the SLA areas follow the workspace's resolved `feature.sla`.
-const workspaceFeatureState = vi.hoisted(() => ({ sla: true, loading: false }));
+const workspaceFeatureState = vi.hoisted(() => ({
+  sla: true,
+  loading: false,
+  slaQueryError: false,
+  calendarQueryError: false,
+}));
 vi.mock("@/hooks/queries/feature-flag/use-workspace-features", () => ({
   default: () => ({
     isOn: (key: string) => key === "feature.sla" && workspaceFeatureState.sla,
@@ -280,13 +308,18 @@ describe("ProjectEngagementSettings", () => {
     };
     mocks.updateProject.mockReset().mockResolvedValue({});
     mocks.patchInheritance.mockReset().mockResolvedValue(mocks.inheritance);
+    mocks.getSlaPolicies.mockClear();
+    mocks.getServiceCalendars.mockClear();
     mocks.updateHealth.mockReset().mockResolvedValue({ health: "amber" });
     mocks.invalidateQueries.mockReset().mockResolvedValue(undefined);
     mocks.setQueryData.mockReset();
     mocks.refetch.mockReset();
+    mocks.refetchQuery.mockReset();
     mocks.toastSuccess.mockReset();
     workspaceFeatureState.sla = true;
     workspaceFeatureState.loading = false;
+    workspaceFeatureState.slaQueryError = false;
+    workspaceFeatureState.calendarQueryError = false;
   });
   afterEach(() => cleanup());
 
@@ -623,16 +656,93 @@ describe("ProjectEngagementSettings", () => {
     );
   });
 
-  it("does not offer SLA policy or service calendar inheritance while feature.sla is off (P4R2-M1)", () => {
+  it("keeps calendars available while SLA policies are hidden and preserves a stored SLA override", async () => {
     workspaceFeatureState.sla = false;
+    mocks.inheritance = {
+      ...mocks.inheritance,
+      slaPolicy: {
+        mode: "override",
+        overrideId: "sla-1",
+        effectiveId: "sla-1",
+        effectiveName: "Standard",
+        source: "project",
+      },
+    };
     render_();
     expect(
-      screen.queryByLabelText("settings:projectInheritance.serviceCalendar"),
+      screen.queryByLabelText("settings:projectInheritance.slaPolicy"),
     ).toBeNull();
+    expect(
+      screen.getByLabelText("settings:projectInheritance.serviceCalendar"),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("project-inheritance-loading")).toBeNull();
-    // The engagement controls themselves stay.
+    await waitFor(() =>
+      expect(mocks.getServiceCalendars).toHaveBeenCalledWith("ws-1", undefined),
+    );
+    expect(mocks.getSlaPolicies).not.toHaveBeenCalled();
+
+    fireEvent.change(calendar(), { target: { value: "cal-1" } });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectInheritance.save",
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.patchInheritance).toHaveBeenCalledWith("project-1", {
+        expectedProjectVersion: 1,
+        expectedWorkspaceVersion: 1,
+        serviceCalendar: { mode: "override", id: "cal-1" },
+      }),
+    );
+
     expect(kind()).toBeInTheDocument();
   });
+
+  it("does not save an SLA choice that was made before SLA was turned off", async () => {
+    const view = render_();
+    fireEvent.change(
+      await screen.findByLabelText("settings:projectInheritance.slaPolicy"),
+      { target: { value: "sla-1" } },
+    );
+    workspaceFeatureState.sla = false;
+    view.rerender(
+      <ProjectEngagementSettings projectId="project-1" workspaceId="ws-1" />,
+    );
+    const saveInheritance = screen.getByRole("button", {
+      name: "settings:projectInheritance.save",
+    });
+    // The hidden choice alone is nothing to save.
+    expect(saveInheritance).toBeDisabled();
+    fireEvent.change(calendar(), { target: { value: "cal-1" } });
+    fireEvent.click(saveInheritance);
+    await waitFor(() => expect(mocks.patchInheritance).toHaveBeenCalled());
+    expect(mocks.patchInheritance.mock.calls[0]?.[1]).toEqual({
+      expectedProjectVersion: 1,
+      expectedWorkspaceVersion: 1,
+      serviceCalendar: { mode: "override", id: "cal-1" },
+    });
+  });
+
+  it("does not retry hidden SLA policies while retrying calendar settings", async () => {
+    workspaceFeatureState.sla = false;
+    workspaceFeatureState.slaQueryError = true;
+    workspaceFeatureState.calendarQueryError = true;
+    render_();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectInheritance.retry",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(mocks.refetchQuery.mock.calls.map(([key]) => key)).toEqual([
+        "service-calendars",
+      ]),
+    );
+    expect(mocks.getSlaPolicies).not.toHaveBeenCalled();
+  });
+
   it.each(["sibling first", "rename first"])(
     "preserves the key when engagement saves %s",
     async (order) => {

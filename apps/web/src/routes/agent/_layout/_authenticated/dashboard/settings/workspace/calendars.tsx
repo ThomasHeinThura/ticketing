@@ -33,7 +33,6 @@ import { NoAccessPage } from "@/components/common/page-states";
 import PageTitle from "@/components/page-title";
 import { CalendarSummaryCard } from "@/components/service-calendar/calendar-summary-card";
 import { isForbiddenError } from "@/components/settings/settings-access";
-import { WorkspaceFeatureGate } from "@/components/settings/workspace-feature-gate";
 import { useServiceCalendars } from "@/hooks/queries/service-calendar/use-service-calendars";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
@@ -46,22 +45,7 @@ export const Route = createFileRoute(
   component: ServiceCalendarsRoute,
 });
 
-/** P4R2-M1: the list and its detail routes exist only while `feature.sla` is on. */
 function ServiceCalendarsRoute() {
-  const { t } = useTranslation("serviceCalendars");
-  return (
-    <WorkspaceFeatureGate
-      feature="feature.sla"
-      off="sla"
-      title={t("list.title")}
-      description={t("list.description")}
-    >
-      <ServiceCalendarsRouteContent />
-    </WorkspaceFeatureGate>
-  );
-}
-
-function ServiceCalendarsRouteContent() {
   const { t } = useTranslation("serviceCalendars");
   const location = useLocation();
   const navigate = useNavigate({ from: Route.fullPath });

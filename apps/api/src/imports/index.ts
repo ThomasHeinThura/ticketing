@@ -87,7 +87,10 @@ const createRouteDef = createRoute({
     400: jsonResponse("Invalid import run", error),
     403: jsonResponse("Forbidden", error),
     404: jsonResponse("Project not found or unreachable", error),
-    409: jsonResponse("Source is already registered", error),
+    409: jsonResponse(
+      "Source is already registered, or imports are turned off",
+      error,
+    ),
   },
 });
 const listRoute = createRoute({
@@ -150,7 +153,7 @@ const dryRunRoute = createRoute({
     400: jsonResponse("Invalid chunk", error),
     403: jsonResponse("Forbidden", error),
     404: jsonResponse("Import run not found", error),
-    409: jsonResponse("Import run changed", error),
+    409: jsonResponse("Import run changed, or imports are turned off", error),
   },
 });
 const recordsRoute = createRoute({
@@ -191,7 +194,10 @@ const recordsRoute = createRoute({
     400: jsonResponse("Invalid chunk", error),
     403: jsonResponse("Forbidden", error),
     404: jsonResponse("Import run not found", error),
-    409: jsonResponse("Import preview changed", error),
+    409: jsonResponse(
+      "Import preview changed, or imports are turned off",
+      error,
+    ),
   },
 });
 const finishRoute = createRoute({
@@ -225,7 +231,10 @@ const finishRoute = createRoute({
     400: jsonResponse("Invalid finish request", error),
     403: jsonResponse("Forbidden", error),
     404: jsonResponse("Import run not found", error),
-    409: jsonResponse("Import run cannot be finished", error),
+    409: jsonResponse(
+      "Import run cannot be finished, or imports are turned off",
+      error,
+    ),
   },
 });
 const createLinksRoute = createRoute({
@@ -258,7 +267,10 @@ const createLinksRoute = createRoute({
     ),
     403: jsonResponse("Forbidden", error),
     404: jsonResponse("Target not found", error),
-    409: jsonResponse("Source already linked to a different target", error),
+    409: jsonResponse(
+      "Source already linked to a different target, or imports are turned off",
+      error,
+    ),
   },
 });
 const getLinksRoute = createRoute({

@@ -386,6 +386,10 @@ export function deployLocalLocked({
   if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
     return "Usage: scripts/deploy.sh local\nSet SIT_COMPOSE_ENV and SIT_PRIVATE_DIR to absolute private paths after independently verifying the pre-existing copied project and backup. No seeding or initial import is performed.";
   }
+  if (args.includes("--no-verify"))
+    fail(
+      "--no-verify was removed: every deployment verifies the image signature.",
+    );
   if (args.length) fail("Local release accepts no flags.");
   if (
     !env.SIT_COMPOSE_ENV ||

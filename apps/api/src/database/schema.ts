@@ -1050,7 +1050,8 @@ export const milestoneTable = pgTable(
     // never stored redundantly.
     reachedAt: timestamp("reached_at", { mode: "date" }),
     // The customer portal shows the milestone (and counts it for go-live) only while true.
-    // Defaults to true so upgrading changes nothing; staff may hide one afterwards.
+    // The column default kept old rows visible on upgrade; the create route always writes a
+    // value and starts new milestones private.
     customerVisible: boolean("customer_visible").notNull().default(true),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
