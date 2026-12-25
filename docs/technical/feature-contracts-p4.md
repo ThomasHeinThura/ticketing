@@ -1954,6 +1954,7 @@ reach sources are:
 | `pending_action` | `pending_action.requested`, `pending_action.executed` | Pending-action id; require requester ownership. `requested` is supported only for `api`/`mcp` origins and `executed` only on failure; an unresolved requester fails closed. |
 | `identity_connection` | `identity.deprovisioned`, `identity.request_denied`, `identity_connection.changed` | Identity-connection id from the event payload; require current `instance:admin`. Do not expose identity-provider payloads or person data in the notification. |
 | `instance` | `audit_write_failed` (instance operational notification type; not a domain-event key) | The fixed id `singleton`; the current instance-admin capability is rechecked on every list/read operation. Payload contains only the closed audit operation and occurrence time. |
+| `instance` | `operator_anomaly` (in-app operational notification type; not a domain-event key) | The fixed id `singleton`; the same live instance-admin recheck applies. One row per active staff instance administrator per incident; the payload holds only the rule, incident id, counts, time and the `/god-mode` link. No outbox or email delivery. |
 | `person` | `security_alert` (private account-security notice; not a domain-event key) | The affected user's own notification row; read only by that user. Payload is a closed kind with no credentials, factor material, or administrator note. |
 
 `audit_write_failed` is the AU-14 operational notification. It is inserted only after the
