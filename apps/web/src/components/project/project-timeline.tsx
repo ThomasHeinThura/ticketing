@@ -48,6 +48,7 @@ import { getDependencies, getModules } from "@/fetchers/agile";
 import { listMilestones } from "@/fetchers/project/overview";
 import { projectOverviewKeys } from "@/fetchers/project/overview-read";
 import useAgileFeatures from "@/hooks/queries/agile/use-agile-features";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useScheduleProject } from "@/hooks/queries/work-item/use-schedule-project";
 import { cn } from "@/lib/cn";
 import { filterProjectTasks } from "@/lib/filter-project-tasks";
@@ -141,6 +142,8 @@ export default function ProjectTimeline({
     setIsTaskRailOpen(false);
   }, [isMobile]);
 
+  const timeZone = useInstanceTimezone();
+
   const allTasks = useMemo(
     () => [
       ...(project?.columns.flatMap((column) => column.tasks) ?? []),
@@ -153,9 +156,11 @@ export default function ProjectTimeline({
     return allTasks
       .map((task) => {
         const parsedStart =
-          parseTaskDate(task.startDate) ?? parseTaskDate(task.dueDate);
+          parseTaskDate(task.startDate) ??
+          parseTaskDate(task.dueDate, timeZone);
         const parsedEnd =
-          parseTaskDate(task.dueDate) ?? parseTaskDate(task.startDate);
+          parseTaskDate(task.dueDate, timeZone) ??
+          parseTaskDate(task.startDate);
 
         if (!parsedStart || !parsedEnd) return null;
 
@@ -173,7 +178,7 @@ export default function ProjectTimeline({
         (left, right) =>
           left.scheduleStart.getTime() - right.scheduleStart.getTime(),
       );
-  }, [allTasks]);
+  }, [allTasks, timeZone]);
 
   const scheduledTasks = useMemo(
     () =>
@@ -182,9 +187,10 @@ export default function ProjectTimeline({
         query: searchQuery,
         projectSlug: project?.slug,
         weekStartsOn,
+        timeZone,
         matchStatusText: true,
       }),
-    [filters, parsedTasks, project?.slug, searchQuery, weekStartsOn],
+    [filters, parsedTasks, project?.slug, searchQuery, timeZone, weekStartsOn],
   );
 
   // `VW-27`: group the bars by assignee, or by module when `feature.modules` is on. It lives in

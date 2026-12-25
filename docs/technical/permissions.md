@@ -29,7 +29,7 @@ Project reordering returns and updates only projects the caller reaches. Unreach
 | | `project:manage_members` | `project:read` | Manage the project roster and per-project roles, and the two reach-affecting fields `parent_id` and `owner_team_id` (see [Reach](#reach)) |
 | | `project:self_assign_lead` | | Allow users to assign themselves as Project Lead. Requires Manage project members and all permissions of the Project Lead role. Available only to workspace Owners, Admins and Managers. |
 | | `project:manage_settings` | `project:update` | Project states, features, labels, SLA and calendar assignment, automations |
-| | `project:archive` | `project:update` | Archive and restore |
+| | `project:archive` | `project:update` | Archive, unarchive and restore require project reach, project:archive and workspace-level project:update; API keys also require the project:update scope. |
 | | `project:delete` | `project:archive` | Soft-delete |
 | **Work items** | `work_item:read` | | See work items in reach |
 | | `work_item:create` | `work_item:read` | Create work items |

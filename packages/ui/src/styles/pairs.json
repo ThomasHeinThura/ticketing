@@ -2799,6 +2799,23 @@
         "chain": [
           "packages/ui/src/components/select.tsx:SelectItem",
           "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
+          "jsx:motion.div[0]/div[0]/Form[0]/form[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+          "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+          "opaque-backdrop:bg-popover"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "packages/ui/src/components/select.tsx:SelectItem",
+          "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
           "apps/web/src/components/pages/page-detail.tsx:PageView",
           "jsx:div[0]/div[1]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
           "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -6280,6 +6297,23 @@
           "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
           "apps/web/src/components/kb/agent/kb-categories.tsx:KbCategories",
           "jsx:div[0]/Card[0]/CardContent[0]/form[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
+          "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+          "opaque-backdrop:bg-popover"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "packages/ui/src/components/select.tsx:SelectItem",
+          "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
+          "jsx:motion.div[0]/div[0]/Form[0]/form[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
           "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
           "opaque-backdrop:bg-popover"
         ],
@@ -26038,6 +26072,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
+          "Select->packages/ui/src/components/select.tsx:Select"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectPopup::SelectPrimitive.Portal[0]/SelectPrimitive.Positioner[0]/SelectPrimitive.Popup[0]::text-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/pages/page-detail.tsx:PageView",
           "Select->packages/ui/src/components/select.tsx:Select"
         ],
@@ -29580,6 +29625,17 @@
         "category": "body",
         "chain": [
           "apps/web/src/components/kb/agent/kb-categories.tsx:KbCategories",
+          "Select->packages/ui/src/components/select.tsx:Select"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectPopup::SelectPrimitive.Portal[0]/SelectPrimitive.Positioner[0]/SelectPrimitive.Popup[0]::text-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
           "Select->packages/ui/src/components/select.tsx:Select"
         ],
         "id": "packages/ui/src/components/select.tsx::SelectPopup::SelectPrimitive.Portal[0]/SelectPrimitive.Positioner[0]/SelectPrimitive.Popup[0]::text-foreground#0",
@@ -61638,6 +61694,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
+          "Select->packages/ui/src/components/select.tsx:Select"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectValue::SelectPrimitive.Value[0]::data-placeholder:text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/pages/pages-list.tsx:CreatePageDialog",
           "Select->packages/ui/src/components/select.tsx:Select"
         ],
@@ -76913,6 +76980,17 @@
         "category": "body",
         "chain": [
           "apps/web/src/components/kb/agent/kb-categories.tsx:KbCategories",
+          "Select->packages/ui/src/components/select.tsx:Select"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectValue::SelectPrimitive.Value[0]::data-placeholder:text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
           "Select->packages/ui/src/components/select.tsx:Select"
         ],
         "id": "packages/ui/src/components/select.tsx::SelectValue::SelectPrimitive.Value[0]::data-placeholder:text-muted-foreground#0",
