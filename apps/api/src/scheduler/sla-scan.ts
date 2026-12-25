@@ -1,15 +1,23 @@
 import { createId } from "@paralleldrive/cuid2";
-import { type SlaState, scanDecision } from "@taskdesk/domain";
-import { and, asc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  type SlaState,
+  type SlaWorkItemFacts,
+  scanDecision,
+} from "@taskdesk/domain";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import db from "../database";
+import { slaPauseTable } from "../database/migration-schema";
 import {
   projectTable,
+  serviceCalendarTable,
+  slaPolicyVersionTable,
   workItemSlaCacheTable,
   workItemTable,
 } from "../database/schema";
 import { projectFeatureEnabled } from "../feature-flag/enforce";
 import { logTaskDesk } from "../instance/observability/runtime";
 import {
+  evaluatePinnedWorkItemSla,
   evaluateStoredWorkItemSla,
   type SlaEvaluationPolicyCache,
 } from "../sla-policy/evaluation";
@@ -164,7 +172,18 @@ export async function scanSla(): Promise<SlaScanOutcome> {
       while (true) {
         const policyCache: SlaEvaluationPolicyCache = new Map();
         const candidates = await db
-          .select({ id: workItemTable.id })
+          .select({
+            id: workItemTable.id,
+            workspaceId: workItemTable.workspaceId,
+            projectId: workItemTable.projectId,
+            typeId: workItemTable.typeId,
+            priority: workItemTable.priority,
+            slaPolicyVersionId: workItemTable.slaPolicyVersionId,
+            slaStartedAt: workItemTable.slaStartedAt,
+            createdAt: workItemTable.createdAt,
+            firstResponseAt: workItemTable.firstResponseAt,
+            resolvedAt: workItemTable.resolvedAt,
+          })
           .from(workItemTable)
           .innerJoin(projectTable, eq(projectTable.id, workItemTable.projectId))
           .where(
@@ -181,11 +200,116 @@ export async function scanSla(): Promise<SlaScanOutcome> {
           .orderBy(asc(workItemTable.id))
           .limit(BATCH_SIZE);
         if (!candidates.length) break;
+        const enabled = new Map(
+          await Promise.all(
+            [...new Set(candidates.map((item) => item.projectId))].map(
+              async (id) =>
+                [id, await projectFeatureEnabled("feature.sla", id)] as const,
+            ),
+          ),
+        );
+        const ids = candidates
+          .filter((item) => enabled.get(item.projectId))
+          .map((item) => item.id);
+        const clock = await db.execute<{ now: string }>(
+          sql`SELECT clock_timestamp()::text AS now`,
+        );
+        if (!clock.rows[0]) throw new Error("Database clock unavailable");
+        const now = new Date(clock.rows[0].now);
+        const [pauses, cached, calendars] = ids.length
+          ? await Promise.all([
+              db
+                .select()
+                .from(slaPauseTable)
+                .where(inArray(slaPauseTable.workItemId, ids))
+                .orderBy(asc(slaPauseTable.startedAt)),
+              db
+                .select()
+                .from(workItemSlaCacheTable)
+                .where(inArray(workItemSlaCacheTable.workItemId, ids)),
+              db
+                .selectDistinct({
+                  id: serviceCalendarTable.id,
+                  workspaceId: serviceCalendarTable.workspaceId,
+                  timezone: serviceCalendarTable.timezone,
+                  windows: serviceCalendarTable.windows,
+                  holidays: serviceCalendarTable.holidays,
+                })
+                .from(serviceCalendarTable)
+                .innerJoin(
+                  slaPolicyVersionTable,
+                  and(
+                    eq(
+                      slaPolicyVersionTable.calendarId,
+                      serviceCalendarTable.id,
+                    ),
+                    eq(
+                      slaPolicyVersionTable.workspaceId,
+                      serviceCalendarTable.workspaceId,
+                    ),
+                  ),
+                )
+                .where(
+                  inArray(
+                    slaPolicyVersionTable.id,
+                    candidates.flatMap((item) =>
+                      item.slaPolicyVersionId ? [item.slaPolicyVersionId] : [],
+                    ),
+                  ),
+                ),
+            ])
+          : [[], [], []];
+        const calendarMap = new Map(
+          calendars.map((calendar) => [
+            `${calendar.workspaceId}:${calendar.id}`,
+            calendar,
+          ]),
+        );
         for (const candidate of candidates) {
           await assertJobExecutionOwned();
           cursor = candidate.id;
           outcome.scanned++;
+          if (!enabled.get(candidate.projectId)) continue;
           try {
+            const metrics = await evaluatePinnedWorkItemSla(
+              {
+                policyVersionId: candidate.slaPolicyVersionId,
+                workspaceId: candidate.workspaceId,
+                workItemTypeId: candidate.typeId,
+                priority: candidate.priority,
+                facts: {
+                  startedAt: candidate.slaStartedAt ?? candidate.createdAt,
+                  firstResponseAt: candidate.firstResponseAt,
+                  resolvedAt: candidate.resolvedAt,
+                  pauses: pauses.filter(
+                    (pause) => pause.workItemId === candidate.id,
+                  ) as SlaWorkItemFacts["pauses"],
+                },
+                now,
+              },
+              db,
+              policyCache,
+              calendarMap,
+            );
+            const changed = metrics.some((metric) => {
+              const previous = cached.find(
+                (row) =>
+                  row.workItemId === candidate.id &&
+                  row.metric === metric.metric,
+              );
+              const decision = scanDecision(
+                (previous?.state ?? "none") as SlaState,
+                metric.state,
+              );
+              return (
+                !previous ||
+                previous.state !== metric.state ||
+                (previous.dueAt?.getTime() ?? null) !==
+                  (metric.dueAt?.getTime() ?? null) ||
+                decision.emit.length > 0
+              );
+            });
+            if (!changed) continue;
             outcome.emitted += await scanWorkItemSla(candidate.id, policyCache);
           } catch {
             outcome.degraded = true;

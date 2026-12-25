@@ -819,8 +819,8 @@ describe("DocumentsPage writes", () => {
   });
 
   // A link to a Page opens only on the agent host, so a customer cannot open it. The dialog
-  // warns, but keeps the switch and never flips an existing entry's visibility on save.
-  it("warns on a customer-visible page link but keeps its visibility on save", async () => {
+  // keeps Page links staff-only when an existing entry is saved.
+  it("forces a customer-visible page link to staff-only on save", async () => {
     const pageUrl = `${window.location.origin}/agent/projects/HELP/pages/pg1`;
     mocks.listDocumentLinks.mockResolvedValue([
       { ...sow, title: "Runbook", url: pageUrl, kind: "other" },
@@ -837,13 +837,13 @@ describe("DocumentsPage writes", () => {
     );
     const dialog = await screen.findByRole("dialog");
     expect(
-      within(dialog).getByTestId("document-page-link-note"),
+      within(dialog).getByTestId("document-staff-only-note"),
     ).toHaveTextContent("documents.pageStaffOnly");
     expect(
-      within(dialog).getByRole("switch", {
+      within(dialog).queryByRole("switch", {
         name: "documents.fieldCustomerVisible",
       }),
-    ).toBeChecked();
+    ).toBeNull();
     type("documents.fieldTitle", "Runbook v2");
     fireEvent.click(
       within(dialog).getByRole("button", { name: "common.save" }),
@@ -854,7 +854,7 @@ describe("DocumentsPage writes", () => {
         url: pageUrl,
         kind: "other",
         description: "Signed in March",
-        customerVisible: true,
+        customerVisible: false,
       }),
     );
   });
@@ -870,7 +870,7 @@ describe("DocumentsPage writes", () => {
       await screen.findByRole("menuitem", { name: "common.edit" }),
     );
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).queryByTestId("document-page-link-note")).toBeNull();
+    expect(within(dialog).queryByTestId("document-staff-only-note")).toBeNull();
     expect(
       within(dialog).getByRole("switch", {
         name: "documents.fieldCustomerVisible",
@@ -878,7 +878,7 @@ describe("DocumentsPage writes", () => {
     ).toHaveAccessibleDescription("documents.customerVisibleHint");
   });
 
-  it("describes the visibility switch with the page-link note when shown", async () => {
+  it("hides the visibility switch when adding a page link", async () => {
     renderWith(<DocumentsPage projectKey="HELP" />);
     fireEvent.click(
       await screen.findByRole("button", { name: "documents.add" }),
@@ -889,12 +889,10 @@ describe("DocumentsPage writes", () => {
       `${window.location.origin}/agent/projects/HELP/pages/pg1`,
     );
     expect(
-      within(dialog).getByRole("switch", {
+      within(dialog).queryByRole("switch", {
         name: "documents.fieldCustomerVisible",
       }),
-    ).toHaveAccessibleDescription(
-      "documents.customerVisibleHint documents.pageStaffOnly",
-    );
+    ).toBeNull();
   });
 
   // Kaneo headers keep the primary action on the right: the text block takes the
@@ -918,16 +916,18 @@ describe("DocumentsPage writes", () => {
       "documents.fieldUrl",
       "https://elsewhere.example.test/agent/projects/HELP/pages/pg1",
     );
-    expect(within(dialog).queryByTestId("document-page-link-note")).toBeNull();
+    expect(within(dialog).queryByTestId("document-staff-only-note")).toBeNull();
     type(
       "documents.fieldUrl",
       `${window.location.origin}/agent/projects/HELP/pages/pg1`,
     );
-    expect(within(dialog).getByTestId("document-page-link-note")).toBeVisible();
     expect(
-      within(dialog).getByRole("switch", {
+      within(dialog).getByTestId("document-staff-only-note"),
+    ).toBeVisible();
+    expect(
+      within(dialog).queryByRole("switch", {
         name: "documents.fieldCustomerVisible",
       }),
-    ).not.toBeChecked();
+    ).toBeNull();
   });
 });

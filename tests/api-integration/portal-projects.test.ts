@@ -690,6 +690,12 @@ describe("GET /api/portal/projects/{key}", () => {
         url: "https://docs.example.test/margin",
         customerVisible: false,
       },
+      {
+        projectId: project.id,
+        title: "Legacy staff Page",
+        url: `${process.env.TASKDESK_AGENT_URL || "http://localhost:5173"}/dashboard/workspace/ws/project/help/pages/page`,
+        customerVisible: true,
+      },
     ]);
     const customerStakeholder = await addCustomer(s.t);
     await db.insert(schema.stakeholderTable).values([

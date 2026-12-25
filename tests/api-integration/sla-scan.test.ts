@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { eq, like, sql } from "drizzle-orm";
+import { eq, inArray, like, sql } from "drizzle-orm";
 import { Client } from "pg";
-import { beforeEach, describe, expect, it } from "vitest";
-import db, { schema } from "../../apps/api/src/database";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import db, { getDatabase, schema } from "../../apps/api/src/database";
 import { slaPauseTable } from "../../apps/api/src/database/migration-schema";
 import { resolveRequestIdentity } from "../../apps/api/src/permissions/resolve-request-identity";
 import {
@@ -196,6 +196,82 @@ async function complete(f: Awaited<ReturnType<typeof fixture>>) {
 
 describe("persisted SLA scan and completion", () => {
   beforeEach(async () => resetTestDatabase());
+  it("skips locks for unchanged items and handles a realistic batch within the schedule", async () => {
+    const f = await fixture(20);
+    await scanWorkItemSla(f.item.id);
+    const template = await db
+      .select()
+      .from(schema.workItemSlaCacheTable)
+      .where(eq(schema.workItemSlaCacheTable.workItemId, f.item.id));
+    const transitioning: string[] = [];
+    for (let offset = 0; offset < 2000; offset += 250) {
+      const items = await db
+        .insert(schema.workItemTable)
+        .values(
+          Array.from({ length: 250 }, (_, i) => ({
+            workspaceId: f.item.workspaceId,
+            projectId: f.item.projectId,
+            typeId: f.item.typeId,
+            stateId: f.item.stateId,
+            number: offset + i + 2,
+            key: `${f.project.slug}-${offset + i + 2}`,
+            title: "Batch SLA",
+            priority: f.item.priority,
+            slaPolicyVersionId: f.item.slaPolicyVersionId,
+            slaStartedAt: f.item.slaStartedAt,
+          })),
+        )
+        .returning({ id: schema.workItemTable.id });
+      if (offset === 0)
+        transitioning.push(...items.slice(0, 5).map((item) => item.id));
+      await db.insert(schema.workItemSlaCacheTable).values(
+        items.flatMap((item) =>
+          template.map((cache) => ({
+            workItemId: item.id,
+            metric: cache.metric,
+            state: cache.state,
+            dueAt: cache.dueAt,
+            computedAt: cache.computedAt,
+          })),
+        ),
+      );
+    }
+    const transaction = vi.spyOn(getDatabase(), "transaction");
+    try {
+      const started = performance.now();
+      const result = await scanSla();
+      const elapsedMs = performance.now() - started;
+      process.stdout.write(
+        `SLA cadence: 2001 unchanged items in ${elapsedMs.toFixed(2)} ms\n`,
+      );
+      expect(result).toMatchObject({
+        scanned: 2001,
+        emitted: 0,
+        degraded: false,
+      });
+      expect(transaction).not.toHaveBeenCalled();
+      expect(elapsedMs).toBeLessThan(300_000);
+      await db
+        .update(schema.workItemTable)
+        .set({ slaStartedAt: ago(130) })
+        .where(inArray(schema.workItemTable.id, transitioning));
+      const transitionStarted = performance.now();
+      const changed = await scanSla();
+      const transitionElapsedMs = performance.now() - transitionStarted;
+      process.stdout.write(
+        `SLA cadence: 1996 unchanged and 5 transitioning items in ${transitionElapsedMs.toFixed(2)} ms\n`,
+      );
+      expect(changed).toMatchObject({
+        scanned: 2001,
+        emitted: 10,
+        degraded: false,
+      });
+      expect(transaction).toHaveBeenCalledTimes(5);
+      expect(transitionElapsedMs).toBeLessThan(300_000);
+    } finally {
+      transaction.mockRestore();
+    }
+  });
   it("registers real edge cache and emits exactly once across duplicate/concurrent scans", async () => {
     const f = await fixture();
     expect(

@@ -301,19 +301,17 @@ function DocumentRow({
   );
 }
 
-/** Matches `routes.projectPage` paths, derived from the route so the two cannot drift. */
-const PROJECT_PAGE_PATH = new RegExp(
-  `^${routes.projectPage.path.replace(/\$[A-Za-z]+/gu, "[^/]+")}/?$`,
-  "u",
-);
-
 /** True when `value` links to a Page on this agent host, which a customer cannot open. */
 export function isProjectPageLink(value: string): boolean {
   try {
-    const url = new URL(value.trim());
+    const url = new URL(value.trim(), window.location.origin);
+    const path = decodeURIComponent(url.pathname);
     return (
       url.origin === window.location.origin &&
-      PROJECT_PAGE_PATH.test(url.pathname)
+      (/^\/agent\/projects\/[^/]+\/pages(?:\/.*)?$/u.test(path) ||
+        /^\/dashboard\/workspace\/[^/]+\/project\/[^/]+\/pages(?:\/.*)?$/u.test(
+          path,
+        ))
     );
   } catch {
     return false;
@@ -324,8 +322,7 @@ export function isProjectPageLink(value: string): boolean {
  * Adds or edits one Documents entry. `existing` edits it; `initial` prefills a new entry.
  * `staffOnly` keeps a new entry staff-only and says why: used by a Page's "Add to
  * Documents", since Pages never appear in the portal and a customer cannot open them.
- * Otherwise, when the URL links to a Page, the dialog shows the same note above the
- * customer-visible switch but does not change it (staff-only by default, not forced).
+ * Page links are always staff-only.
  */
 export function DocumentLinkDialog({
   projectId,
@@ -365,7 +362,7 @@ export function DocumentLinkDialog({
         url: url.trim(),
         kind,
         description: description.trim() ? description.trim() : null,
-        customerVisible,
+        customerVisible: staffOnly || pageLink ? false : customerVisible,
       };
       return existing
         ? updateDocumentLink(projectId, existing.id, input)
@@ -447,7 +444,7 @@ export function DocumentLinkDialog({
               onChange={(event) => setDescription(event.target.value)}
             />
           </div>
-          {staffOnly ? (
+          {staffOnly || pageLink ? (
             <Alert variant="info" data-testid="document-staff-only-note">
               <AlertDescription>
                 {t("documents.pageStaffOnly")}
@@ -455,17 +452,6 @@ export function DocumentLinkDialog({
             </Alert>
           ) : (
             <>
-              {pageLink ? (
-                <Alert
-                  id="document-page-link-note"
-                  variant="info"
-                  data-testid="document-page-link-note"
-                >
-                  <AlertDescription>
-                    {t("documents.pageStaffOnly")}
-                  </AlertDescription>
-                </Alert>
-              ) : null}
               <div className="flex items-start justify-between gap-3">
                 <div className="flex flex-col gap-0.5">
                   <Label htmlFor="document-customer-visible">
@@ -480,11 +466,7 @@ export function DocumentLinkDialog({
                 </div>
                 <Switch
                   id="document-customer-visible"
-                  aria-describedby={
-                    pageLink
-                      ? "document-customer-visible-hint document-page-link-note"
-                      : "document-customer-visible-hint"
-                  }
+                  aria-describedby="document-customer-visible-hint"
                   checked={customerVisible}
                   onCheckedChange={setCustomerVisible}
                 />
