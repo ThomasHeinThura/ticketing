@@ -229,4 +229,98 @@ describe("elevated enforcement", () => {
       expect(enforcement?.kind, route).not.toBe("exempt");
     }
   });
+
+  it("emits valid OpenAPI regex patterns without flag suffixes for new step-up operations", () => {
+    const openapiPath = resolve(
+      import.meta.dirname,
+      "../api-contract/openapi.json",
+    );
+    const spec = JSON.parse(readFileSync(openapiPath, "utf8")) as {
+      paths: Record<
+        string,
+        {
+          post?: {
+            requestBody?: {
+              content?: {
+                "application/json"?: {
+                  schema?: {
+                    oneOf?: Array<{
+                      properties?: Record<
+                        string,
+                        { const?: string; enum?: string[]; pattern?: string }
+                      >;
+                    }>;
+                    anyOf?: Array<{
+                      properties?: Record<
+                        string,
+                        { const?: string; enum?: string[]; pattern?: string }
+                      >;
+                    }>;
+                  };
+                };
+              };
+            };
+          };
+        }
+      >;
+    };
+    const operationOf = (variant: {
+      properties?: Record<string, { const?: string; enum?: string[] }>;
+    }) =>
+      variant.properties?.operation?.const ??
+      variant.properties?.operation?.enum?.[0];
+    const methodOf = (variant: {
+      properties?: Record<string, { const?: string; enum?: string[] }>;
+    }) =>
+      variant.properties?.method?.const ??
+      variant.properties?.method?.enum?.[0];
+
+    const challengeVariants =
+      spec.paths["/me/step-up/challenges"]?.post?.requestBody?.content?.[
+        "application/json"
+      ]?.schema?.oneOf ?? [];
+    const linkChallenge = challengeVariants.filter(
+      (variant) => operationOf(variant) === "identity_link_confirm",
+    );
+    expect(linkChallenge).toHaveLength(1);
+    const challengePattern = linkChallenge[0]?.properties?.intentId?.pattern;
+    expect(challengePattern).toBe("^[A-Za-z0-9_-]{43}$");
+    expect(new RegExp(challengePattern ?? "").test("a".repeat(43))).toBe(true);
+
+    const proveSchema =
+      spec.paths["/me/step-up"]?.post?.requestBody?.content?.[
+        "application/json"
+      ]?.schema;
+    const proveVariants = proveSchema?.anyOf ?? proveSchema?.oneOf ?? [];
+    const linkProve = proveVariants.filter(
+      (variant) => operationOf(variant) === "identity_link_confirm",
+    );
+    expect(linkProve).toHaveLength(5);
+    for (const variant of linkProve) {
+      const intentPattern = variant.properties?.intentId?.pattern;
+      expect(intentPattern).toBe("^[A-Za-z0-9_-]{43}$");
+      expect(new RegExp(intentPattern ?? "").test("a".repeat(43))).toBe(true);
+    }
+
+    for (const operation of [
+      "instance_features_update",
+      "authenticator_enrollment",
+      "initial_password_set",
+      "identity_link_confirm",
+    ]) {
+      const codeVariants = proveVariants.filter(
+        (variant) =>
+          operationOf(variant) === operation &&
+          (methodOf(variant) === "totp" || methodOf(variant) === "email_otp"),
+      );
+      expect(codeVariants, operation).toHaveLength(2);
+      for (const variant of codeVariants) {
+        const codePattern = variant.properties?.code?.pattern;
+        expect(codePattern, `${operation}:${methodOf(variant)}`).toBe(
+          "^\\d{6}$",
+        );
+        expect(new RegExp(codePattern ?? "").test("123456")).toBe(true);
+      }
+    }
+  });
 });

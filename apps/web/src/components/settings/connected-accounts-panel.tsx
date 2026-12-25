@@ -213,26 +213,19 @@ export function ConnectedAccountsPanel({
         )}
       </CardContent>
 
-      <Dialog
-        open={Boolean(intentId)}
-        onOpenChange={(open) => {
-          if (!open) onClearIntent();
-        }}
-      >
-        {intentId ? (
-          <ConfirmIdentityLinkDialogContent
-            key={intentId}
-            intentId={intentId}
-            onClearIntent={onClearIntent}
-            onLinked={setSuccess}
-          />
-        ) : null}
-      </Dialog>
+      {intentId ? (
+        <ConfirmIdentityLinkDialog
+          key={intentId}
+          intentId={intentId}
+          onClearIntent={onClearIntent}
+          onLinked={setSuccess}
+        />
+      ) : null}
     </Card>
   );
 }
 
-function ConfirmIdentityLinkDialogContent({
+function ConfirmIdentityLinkDialog({
   intentId,
   onClearIntent,
   onLinked,
@@ -255,9 +248,10 @@ function ConfirmIdentityLinkDialogContent({
     retry: false,
   });
   const intentPlaceholder = useDelayedPending(intent.isPending);
+  const busy = confirmPending || stepUp.busy;
 
   async function handleConfirm() {
-    if (confirmPending || stepUp.busy) return;
+    if (busy) return;
     setIntentFailed(false);
     setConfirmPending(true);
     try {
@@ -283,82 +277,95 @@ function ConfirmIdentityLinkDialogContent({
   }
 
   return (
-    <DialogContent closeLabel={t("common:actions.close")}>
-      <DialogHeader>
-        <DialogTitle>
-          {t("auth:accountSecurity.identityLinks.confirmTitle")}
-        </DialogTitle>
-        {!intent.isError &&
-        !intentFailed &&
-        (intent.isPending || (intentPlaceholder && intent.data)) ? (
-          <DialogDescription
-            style={{ visibility: intentPlaceholder ? "visible" : "hidden" }}
-          >
-            {t("auth:accountSecurity.identityLinks.loading")}
-          </DialogDescription>
-        ) : intent.isError || intentFailed ? (
-          <DialogDescription>
-            {t("auth:accountSecurity.identityLinks.intentError")}
-          </DialogDescription>
-        ) : intent.data ? (
-          <DialogDescription>
-            {t("auth:accountSecurity.identityLinks.confirmDescription", {
-              displayName:
-                intent.data.displayName ??
-                intent.data.accountLabel ??
-                intent.data.targetDisplayName,
-              accountLabel:
-                intent.data.accountLabel ??
-                intent.data.displayName ??
-                intent.data.targetDisplayName,
-              targetDisplayName: intent.data.targetDisplayName,
-              sourceDisplayName: intent.data.sourceDisplayName,
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClearIntent();
+      }}
+    >
+      <DialogContent
+        {...(busy
+          ? { showCloseButton: false as const }
+          : {
+              showCloseButton: true as const,
+              closeLabel: t("common:actions.close"),
             })}
-          </DialogDescription>
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {t("auth:accountSecurity.identityLinks.confirmTitle")}
+          </DialogTitle>
+          {!intent.isError &&
+          !intentFailed &&
+          (intent.isPending || (intentPlaceholder && intent.data)) ? (
+            <DialogDescription
+              style={{ visibility: intentPlaceholder ? "visible" : "hidden" }}
+            >
+              {t("auth:accountSecurity.identityLinks.loading")}
+            </DialogDescription>
+          ) : intent.isError || intentFailed ? (
+            <DialogDescription>
+              {t("auth:accountSecurity.identityLinks.intentError")}
+            </DialogDescription>
+          ) : intent.data ? (
+            <DialogDescription>
+              {t("auth:accountSecurity.identityLinks.confirmDescription", {
+                displayName:
+                  intent.data.displayName ??
+                  intent.data.accountLabel ??
+                  intent.data.targetDisplayName,
+                accountLabel:
+                  intent.data.accountLabel ??
+                  intent.data.displayName ??
+                  intent.data.targetDisplayName,
+                targetDisplayName: intent.data.targetDisplayName,
+                sourceDisplayName: intent.data.sourceDisplayName,
+              })}
+            </DialogDescription>
+          ) : null}
+        </DialogHeader>
+        {!intentPlaceholder && intent.data ? (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {t("auth:accountSecurity.identityLinks.linkPermissionsNote")}
+            </p>
+            <StepUpFields
+              action={stepUp}
+              idPrefix="identity-link-confirm"
+              showAuthenticatorLink={false}
+            />
+            <FailureAlert
+              failure={stepUp.failure}
+              title={t("auth:accountSecurity.identityLinks.intentError")}
+            />
+          </div>
         ) : null}
-      </DialogHeader>
-      {!intentPlaceholder && intent.data ? (
-        <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            {t("auth:accountSecurity.identityLinks.linkPermissionsNote")}
-          </p>
-          <StepUpFields
-            action={stepUp}
-            idPrefix="identity-link-confirm"
-            showAuthenticatorLink={false}
-          />
-          <FailureAlert
-            failure={stepUp.failure}
-            title={t("auth:accountSecurity.identityLinks.intentError")}
-          />
-        </div>
-      ) : null}
-      <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClearIntent}
-          disabled={confirmPending || stepUp.busy}
-        >
-          {t("auth:accountSecurity.identityLinks.cancel")}
-        </Button>
-        <Button
-          type="button"
-          disabled={
-            !intent.data ||
-            intent.isPending ||
-            intentPlaceholder ||
-            confirmPending ||
-            stepUp.busy ||
-            !stepUp.canRun
-          }
-          onClick={() => void handleConfirm()}
-        >
-          {confirmPending || stepUp.busy
-            ? t("auth:accountSecurity.identityLinks.linking")
-            : t("auth:accountSecurity.identityLinks.confirmButton")}
-        </Button>
-      </DialogFooter>
-    </DialogContent>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClearIntent}
+            disabled={busy}
+          >
+            {t("auth:accountSecurity.identityLinks.cancel")}
+          </Button>
+          <Button
+            type="button"
+            disabled={
+              !intent.data ||
+              intent.isPending ||
+              intentPlaceholder ||
+              busy ||
+              !stepUp.canRun
+            }
+            onClick={() => void handleConfirm()}
+          >
+            {busy
+              ? t("auth:accountSecurity.identityLinks.linking")
+              : t("auth:accountSecurity.identityLinks.confirmButton")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -315,3 +315,44 @@ it("does not reject client-side when server Date is unavailable and resets on ac
   expect(result.current.secret).toBe("");
   expect(result.current.failure).toMatchObject({ kind: "step_up" });
 });
+
+it("does not run execute when unmounted while proof is pending", async () => {
+  send.mockResolvedValueOnce({
+    challengeId: "c-unmount",
+    nonce: "n-unmount",
+    expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    serverDate: new Date().toUTCString(),
+  });
+  let resolveProof!: (token: string) => void;
+  prove.mockImplementationOnce(
+    () =>
+      new Promise<string>((resolve) => {
+        resolveProof = resolve;
+      }),
+  );
+  const execute = vi.fn().mockResolvedValue("done");
+  const { result, unmount } = renderHook(() => useStepUpAction());
+
+  await act(async () => {
+    await result.current.run({ operation: "secrets_rotate" }, execute);
+  });
+  act(() => {
+    result.current.setSecret("654321");
+  });
+
+  let runPromise!: Promise<unknown>;
+  act(() => {
+    runPromise = result.current.run({ operation: "secrets_rotate" }, execute);
+  });
+  expect(prove).toHaveBeenCalledTimes(1);
+  unmount();
+
+  let outcome: unknown;
+  await act(async () => {
+    resolveProof("proof-token");
+    outcome = await runPromise;
+  });
+
+  expect(outcome).toEqual({ ok: false });
+  expect(execute).not.toHaveBeenCalled();
+});

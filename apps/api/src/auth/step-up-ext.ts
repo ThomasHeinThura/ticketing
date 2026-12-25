@@ -131,6 +131,8 @@ export const CHANGE_FREEZE_OVERRIDE_REASON_MAX = 500;
 
 const id = z.string().min(1).max(128);
 const url = z.string().trim().min(1).max(2048);
+const INTENT_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
+const SIX_DIGIT_CODE_PATTERN = /^\d{6}$/u;
 
 export const IMPERSONATION_REASON_MIN = 12;
 export const IMPERSONATION_REASON_MAX = 500;
@@ -227,7 +229,10 @@ const shapes = {
   [AUTHENTICATOR_ENROLLMENT_OPERATION]: {},
   [INITIAL_PASSWORD_SET_OPERATION]: {},
   [IDENTITY_LINK_CONFIRM_OPERATION]: {
-    intentId: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
+    intentId: z
+      .string()
+      .regex(INTENT_ID_PATTERN)
+      .openapi({ pattern: INTENT_ID_PATTERN.source }),
   },
 } as const;
 
@@ -423,6 +428,16 @@ export const extChallengeSchemas = EXT_OPERATIONS.map((operation) =>
     .strict(),
 ) as unknown as z.ZodType<ExtChallengeBody>[];
 
+// Only the four operations introduced in this branch publish stripped regex
+// sources; older operations keep their existing OpenAPI patterns so oasdiff
+// reports zero breaks until the repo-wide /u emitter fix lands.
+const CLEAN_CODE_PATTERN_OPERATIONS = new Set<ExtOperation>([
+  INSTANCE_FEATURES_UPDATE_OPERATION,
+  AUTHENTICATOR_ENROLLMENT_OPERATION,
+  INITIAL_PASSWORD_SET_OPERATION,
+  IDENTITY_LINK_CONFIRM_OPERATION,
+]);
+
 /** Proof request variants: every operation with each of the three authentication methods. */
 export const extProveSchemas = EXT_OPERATIONS.flatMap((operation) =>
   (["password", "totp", "backup_code", "email_otp"] as const).map((method) =>
@@ -437,7 +452,14 @@ export const extProveSchemas = EXT_OPERATIONS.flatMap((operation) =>
         ...(method === "password"
           ? { password: z.string().min(1).max(1024) }
           : method === "totp" || method === "email_otp"
-            ? { code: z.string().regex(/^\d{6}$/u) }
+            ? {
+                code: CLEAN_CODE_PATTERN_OPERATIONS.has(operation)
+                  ? z
+                      .string()
+                      .regex(SIX_DIGIT_CODE_PATTERN)
+                      .openapi({ pattern: SIX_DIGIT_CODE_PATTERN.source })
+                  : z.string().regex(SIX_DIGIT_CODE_PATTERN),
+              }
             : { code: z.string().min(1).max(64) }),
       })
       .strict(),

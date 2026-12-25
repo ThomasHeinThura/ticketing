@@ -265,6 +265,66 @@ describe("ConnectedAccountsPanel", () => {
     expect(onClearIntent).not.toHaveBeenCalled();
   });
 
+  it("blocks dialog dismissal while verification is in flight", async () => {
+    mocks.list.mockResolvedValue({
+      source: { connectionId: "source", displayName: "Work SSO" },
+      targets: [],
+    });
+    mocks.intent.mockResolvedValue({
+      intentId: id,
+      sourceDisplayName: "Work SSO",
+      targetDisplayName: "Second SSO",
+      accountLabel: "alex@example.test",
+      displayName: "Alex Example",
+      expiresAt: "2026-10-26T12:00:00.000Z",
+    });
+    mocks.confirm.mockResolvedValue({ linked: true, alreadyLinked: false });
+    let finishStepUp!: () => void;
+    mocks.stepUpRun.mockImplementation(
+      (_binding: unknown, execute: (token: string) => Promise<unknown>) =>
+        new Promise((resolve) => {
+          finishStepUp = () => {
+            void execute("step-up-token-1").then((value) =>
+              resolve({ ok: true, value }),
+            );
+          };
+        }),
+    );
+    const { onClearIntent } = renderPanel(id);
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: translate("auth:accountSecurity.identityLinks.confirmButton"),
+      }),
+    );
+
+    const cancelButton = screen.getByRole("button", {
+      name: translate("auth:accountSecurity.identityLinks.cancel"),
+    });
+    expect(cancelButton).toBeDisabled();
+    expect(
+      screen.queryByRole("button", {
+        name: translate("common:actions.close"),
+      }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(cancelButton);
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+    expect(onClearIntent).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(
+        translate("auth:accountSecurity.identityLinks.confirmTitle"),
+      ),
+    ).toBeInTheDocument();
+
+    finishStepUp();
+    await waitFor(() =>
+      expect(mocks.confirm).toHaveBeenCalledWith(id, "step-up-token-1"),
+    );
+    await waitFor(() => expect(onClearIntent).toHaveBeenCalledTimes(1));
+  });
+
   it("cancel removes the intent without confirming", async () => {
     mocks.list.mockResolvedValue({
       source: { connectionId: "s", displayName: "A" },

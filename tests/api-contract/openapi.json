@@ -75992,7 +75992,7 @@
                       },
                       "intentId": {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                        "pattern": "^[A-Za-z0-9_-]{43}$"
                       }
                     },
                     "required": [
@@ -84617,7 +84617,7 @@
                       },
                       "code": {
                         "type": "string",
-                        "pattern": "^\\d{6}$/u"
+                        "pattern": "^\\d{6}$"
                       }
                     },
                     "required": [
@@ -84810,7 +84810,7 @@
                       },
                       "code": {
                         "type": "string",
-                        "pattern": "^\\d{6}$/u"
+                        "pattern": "^\\d{6}$"
                       }
                     },
                     "required": [
@@ -87612,7 +87612,7 @@
                       },
                       "code": {
                         "type": "string",
-                        "pattern": "^\\d{6}$/u"
+                        "pattern": "^\\d{6}$"
                       }
                     },
                     "required": [
@@ -87701,7 +87701,7 @@
                       },
                       "code": {
                         "type": "string",
-                        "pattern": "^\\d{6}$/u"
+                        "pattern": "^\\d{6}$"
                       }
                     },
                     "required": [
@@ -87790,7 +87790,7 @@
                       },
                       "code": {
                         "type": "string",
-                        "pattern": "^\\d{6}$/u"
+                        "pattern": "^\\d{6}$"
                       }
                     },
                     "required": [
@@ -87879,7 +87879,7 @@
                       },
                       "code": {
                         "type": "string",
-                        "pattern": "^\\d{6}$/u"
+                        "pattern": "^\\d{6}$"
                       }
                     },
                     "required": [
@@ -87909,7 +87909,7 @@
                       },
                       "intentId": {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                        "pattern": "^[A-Za-z0-9_-]{43}$"
                       },
                       "challengeId": {
                         "type": "string"
@@ -87959,7 +87959,7 @@
                       },
                       "intentId": {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                        "pattern": "^[A-Za-z0-9_-]{43}$"
                       },
                       "challengeId": {
                         "type": "string"
@@ -87977,7 +87977,7 @@
                       },
                       "code": {
                         "type": "string",
-                        "pattern": "^\\d{6}$/u"
+                        "pattern": "^\\d{6}$"
                       }
                     },
                     "required": [
@@ -88008,7 +88008,7 @@
                       },
                       "intentId": {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                        "pattern": "^[A-Za-z0-9_-]{43}$"
                       },
                       "challengeId": {
                         "type": "string"
@@ -88058,7 +88058,7 @@
                       },
                       "intentId": {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                        "pattern": "^[A-Za-z0-9_-]{43}$"
                       },
                       "challengeId": {
                         "type": "string"
@@ -88076,7 +88076,7 @@
                       },
                       "code": {
                         "type": "string",
-                        "pattern": "^\\d{6}$/u"
+                        "pattern": "^\\d{6}$"
                       }
                     },
                     "required": [
@@ -89884,7 +89884,7 @@
                       },
                       "intentId": {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                        "pattern": "^[A-Za-z0-9_-]{43}$"
                       },
                       "challengeId": {
                         "type": "string"
