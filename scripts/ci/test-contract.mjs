@@ -553,11 +553,6 @@ export async function stableV2ReleaseExists(runner) {
   return (await stableV2ReleaseTag(runner)).tag !== null;
 }
 
-/**
- * Read `tests/api-contract/openapi.json` from a published stable release tag, failing closed
- * if neither the local Git tag (`refs/tags/<tag>`) nor GitHub's tag ref + commit contents
- * endpoints return the document unambiguously.
- */
 function resolveGitHubTagCommitSha(repository, tag, runner) {
   let refResult;
   try {
@@ -589,7 +584,7 @@ function resolveGitHubTagCommitSha(repository, tag, runner) {
       `malformed GitHub ref response for release tag ${tag}: ${error.message}`,
     );
   }
-  for (let hop = 0; hop < 4; hop += 1) {
+  for (let hop = 0; hop <= 4; hop += 1) {
     if (
       !target ||
       typeof target.type !== "string" ||
@@ -604,6 +599,11 @@ function resolveGitHubTagCommitSha(repository, tag, runner) {
     if (target.type !== "tag") {
       throw new Error(
         `unexpected release tag target type "${target.type}" for ${tag}; refusing to allowlist breaking changes.`,
+      );
+    }
+    if (hop === 4) {
+      throw new Error(
+        `annotated tag ${tag} exceeded maximum dereference depth; refusing to allowlist breaking changes.`,
       );
     }
     let tagResult;
@@ -641,27 +641,60 @@ function resolveGitHubTagCommitSha(repository, tag, runner) {
   );
 }
 
+function resolveLocalTagObjectId(tag, gitRunner) {
+  const qualifiedTag = `refs/tags/${tag}`;
+  let result;
+  try {
+    result = gitRunner("git", ["show-ref", "--verify", "--hash", qualifiedTag]);
+  } catch (error) {
+    throw new Error(
+      `could not verify local release tag ${qualifiedTag}: ${error.message}`,
+    );
+  }
+  if (result.status === 0) {
+    const objectId =
+      typeof result.stdout === "string" ? result.stdout.trim() : "";
+    if (!/^[0-9a-f]{40,64}$/i.test(objectId)) {
+      throw new Error(
+        `could not verify local release tag ${qualifiedTag}: malformed object id "${objectId}"; refusing to allowlist breaking changes.`,
+      );
+    }
+    return objectId.toLowerCase();
+  }
+  if (
+    (result.status === 128 || result.status === 1) &&
+    /not a valid ref/i.test(result.stderr ?? "")
+  ) {
+    return null;
+  }
+  throw new Error(
+    `could not verify local release tag ${qualifiedTag} (git show-ref exited ${result.status ?? "unknown"}); refusing to allowlist breaking changes. ${result.stderr ?? ""}`,
+  );
+}
+
+/**
+ * Read `tests/api-contract/openapi.json` from a published stable release tag, failing closed
+ * if neither the local Git tag (`refs/tags/<tag>`, resolved by `git show-ref --verify --hash`)
+ * nor GitHub's tag ref + commit contents endpoints return the document unambiguously.
+ */
 export async function readReleaseOpenApiSpec(
   repository,
   tag,
-  { gitReader = readGitFile, runner = run } = {},
+  { gitReader = readGitFile, runner = run, gitRunner = runner } = {},
 ) {
   const qualifiedTag = `refs/tags/${tag}`;
-  const local = await gitReader(qualifiedTag, contract);
-  if (
-    local.status === 0 &&
-    typeof local.stdout === "string" &&
-    local.stdout !== ""
-  ) {
-    return local.stdout;
-  }
-  const missingTag =
-    /unknown revision|invalid object name|bad revision|ambiguous argument/i.test(
-      local.stderr ?? "",
-    );
-  if (!missingTag) {
+  const localObjectId = resolveLocalTagObjectId(tag, gitRunner);
+  if (localObjectId !== null) {
+    const local = await gitReader(localObjectId, contract);
+    if (
+      local.status === 0 &&
+      typeof local.stdout === "string" &&
+      local.stdout !== ""
+    ) {
+      return local.stdout;
+    }
     throw new Error(
-      `could not read ${contract} at release tag ${qualifiedTag} (git show exited ${local.status ?? "unknown"}); refusing to allowlist breaking changes. ${local.stderr ?? ""}`,
+      `could not read ${contract} at release tag ${qualifiedTag} (${localObjectId}) (git show exited ${local.status ?? "unknown"}); refusing to allowlist breaking changes. ${local.stderr ?? ""}`,
     );
   }
   const commitSha = resolveGitHubTagCommitSha(repository, tag, runner);

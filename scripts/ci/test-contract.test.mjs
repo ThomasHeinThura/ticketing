@@ -405,10 +405,16 @@ test("stableV2ReleaseTag returns both the repository and selected release tag", 
   });
 });
 
-test("readReleaseOpenApiSpec requires refs/tags/<tag>, resolves GitHub tag commits, and fails closed on errors", async () => {
+test("readReleaseOpenApiSpec verifies refs/tags/<tag> object ids, resolves GitHub tag commits, and fails closed", async () => {
+  const localTagOid = "d".repeat(40);
   const seenRefs = [];
+  const seenShowRef = [];
   assert.equal(
     await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitRunner: (cmd, args) => {
+        seenShowRef.push([cmd, args]);
+        return { status: 0, stdout: `${localTagOid}\n`, stderr: "" };
+      },
       gitReader: async (ref) => {
         seenRefs.push(ref);
         return {
@@ -423,18 +429,22 @@ test("readReleaseOpenApiSpec requires refs/tags/<tag>, resolves GitHub tag commi
     }),
     '{"openapi":"3.1.0"}',
   );
-  assert.deepEqual(seenRefs, ["refs/tags/v2.0.0"]);
+  assert.deepEqual(seenShowRef, [
+    ["git", ["show-ref", "--verify", "--hash", "refs/tags/v2.0.0"]],
+  ]);
+  assert.deepEqual(seenRefs, [localTagOid]);
 
+  const missingLocal = () => ({
+    status: 128,
+    stdout: "",
+    stderr: "fatal: 'refs/tags/v2.0.0' - not a valid ref",
+  });
   const commitSha = "a".repeat(40);
   const tagSha = "b".repeat(40);
   const ghLightweight = [];
   assert.equal(
     await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
-      gitReader: async () => ({
-        status: 128,
-        stdout: "",
-        stderr: "fatal: invalid object name 'refs/tags/v2.0.0'",
-      }),
+      gitRunner: missingLocal,
       runner: (command, args) => {
         ghLightweight.push([command, args]);
         if (args.includes("repos/owner/repo/git/ref/tags/v2.0.0")) {
@@ -461,11 +471,7 @@ test("readReleaseOpenApiSpec requires refs/tags/<tag>, resolves GitHub tag commi
   const ghAnnotated = [];
   assert.equal(
     await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
-      gitReader: async () => ({
-        status: 128,
-        stdout: "",
-        stderr: "fatal: invalid object name 'refs/tags/v2.0.0'",
-      }),
+      gitRunner: missingLocal,
       runner: (command, args) => {
         ghAnnotated.push([command, args]);
         if (args.includes("repos/owner/repo/git/ref/tags/v2.0.0")) {
@@ -498,14 +504,55 @@ test("readReleaseOpenApiSpec requires refs/tags/<tag>, resolves GitHub tag commi
     ),
   );
 
+  const makeChainRunner = (hops) => {
+    const shas = Array.from({ length: hops }, (_, i) =>
+      String(i + 1).repeat(40),
+    );
+    return (_command, args) => {
+      if (args.includes("repos/owner/repo/git/ref/tags/v2.0.0")) {
+        return {
+          status: 0,
+          stdout: JSON.stringify({ object: { type: "tag", sha: shas[0] } }),
+          stderr: "",
+        };
+      }
+      for (let i = 0; i < hops; i += 1) {
+        if (args.includes(`repos/owner/repo/git/tags/${shas[i]}`)) {
+          return {
+            status: 0,
+            stdout: JSON.stringify({
+              object:
+                i === hops - 1
+                  ? { type: "commit", sha: commitSha }
+                  : { type: "tag", sha: shas[i + 1] },
+            }),
+            stderr: "",
+          };
+        }
+      }
+      return { status: 0, stdout: '{"openapi":"chain-ok"}', stderr: "" };
+    };
+  };
+  assert.equal(
+    await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitRunner: missingLocal,
+      runner: makeChainRunner(4),
+    }),
+    '{"openapi":"chain-ok"}',
+  );
   await assert.rejects(
     () =>
       readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
-        gitReader: async () => ({
-          status: 128,
-          stdout: "",
-          stderr: "fatal: invalid object name 'refs/tags/v2.0.0'",
-        }),
+        gitRunner: missingLocal,
+        runner: makeChainRunner(5),
+      }),
+    /exceeded maximum dereference depth/,
+  );
+
+  await assert.rejects(
+    () =>
+      readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+        gitRunner: missingLocal,
         runner: () => ({
           status: 0,
           stdout: JSON.stringify({
@@ -519,11 +566,7 @@ test("readReleaseOpenApiSpec requires refs/tags/<tag>, resolves GitHub tag commi
   await assert.rejects(
     () =>
       readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
-        gitReader: async () => ({
-          status: 128,
-          stdout: "",
-          stderr: "fatal: invalid object name 'refs/tags/v2.0.0'",
-        }),
+        gitRunner: missingLocal,
         runner: () => ({ status: 1, stdout: "", stderr: "not found" }),
       }),
     /could not resolve release tag/,
@@ -531,7 +574,7 @@ test("readReleaseOpenApiSpec requires refs/tags/<tag>, resolves GitHub tag commi
   await assert.rejects(
     () =>
       readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
-        gitReader: async () => ({
+        gitRunner: () => ({
           status: 128,
           stdout: "",
           stderr: "fatal: corrupt object database",
@@ -542,21 +585,23 @@ test("readReleaseOpenApiSpec requires refs/tags/<tag>, resolves GitHub tag commi
           stderr: "",
         }),
       }),
-    /could not read/,
+    /could not verify local release tag/,
   );
 });
 
-test("readReleaseOpenApiSpec ignores a same-named branch when refs/tags/<tag> is missing", async () => {
+test("readReleaseOpenApiSpec ignores decoy branches and reads real annotated tags", async () => {
   const cwd = await fs.mkdtemp(
     path.join(os.tmpdir(), "taskdesk-tag-branch-contract-"),
   );
   try {
-    const git = (...args) => {
-      const result = spawnSync("git", args, {
+    const gitRun = (cmd, args) =>
+      spawnSync(cmd, args, {
         cwd,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
       });
+    const git = (...args) => {
+      const result = gitRun("git", args);
       assert.equal(result.status, 0, result.stderr);
     };
     git("init", "-b", "v2.0.0");
@@ -569,10 +614,12 @@ test("readReleaseOpenApiSpec ignores a same-named branch when refs/tags/<tag> is
     );
     git("add", "tests/api-contract/openapi.json");
     git("commit", "-m", "branch decoy");
+    git("branch", "refs/tags/v2.0.0");
 
     const commitSha = "c".repeat(40);
     const ghCalls = [];
     const doc = await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitRunner: gitRun,
       gitReader: (ref, file) => readGitFile(ref, file, cwd),
       runner: (_command, args) => {
         ghCalls.push(args);
@@ -594,6 +641,23 @@ test("readReleaseOpenApiSpec ignores a same-named branch when refs/tags/<tag> is
     });
     assert.equal(doc, '{"openapi":"tag-real"}');
     assert.equal(ghCalls.length, 2);
+
+    await fs.writeFile(
+      path.join(cwd, "tests/api-contract/openapi.json"),
+      '{"openapi":"annotated-tag-real"}',
+    );
+    git("add", "tests/api-contract/openapi.json");
+    git("commit", "-m", "release commit");
+    git("tag", "-a", "v2.0.0", "-m", "release");
+
+    const taggedDoc = await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitRunner: gitRun,
+      gitReader: (ref, file) => readGitFile(ref, file, cwd),
+      runner: () => {
+        throw new Error("gh should not run when annotated tag exists");
+      },
+    });
+    assert.equal(taggedDoc, '{"openapi":"annotated-tag-real"}');
   } finally {
     await fs.rm(cwd, { recursive: true, force: true });
   }
