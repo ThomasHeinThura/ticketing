@@ -259,6 +259,58 @@ describe("versioned release requires every required check before build/publicati
     ]);
     assert.equal(check(f).status, 0);
   });
+  it("allows a succeeding suite to supersede a cancelled suite in either timestamp order", () => {
+    const f = fixture();
+    const suite = (id, s) => ({ check_suite: { id }, ...at(s) });
+    for (const [cancelAt, okAt] of [
+      [1, 2],
+      [2, 1],
+    ]) {
+      setRuns(f, f.merge, [
+        ["static", "success"],
+        ["build", "cancelled", suite(10, cancelAt)],
+        ["build", "success", suite(20, okAt)],
+      ]);
+      const r = check(f);
+      assert.equal(r.status, 0, `cancel@${cancelAt} ok@${okAt}: ${output(r)}`);
+    }
+  });
+  it("fails closed on cancelled-only or cancelled+skipped even when the equal-tree parent succeeded", () => {
+    const f = fixture();
+    const suite = (id, s) => ({ check_suite: { id }, ...at(s) });
+    setRuns(f, f.head, [["build", "success"]]);
+    for (const buildRuns of [
+      [["build", "cancelled", suite(10, 1)]],
+      [
+        ["build", "cancelled", suite(10, 1)],
+        ["build", "skipped", suite(20, 2)],
+      ],
+    ]) {
+      setRuns(f, f.merge, [["static", "success"], ...buildRuns]);
+      const r = check(f);
+      assert.notEqual(r.status, 0, output(r));
+      assert.match(output(r), /::error::Required check 'build'/);
+    }
+  });
+  it("fails closed when a cancelled suite accompanies a failed or in-progress suite even if another succeeded", () => {
+    const f = fixture();
+    const suite = (id, s) => ({ check_suite: { id }, ...at(s) });
+    for (const bad of ["failure", null]) {
+      setRuns(f, f.merge, [
+        ["static", "success"],
+        ["build", "cancelled", suite(10, 1)],
+        ["build", "success", suite(20, 2)],
+        [
+          "build",
+          bad,
+          ...(bad === null ? [{ check_suite: { id: 30 } }] : [suite(30, 3)]),
+        ],
+      ]);
+      const r = check(f);
+      assert.notEqual(r.status, 0, `bad=${String(bad)}: ${output(r)}`);
+      assert.match(output(r), /::error::Required check 'build'/);
+    }
+  });
   it("lets a rerun within one suite replace its earlier failure", () => {
     const f = fixture();
     const suite = (s) => ({ check_suite: { id: 10 }, ...at(s) });
