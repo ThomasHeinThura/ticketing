@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import {
@@ -15,6 +15,7 @@ import {
   rejectOwnPendingInvitation,
 } from "../../apps/api/src/invitation/repository";
 import { resolveIdentity } from "../../apps/api/src/permissions/resolve-identity";
+import { refreshWorkspaceInvitation } from "../../apps/api/src/workspace/workspace-invitation.repository";
 import { resetTestDatabase } from "./helpers/database";
 import { createWorkspaceMember, requireRow } from "./helpers/fixtures";
 
@@ -116,6 +117,36 @@ describe("invitation repository (#580)", () => {
     expect(
       await findInvitationRecipientAndStatus(recipientIdentity, "missing"),
     ).toBeUndefined();
+  });
+
+  it("refreshes an unexpired invitation using UTC wall-clock time", async () => {
+    const owner = await createWorkspaceMember({ role: "admin" });
+    const recipient = await createWorkspaceMember();
+    const invitation = await seedInvitation(
+      owner.workspace.id,
+      owner.user.id,
+      recipient.user.email,
+      { expiresAt: new Date(Date.now() + 60 * 60 * 1000) },
+    );
+
+    const refreshed = await db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL TIME ZONE 'Asia/Yangon'`);
+      const timezone = await tx.execute<{ timezone: string }>(
+        sql`SELECT current_setting('TimeZone') AS timezone`,
+      );
+      expect(timezone.rows[0]?.timezone).toBe("Asia/Yangon");
+      return refreshWorkspaceInvitation(
+        tx,
+        invitation.id,
+        new Date(Date.now() + 24 * 60 * 60 * 1000),
+        "member",
+        owner.user.id,
+        true,
+      );
+    });
+
+    expect(refreshed).toHaveLength(1);
+    expect(refreshed[0]?.id).toBe(invitation.id);
   });
 
   it("cancelPendingInvitation only matches a pending invitation (atomic against a lost race)", async () => {

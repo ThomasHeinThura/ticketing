@@ -1,6 +1,7 @@
-import { and, count, eq, gt, sql } from "drizzle-orm";
+import { and, count, eq, gt } from "drizzle-orm";
 import db, { schema } from "../database";
 import type { Executor } from "../database/executor";
+import { dbClockUtc } from "../utils/db-time";
 
 /** The workspace role named by a manager invitation, scoped to that workspace. */
 export async function findWorkspaceInvitationRole(
@@ -112,7 +113,7 @@ export async function refreshWorkspaceInvitation(
         ...(requirePending
           ? [
               eq(schema.invitationTable.status, "pending"),
-              gt(schema.invitationTable.expiresAt, sql`clock_timestamp()`),
+              gt(schema.invitationTable.expiresAt, dbClockUtc()),
             ]
           : []),
       ),

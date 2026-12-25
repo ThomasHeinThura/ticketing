@@ -5202,6 +5202,7 @@
 		"emailMismatch": "Поточна електронна адреса не збігається точно. Запит залишається очікуваним.",
 		"staleApproval": "Обліковий запис або підтвердження змінилися. Оновіть сторінку, щоб побачити поточний стан.",
 		"approvalFailed": "Не вдалося завершити підтвердження. Перевірте відомості та спробуйте ще раз.",
+		"rateLimited": "Забагато запитів. Зачекайте {{seconds}} секунд і спробуйте ще раз.",
 		"requestFreshDeactivation": "Цей запит більше не активний. Поверніться до користувачів, перевірте поточну електронну адресу облікового запису й запросіть нове підтвердження деактивації.",
 		"openUsers": "Відкрити користувачів",
 		"copy": {
@@ -5440,7 +5441,7 @@
 			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		},
 		"workspaceAccess": {
-			"rateLimited": "Too many invitations. Wait {{seconds}} seconds, then try again.",
+			"rateLimited": "Забагато запрошень. Зачекайте {{seconds}} секунд і спробуйте ще раз.",
 			"addAction": "Add workspace member",
 			"addSummary": "Add {{name}} ({{email}}) as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
 			"alreadyMember": "This user is already a workspace member. Cancel this request; no change was made.",

@@ -5166,6 +5166,7 @@
 		"emailMismatch": "Το ακριβές τρέχον email δεν ταιριάζει. Το αίτημα παραμένει σε εκκρεμότητα.",
 		"staleApproval": "Ο λογαριασμός ή η έγκριση άλλαξαν. Φορτώστε ξανά για να δείτε την τρέχουσα κατάστασή του.",
 		"approvalFailed": "Δεν ήταν δυνατή η ολοκλήρωση της έγκρισης. Επαληθεύστε τα στοιχεία σας και δοκιμάστε ξανά.",
+		"rateLimited": "Υπερβολικά πολλά αιτήματα. Περιμένετε {{seconds}} δευτερόλεπτα και δοκιμάστε ξανά.",
 		"requestFreshDeactivation": "Αυτό το αίτημα δεν είναι πλέον ενεργό. Επιστρέψτε στους Χρήστες για να ελέγξετε το τρέχον email λογαριασμού και να ζητήσετε νέα έγκριση απενεργοποίησης.",
 		"openUsers": "Άνοιγμα χρηστών",
 		"copy": {
@@ -5388,7 +5389,7 @@
 			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		},
 		"workspaceAccess": {
-			"rateLimited": "Too many invitations. Wait {{seconds}} seconds, then try again.",
+			"rateLimited": "Υπερβολικά πολλές προσκλήσεις. Περιμένετε {{seconds}} δευτερόλεπτα και δοκιμάστε ξανά.",
 			"addAction": "Add workspace member",
 			"addSummary": "Add {{name}} ({{email}}) as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
 			"alreadyMember": "This user is already a workspace member. Cancel this request; no change was made.",

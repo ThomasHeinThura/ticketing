@@ -24,6 +24,7 @@ export async function assertInviteRateLimitForUser(userId: string) {
     throw new HTTPException(429, {
       res: new Response(
         JSON.stringify({
+          code: "invitation_rate_limited",
           message: "Too many requests. Please try again later.",
         }),
         {

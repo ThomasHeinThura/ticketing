@@ -255,15 +255,16 @@ Sign-in, consent and limits are described in [API and MCP](api-and-mcp.md#remote
 ### Workspace member changes
 
 Remote OAuth exposes `add_workspace_member` and `invite_workspace_member`. Each requests a
-workspace-access change and returns `pending_human_approval` with a `pendingActionId`; it does
-not add the member, create the invitation or send email. Only the requester can open and approve
-the action in the TaskDesk web app. TaskDesk rechecks the OAuth grant, key scope and current
-workspace authority before applying it. The browser-session routes keep their immediate behavior.
+workspace-access change and returns `request_recorded` with a `pendingActionId`. This confirms
+only that TaskDesk recorded the request; it does not add the member, create the invitation or
+send email. Only the requester can open and approve the action in the TaskDesk web app. TaskDesk
+rechecks the OAuth grant, key scope and current workspace authority before applying it. The
+browser-session routes keep their immediate behavior.
 
-For a timeout, retry the same request with the same `idempotencyKey`. Use a new key for a
-different request, and poll `get_pending_action` with the returned ID for its outcome. An
-invitation email is sent only after approval, and the pending response does not include an
-acceptance link.
+Poll `get_pending_action` with the returned ID before reporting the request's state or outcome.
+For a timeout, retry the same request with the same `idempotencyKey`; use a new key for a
+different request. An invitation email is sent only after approval, and the pending response
+does not include an acceptance link.
 
 ### ChatGPT, Perplexity and claude.ai
 

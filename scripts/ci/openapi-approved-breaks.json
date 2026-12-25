@@ -1,1 +1,10 @@
-[]
+[
+	{
+		"operation": "POST /workspace/{workspaceId}/invitations",
+		"rule": "response-success-status-removed",
+		"fingerprint": "791a996efa56",
+		"pr": 1540,
+		"reason": "A Remote OAuth MCP invitation no longer takes effect at once with 201. It records a pending action and answers 202, and nothing is sent until the same person approves it in the browser. The browser session answer (200) is unchanged. The 201 was added for v2.1.0 (#1533) and was never in v2.0.0 or any published stable release.",
+		"decision": "Owner-approved 24 Dec & 25 Dec 2026: an assistant may add or invite people only with a person's approval, and the contract allowlist applies only to unreleased origin/main changes (design-and-decisions.md, 24 Dec 2026)"
+	}
+]

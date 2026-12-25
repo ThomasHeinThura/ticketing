@@ -62,7 +62,10 @@ export async function captureWorkspaceDeletionAccessForWorkspaces(
         payloadHash: row.payloadHash,
         targetVersions: row.targetVersions,
       },
-      { existingPendingAction: true },
+      {
+        existingPendingAction: true,
+        allowExpiredMcpGrantForLifecycleInvalidation: true,
+      },
     );
     snapshots.push({ row, allowedBefore: decision.allowed });
   }
@@ -102,7 +105,10 @@ export async function invalidateWorkspaceDeletionAccessLosses(
         payloadHash: row.payloadHash,
         targetVersions: row.targetVersions,
       },
-      { existingPendingAction: true },
+      {
+        existingPendingAction: true,
+        allowExpiredMcpGrantForLifecycleInvalidation: true,
+      },
     );
     if (decision.allowed) continue;
     const reason:

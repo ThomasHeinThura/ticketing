@@ -970,7 +970,7 @@ describe("pending action detail intent lifecycle", () => {
   });
 
   it.each([
-    [429, "step_up_attempt_limit", "pendingActions:stepUp.attemptLimit"],
+    [429, "step_up_attempt_limit", "pendingActions:rateLimited"],
     [403, "step_up_unavailable", "pendingActions:stepUp.proofRejected"],
     [403, "Forbidden", "pendingActions:stepUp.forbidden"],
     [409, "Pending action unavailable", "pendingActions:staleApproval"],

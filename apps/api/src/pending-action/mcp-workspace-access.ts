@@ -261,7 +261,7 @@ export async function evaluateMcpWorkspaceAccess(
   tx: PendingActionTransaction,
   input: ActionRequiredAccessInput,
   identity: ResolvedIdentity,
-  options: { readOnly?: boolean } = {},
+  options: { readOnly?: boolean; ignoreGrantDeadline?: boolean } = {},
 ): Promise<RequiredAccessDecision> {
   const isMemberAdd =
     input.action === "mcp_destructive" &&
@@ -332,8 +332,8 @@ export async function evaluateMcpWorkspaceAccess(
       grant.keyGrantId !== grant.grantId ||
       grant.revokedAt !== null ||
       !deadlines ||
-      deadlines.idleAt <= now ||
-      deadlines.absoluteAt <= now
+      (!options.ignoreGrantDeadline &&
+        (deadlines.idleAt <= now || deadlines.absoluteAt <= now))
     )
       return { allowed: false, failure: "credential", status: 403 };
   } else if (input.credentialType !== "session") {

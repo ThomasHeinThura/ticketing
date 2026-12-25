@@ -127,6 +127,8 @@ export async function evaluateActionRequiredAccess(
     apiKeyPermissions?: string | null;
     /** Existing pending actions survive natural session expiry; explicit revocation atomically invalidates them. */
     existingPendingAction?: boolean;
+    /** Let workspace lifecycle snapshots detect reach or capability loss through an expired grant. */
+    allowExpiredMcpGrantForLifecycleInvalidation?: true;
     /** Use nonlocking target/credential reads for a read-only DTO projection. */
     readOnly?: boolean;
     /** Opt-in: acquire the records project hierarchy advisory lock before project FOR SHARE. */
@@ -203,6 +205,8 @@ export async function evaluateActionRequiredAccess(
   if (mcpWorkspaceAccess)
     return evaluateMcpWorkspaceAccess(tx, input, identity, {
       readOnly: options.readOnly,
+      ignoreGrantDeadline:
+        options.allowExpiredMcpGrantForLifecycleInvalidation === true,
     });
   if (input.action === "purge")
     return evaluateHardPurgeAccess(tx, input, identity);

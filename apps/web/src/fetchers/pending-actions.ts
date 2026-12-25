@@ -43,18 +43,21 @@ export class PendingActionRefusal extends HttpError {
   }
 }
 
-/** A step-up refusal carrying an optional `Retry-After` delay on `429`. */
+/** A step-up or approval error with an optional code and `Retry-After` delay. */
 export class PendingActionStepUpError extends HttpError {
   readonly retryAfterSeconds: number | null;
+  readonly code: string | null;
 
   constructor(
     status: number,
     message: string,
     retryAfterSeconds: number | null = null,
+    code: string | null = null,
   ) {
     super(status, message);
     this.name = "PendingActionStepUpError";
     this.retryAfterSeconds = retryAfterSeconds;
+    this.code = code;
   }
 }
 
@@ -88,9 +91,7 @@ function sanitizeErrorDetail(value: unknown, fallback: string): string {
 }
 
 /**
- * Step-up refusals carry the API's code (`step_up_unavailable` for a wrong proof,
- * `step_up_attempt_limit` on `429`, `Forbidden`), which the approval UI maps to a specific
- * message; any other failure keeps the generic one.
+ * Preserve the invitation rate-limit code and Retry-After delay for approval errors.
  */
 async function ensureProofOk(response: Response, message: string) {
   if (response.ok) return;
@@ -110,13 +111,17 @@ async function ensureProofOk(response: Response, message: string) {
   }
   let rawDetail: unknown = text;
   let bodyRetryAfter: number | null = null;
+  let bodyCode: string | null = null;
   try {
     const body = JSON.parse(text) as {
+      code?: unknown;
       message?: unknown;
       detail?: unknown;
       retryAfterSeconds?: unknown;
     };
     rawDetail = body.message ?? body.detail;
+    if (body.code === "invitation_rate_limited")
+      bodyCode = "invitation_rate_limited";
     if (response.status === 429)
       bodyRetryAfter = parsePositiveRetrySeconds(body.retryAfterSeconds);
   } catch {
@@ -127,6 +132,7 @@ async function ensureProofOk(response: Response, message: string) {
     response.status,
     response.status === 403 || response.status === 429 ? detail : message,
     response.status === 429 ? (headerRetryAfter ?? bodyRetryAfter) : null,
+    bodyCode,
   );
 }
 

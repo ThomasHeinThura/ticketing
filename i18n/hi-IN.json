@@ -5166,6 +5166,7 @@
 		"emailMismatch": "मौजूदा ईमेल बिल्कुल मेल नहीं खाता। अनुरोध लंबित रहेगा।",
 		"staleApproval": "खाता या अनुमोदन बदल गया। वर्तमान स्थिति देखने के लिए फिर लोड करें।",
 		"approvalFailed": "अनुमोदन पूरा नहीं हो सका। विवरण जाँचकर फिर कोशिश करें।",
+		"rateLimited": "बहुत अधिक अनुरोध हैं। {{seconds}} सेकंड प्रतीक्षा करें, फिर दोबारा प्रयास करें।",
 		"requestFreshDeactivation": "यह अनुरोध अब सक्रिय नहीं है। Users पर लौटें, खाते का मौजूदा ईमेल जाँचें और नया निष्क्रियकरण अनुमोदन माँगें।",
 		"openUsers": "उपयोगकर्ता खोलें",
 		"copy": {
@@ -5388,7 +5389,7 @@
 			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		},
 		"workspaceAccess": {
-			"rateLimited": "Too many invitations. Wait {{seconds}} seconds, then try again.",
+			"rateLimited": "बहुत अधिक आमंत्रण हैं। {{seconds}} सेकंड प्रतीक्षा करें, फिर दोबारा प्रयास करें।",
 			"addAction": "Add workspace member",
 			"addSummary": "Add {{name}} ({{email}}) as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
 			"alreadyMember": "This user is already a workspace member. Cancel this request; no change was made.",

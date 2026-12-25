@@ -5166,6 +5166,7 @@
 		"emailMismatch": "The exact current email did not match. The request remains pending.",
 		"staleApproval": "The account or approval changed. Reload to see its current state.",
 		"approvalFailed": "Approval could not be completed. Verify your details and try again.",
+		"rateLimited": "Too many requests. Wait {{seconds}} seconds, then try again.",
 		"stepUp": {
 			"attemptLimit": "Too many fresh-authentication attempts. Wait a few minutes, then try again.",
 			"proofRejected": "That password or code was not accepted. The request remains pending.",

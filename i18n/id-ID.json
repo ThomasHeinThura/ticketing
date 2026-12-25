@@ -5149,6 +5149,7 @@
 		"emailMismatch": "Email saat ini tidak sama persis. Permintaan tetap tertunda.",
 		"staleApproval": "Akun atau persetujuan berubah. Muat ulang untuk melihat status terbaru.",
 		"approvalFailed": "Persetujuan tidak dapat diselesaikan. Periksa detail lalu coba lagi.",
+		"rateLimited": "Terlalu banyak permintaan. Tunggu {{seconds}} detik, lalu coba lagi.",
 		"requestFreshDeactivation": "Permintaan ini tidak lagi aktif. Kembali ke Pengguna, periksa email akun saat ini, lalu minta persetujuan penonaktifan baru.",
 		"openUsers": "Buka Pengguna",
 		"copy": {
@@ -5365,7 +5366,7 @@
 			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		},
 		"workspaceAccess": {
-			"rateLimited": "Too many invitations. Wait {{seconds}} seconds, then try again.",
+			"rateLimited": "Terlalu banyak undangan. Tunggu {{seconds}} detik, lalu coba lagi.",
 			"addAction": "Add workspace member",
 			"addSummary": "Add {{name}} ({{email}}) as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
 			"alreadyMember": "This user is already a workspace member. Cancel this request; no change was made.",

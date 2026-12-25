@@ -1064,7 +1064,7 @@ describe("in-place deletion approval", () => {
         "identityConnections:stepUp.sendCode (120s)",
       );
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "pendingActions:stepUp.attemptLimit",
+        "pendingActions:rateLimited",
       );
       fireEvent.click(sendButton);
       expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(1);
@@ -2161,14 +2161,30 @@ describe("in-place deletion approval", () => {
     expect(mocks.approve).not.toHaveBeenCalled();
   });
 
-  it("uses an invitation-specific rate limit message for click approval", () => {
+  it("uses invitation-specific rate-limit copy only for its quota code", () => {
+    expect(
+      approvalErrorKey(
+        new PendingActionStepUpError(
+          429,
+          "rate limited",
+          45,
+          "invitation_rate_limited",
+        ),
+        false,
+      ),
+    ).toBe("pendingActions:workspaceAccess.rateLimited");
     expect(
       approvalErrorKey(
         new PendingActionStepUpError(429, "rate limited", 45),
         false,
-        true,
       ),
-    ).toBe("pendingActions:workspaceAccess.rateLimited");
+    ).toBe("pendingActions:rateLimited");
+    expect(
+      approvalErrorKey(
+        new PendingActionStepUpError(429, "rate limited", 45),
+        false,
+      ),
+    ).toBe("pendingActions:rateLimited");
   });
 
   it.each([

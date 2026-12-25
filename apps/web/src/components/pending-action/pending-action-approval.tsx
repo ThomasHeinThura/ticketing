@@ -55,6 +55,7 @@ import {
   getOwnPendingAction,
   type OwnPendingAction,
   PendingActionRefusal,
+  PendingActionStepUpError,
   sendPendingActionEmailOtp,
 } from "@/fetchers/pending-actions";
 import { instanceUsersKey } from "@/hooks/queries/god-mode/use-instance-users";
@@ -224,7 +225,6 @@ function parseHardPurgeSummary(action: {
 export function approvalErrorKey(
   cause: unknown,
   isRegisteredTypedName: boolean,
-  isInvitation = false,
 ): string {
   if (cause instanceof PendingActionRefusal) {
     const workspaceAccessMessages: Record<string, string> = {
@@ -256,9 +256,10 @@ export function approvalErrorKey(
       ? "pendingActions:registered.nameMismatch"
       : "pendingActions:emailMismatch";
   if (status === 429)
-    return isInvitation
+    return cause instanceof PendingActionStepUpError &&
+      cause.code === "invitation_rate_limited"
       ? "pendingActions:workspaceAccess.rateLimited"
-      : "pendingActions:stepUp.attemptLimit";
+      : "pendingActions:rateLimited";
   if (status === 403)
     return cause instanceof HttpError && cause.message === "step_up_unavailable"
       ? "pendingActions:stepUp.proofRejected"
@@ -1194,8 +1195,6 @@ export function PendingActionApproval({
               approvalErrorKey(
                 cause,
                 isRegisteredTypedName || isHardPurgeTypedName,
-                isWorkspaceAccess &&
-                  action.data?.targetType === "workspace_invitation",
               ),
               {
                 seconds:
@@ -2337,7 +2336,11 @@ export function PendingActionApproval({
                                     DEFAULT_RATE_LIMIT_SECONDS,
                                 );
                                 setError(
-                                  t("pendingActions:stepUp.attemptLimit"),
+                                  t("pendingActions:rateLimited", {
+                                    seconds:
+                                      retryAfterFromError(err) ??
+                                      DEFAULT_RATE_LIMIT_SECONDS,
+                                  }),
                                 );
                               } else {
                                 setError(

@@ -688,7 +688,18 @@ const inviteWorkspaceMemberRoute = createRoute({
     409: errorResponse(
       "The target email is already a member, or already has a pending invitation and resend was not set",
     ),
-    429: errorResponse("Too many invitations from this client recently"),
+    429: {
+      description: "Too many invitations from this client recently",
+      content: {
+        "text/plain": { schema: z.string() },
+        "application/json": {
+          schema: z.object({
+            code: z.literal("invitation_rate_limited").optional(),
+            message: z.string(),
+          }),
+        },
+      },
+    },
   },
 });
 

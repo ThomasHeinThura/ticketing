@@ -20,9 +20,12 @@ import { withExplicitCredentialMutation } from "../../apps/api/src/pending-actio
 import { assertInviteRateLimitForUser } from "../../apps/api/src/utils/require-invite-rate-limit";
 import { requireSessionOnly } from "../../apps/api/src/utils/require-session-only";
 import * as invitationEmailModule from "../../apps/api/src/utils/send-workspace-invitation-email";
+import { lockWorkspaceRoleAssignment } from "../../apps/api/src/workspace/workspace-role-assignment.repository";
+import { withConfiguredAgentAuthority } from "./helpers/agent-authority";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { createWorkspaceMember } from "./helpers/fixtures";
+import { createStaffUser } from "./helpers/mcp-oauth";
 import {
   callTool,
   connect,
@@ -30,6 +33,10 @@ import {
   listToolNames,
   toolJson,
 } from "./helpers/mcp-remote";
+import {
+  captureBackendPid,
+  waitForLockBlockedBy,
+} from "./helpers/postgres-lock-wait";
 import {
   type OrganisationWorld,
   organisationWorld,
@@ -194,6 +201,18 @@ async function browserRequest(
     headers: jsonHeaders(input.idempotencyKey),
     ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
   });
+}
+
+async function patchMcpOAuthSettings(app: App, body: Record<string, unknown>) {
+  const request = withConfiguredAgentAuthority(
+    "/api/instance/mcp/oauth-settings",
+    {
+      method: "PATCH",
+      headers: jsonHeaders(),
+      body: JSON.stringify(body),
+    },
+  );
+  return app.request(request.input, request.init);
 }
 
 /** Audit rows hold a bigint sequence, which JSON cannot print. */
@@ -1065,7 +1084,13 @@ describe("Wave 3 remote OAuth MCP session exception", () => {
 
     const approval = await approvePendingAction(app, w, action.pendingActionId);
     expect(approval.status).toBe(429);
-    expect(await approval.text()).not.toContain(email);
+    const approvalText = await approval.clone().text();
+    expect(approvalText).not.toContain(email);
+    expect(JSON.parse(approvalText)).toMatchObject({
+      code: "invitation_rate_limited",
+      message: "Too many requests. Please try again later.",
+    });
+    expect(Number(approval.headers.get("Retry-After"))).toBeGreaterThan(0);
     const [storedAction] = await db
       .select({ state: schema.pendingActionTable.state })
       .from(schema.pendingActionTable)
@@ -1308,6 +1333,18 @@ describe("Wave 3 remote OAuth MCP session exception", () => {
     );
     expect(request.status).toBe(202);
     const action = (await request.json()) as { pendingActionId: string };
+    const [previousSettings] = await db
+      .select({ absoluteSec: schema.instanceSettingTable.mcpOauthAbsoluteSec })
+      .from(schema.instanceSettingTable);
+    if (!previousSettings) throw new Error("OAuth settings missing");
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ createdAt: new Date(Date.now() - 7200_000) })
+      .where(eq(schema.oauthGrantTable.id, token.grantId));
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpOauthAbsoluteSec: 3600 })
+      .where(eq(schema.instanceSettingTable.id, "singleton"));
     mockAuthenticatedSession(w.owner.user);
     const removed = await app.request(
       `/api/workspace/${w.workspaceId}/members/${w.manager.id}`,
@@ -1315,10 +1352,18 @@ describe("Wave 3 remote OAuth MCP session exception", () => {
     );
     expect(removed.status, await removed.clone().text()).toBe(200);
     const [stored] = await db
-      .select({ state: schema.pendingActionTable.state })
+      .select({
+        state: schema.pendingActionTable.state,
+        invalidationReason: schema.pendingActionTable.invalidationReason,
+      })
       .from(schema.pendingActionTable)
       .where(eq(schema.pendingActionTable.id, action.pendingActionId));
-    expect(stored?.state).toBe("invalidated");
+    // organisationWorld() grants sees_all outside syncWorkspaceAdminReach, so removing the
+    // manager's workspace_user row revokes capability first; the action must still terminate.
+    expect(stored).toEqual({
+      state: "invalidated",
+      invalidationReason: "capability_removed",
+    });
     const restored = await app.request(
       `/api/workspace/${w.workspaceId}/members`,
       {
@@ -1328,6 +1373,10 @@ describe("Wave 3 remote OAuth MCP session exception", () => {
       },
     );
     expect(restored.status, await restored.clone().text()).toBe(200);
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpOauthAbsoluteSec: previousSettings.absoluteSec })
+      .where(eq(schema.instanceSettingTable.id, "singleton"));
     const approval = await approvePendingAction(app, w, action.pendingActionId);
     expect(approval.status).toBe(409);
     const members = await db
@@ -1376,6 +1425,112 @@ describe("Wave 3 remote OAuth MCP session exception", () => {
       );
     expect(members).toHaveLength(0);
   });
+
+  it.each([
+    { capField: "absoluteSec" },
+    { capField: "refreshIdleSec" },
+  ] as const)(
+    "serializes a $capField patch with approval waiting on the workspace lock",
+    async ({ capField }) => {
+      const w = await organisationWorld();
+      const { app } = createApp();
+      const token = await connectManager(app, w);
+      const target = await memberTarget();
+      const request = await postMemberDirect(
+        app,
+        token.grantId,
+        w.workspaceId,
+        target.id,
+      );
+      expect(request.status).toBe(202);
+      const action = (await request.json()) as { pendingActionId: string };
+      const capColumn =
+        capField === "absoluteSec"
+          ? schema.instanceSettingTable.mcpOauthAbsoluteSec
+          : schema.instanceSettingTable.mcpOauthRefreshIdleSec;
+      const [previousSettings] = await db
+        .select({ cap: capColumn })
+        .from(schema.instanceSettingTable);
+      if (!previousSettings) throw new Error("OAuth settings missing");
+      const expiredAt = new Date(Date.now() - 7200_000);
+      await db
+        .update(schema.oauthGrantTable)
+        .set({ createdAt: expiredAt, lastUsedAt: expiredAt })
+        .where(eq(schema.oauthGrantTable.id, token.grantId));
+
+      let releaseWorkspaceLock!: () => void;
+      const workspaceLockGate = new Promise<void>((resolve) => {
+        releaseWorkspaceLock = resolve;
+      });
+      let workspaceLockAcquired!: () => void;
+      const workspaceLockReady = new Promise<void>((resolve) => {
+        workspaceLockAcquired = resolve;
+      });
+      let workspaceLockPid: number | undefined;
+      const heldWorkspaceLock = db.transaction(async (tx) => {
+        await lockWorkspaceRoleAssignment(tx, w.workspaceId);
+        workspaceLockPid = await captureBackendPid(tx);
+        workspaceLockAcquired();
+        await workspaceLockGate;
+      });
+      await workspaceLockReady;
+
+      let approvalRequest: Promise<Response> | undefined;
+      let capPatchRequest: Promise<Response> | undefined;
+      try {
+        if (workspaceLockPid === undefined)
+          throw new Error("Workspace lock backend pid missing");
+        const approvalPromise = approvePendingAction(
+          app,
+          w,
+          action.pendingActionId,
+        );
+        approvalRequest = approvalPromise;
+        const approvalPid = await waitForLockBlockedBy(workspaceLockPid, {
+          timeoutMs: 3000,
+        });
+        const admin = await createStaffUser("admin");
+        mockAuthenticatedSession(admin.user);
+        const capPatchPromise = patchMcpOAuthSettings(app, {
+          [capField]: 3600,
+        });
+        capPatchRequest = capPatchPromise;
+        await waitForLockBlockedBy(approvalPid, { timeoutMs: 3000 });
+
+        const [beforeRelease] = await db
+          .select({ cap: capColumn })
+          .from(schema.instanceSettingTable);
+        expect(beforeRelease?.cap).toBe(previousSettings.cap);
+
+        releaseWorkspaceLock();
+        const [approval, capPatch] = await Promise.all([
+          approvalPromise,
+          capPatchPromise,
+        ]);
+        expect(approval.status, await approval.clone().text()).toBe(200);
+        expect(capPatch.status, await capPatch.clone().text()).toBe(200);
+        const [afterPatch] = await db
+          .select({ cap: capColumn })
+          .from(schema.instanceSettingTable);
+        expect(afterPatch?.cap).toBe(3600);
+        const members = await db
+          .select({ userId: schema.workspaceUserTable.userId })
+          .from(schema.workspaceUserTable)
+          .where(
+            and(
+              eq(schema.workspaceUserTable.workspaceId, w.workspaceId),
+              eq(schema.workspaceUserTable.userId, target.id),
+            ),
+          );
+        expect(members).toHaveLength(1);
+      } finally {
+        releaseWorkspaceLock();
+        await heldWorkspaceLock;
+        if (approvalRequest) await approvalRequest.catch(() => undefined);
+        if (capPatchRequest) await capPatchRequest.catch(() => undefined);
+      }
+    },
+  );
 
   it("refuses a resend after the approved invitation is cancelled", async () => {
     const w = await organisationWorld();

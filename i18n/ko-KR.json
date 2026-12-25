@@ -5149,6 +5149,7 @@
 		"emailMismatch": "현재 정확한 이메일이 일치하지 않습니다. 요청은 대기 상태로 유지됩니다.",
 		"staleApproval": "계정 또는 승인이 변경되었습니다. 다시 불러와 현재 상태를 확인하세요.",
 		"approvalFailed": "승인을 완료하지 못했습니다. 세부 정보를 확인하고 다시 시도하세요.",
+		"rateLimited": "요청이 너무 많습니다. {{seconds}}초 기다린 후 다시 시도하세요.",
 		"requestFreshDeactivation": "이 요청은 더 이상 활성 상태가 아닙니다. 사용자로 돌아가 현재 계정 이메일을 확인하고 새 비활성화 승인을 요청하세요.",
 		"openUsers": "사용자 열기",
 		"copy": {
@@ -5365,7 +5366,7 @@
 			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		},
 		"workspaceAccess": {
-			"rateLimited": "Too many invitations. Wait {{seconds}} seconds, then try again.",
+			"rateLimited": "초대가 너무 많습니다. {{seconds}}초 기다린 후 다시 시도하세요.",
 			"addAction": "Add workspace member",
 			"addSummary": "Add {{name}} ({{email}}) as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
 			"alreadyMember": "This user is already a workspace member. Cancel this request; no change was made.",

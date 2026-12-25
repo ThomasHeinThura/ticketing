@@ -142,6 +142,29 @@ describe("approveOwnPendingAction", () => {
 
 it("preserves the invitation approval retry delay", async () => {
   mocks.approvePost.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        code: "invitation_rate_limited",
+        message: "Too many requests. Please try again later.",
+      }),
+      {
+        status: 429,
+        headers: { "Retry-After": "45" },
+      },
+    ),
+  );
+  const error = await approveOwnPendingAction({ id: "pa-1" }).catch(
+    (cause) => cause,
+  );
+  expect(error).toBeInstanceOf(PendingActionStepUpError);
+  expect(error).toMatchObject({
+    code: "invitation_rate_limited",
+    retryAfterSeconds: 45,
+  });
+});
+
+it("preserves the retry delay for other rate-limited approvals", async () => {
+  mocks.approvePost.mockResolvedValueOnce(
     new Response(JSON.stringify({ message: "rate limited" }), {
       status: 429,
       headers: { "Retry-After": "45" },
@@ -151,7 +174,7 @@ it("preserves the invitation approval retry delay", async () => {
     (cause) => cause,
   );
   expect(error).toBeInstanceOf(PendingActionStepUpError);
-  expect(error.retryAfterSeconds).toBe(45);
+  expect(error).toMatchObject({ code: null, retryAfterSeconds: 45 });
 });
 
 describe("approveOwnPendingAction role refusals", () => {

@@ -5166,6 +5166,7 @@
 		"emailMismatch": "Email hiện tại không khớp chính xác. Yêu cầu vẫn đang chờ.",
 		"staleApproval": "Tài khoản hoặc phê duyệt đã thay đổi. Tải lại để xem trạng thái hiện tại.",
 		"approvalFailed": "Không thể hoàn tất phê duyệt. Xác minh thông tin và thử lại.",
+		"rateLimited": "Quá nhiều yêu cầu. Hãy đợi {{seconds}} giây rồi thử lại.",
 		"requestFreshDeactivation": "Yêu cầu này không còn hoạt động. Quay lại Người dùng để kiểm tra email tài khoản hiện tại và yêu cầu phê duyệt vô hiệu hóa mới.",
 		"openUsers": "Mở Người dùng",
 		"copy": {
@@ -5388,7 +5389,7 @@
 			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		},
 		"workspaceAccess": {
-			"rateLimited": "Too many invitations. Wait {{seconds}} seconds, then try again.",
+			"rateLimited": "Quá nhiều lời mời. Hãy đợi {{seconds}} giây rồi thử lại.",
 			"addAction": "Add workspace member",
 			"addSummary": "Add {{name}} ({{email}}) as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
 			"alreadyMember": "This user is already a workspace member. Cancel this request; no change was made.",

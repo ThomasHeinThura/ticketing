@@ -163,6 +163,10 @@ const approvePendingActionRoute = createRoute({
     403: errorResponse("Current authority or PA-15 proof is unavailable"),
     404: errorResponse("Pending action not found"),
     409: errorResponse("Pending action is stale, terminal, or unsupported"),
+    429: jsonResponse(
+      "Approval is rate limited; retry after the returned delay",
+      z.object({ code: z.string().optional(), message: z.string() }),
+    ),
   },
 });
 

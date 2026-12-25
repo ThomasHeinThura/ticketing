@@ -5,9 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  evaluateApprovedBreaksAgainstRelease,
   githubRepositoryFromOrigin,
   hasStableV2Release,
   isMissingBaseFileError,
+  latestStableV2ReleaseTag,
   oasdiffAssetFor,
   oasdiffExitError,
   parseApprovedBreaks,
@@ -19,8 +21,10 @@ import {
   readBaseApprovedBreaks,
   readBaseApprovedRedoclyFindings,
   readGitFile,
+  readReleaseOpenApiSpec,
   redoclyApprovedFindingIdentity,
   stableV2ReleaseExists,
+  stableV2ReleaseTag,
   unapprovedProblems,
 } from "./test-contract.mjs";
 
@@ -370,6 +374,121 @@ test("empty release pages yield no stable release; malformed metadata fails clos
   assert.throws(() => hasStableV2Release("v2.0.0\tfalse\tnull\n"), /malformed/);
   assert.throws(() => hasStableV2Release("null\tfalse\tfalse\n"), /malformed/);
   assert.throws(() => hasStableV2Release("\tfalse\tfalse\n"), /malformed/);
+});
+
+test("latestStableV2ReleaseTag picks the highest published v2+ semver tag", () => {
+  assert.equal(
+    latestStableV2ReleaseTag(
+      [
+        "v1.9.9\tfalse\tfalse",
+        "v2.0.0\tfalse\tfalse",
+        "v2.10.0\tfalse\ttrue",
+        "v2.3.0\ttrue\tfalse",
+        "v2.1.2\tfalse\tfalse",
+        "v2.1.10\tfalse\tfalse",
+        "v2.2.0-rc.1\tfalse\tfalse",
+      ].join("\n"),
+    ),
+    "v2.1.10",
+  );
+  assert.equal(latestStableV2ReleaseTag("v1.9.9\tfalse\tfalse\n"), null);
+});
+
+test("stableV2ReleaseTag returns both the repository and selected release tag", async () => {
+  const runner = (command) =>
+    command === "git"
+      ? { status: 0, stdout: "https://github.com/owner/repo", stderr: "" }
+      : { status: 0, stdout: "v2.0.0\tfalse\tfalse\n", stderr: "" };
+  assert.deepEqual(await stableV2ReleaseTag(runner), {
+    repository: "owner/repo",
+    tag: "v2.0.0",
+  });
+});
+
+test("readReleaseOpenApiSpec falls back to gh api when the tag is absent locally and fails closed on errors", async () => {
+  assert.equal(
+    await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitReader: async () => ({
+        status: 0,
+        stdout: '{"openapi":"3.1.0"}',
+        stderr: "",
+      }),
+      runner: () => {
+        throw new Error("gh should not run when local tag exists");
+      },
+    }),
+    '{"openapi":"3.1.0"}',
+  );
+  const ghCalls = [];
+  assert.equal(
+    await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitReader: async () => ({
+        status: 128,
+        stdout: "",
+        stderr: "fatal: invalid object name 'v2.0.0'",
+      }),
+      runner: (command, args) => {
+        ghCalls.push([command, args]);
+        return { status: 0, stdout: '{"openapi":"3.1.0"}', stderr: "" };
+      },
+    }),
+    '{"openapi":"3.1.0"}',
+  );
+  assert.equal(ghCalls.length, 1);
+  assert.equal(ghCalls[0][0], "gh");
+  await assert.rejects(
+    () =>
+      readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+        gitReader: async () => ({
+          status: 128,
+          stdout: "",
+          stderr: "fatal: invalid object name 'v2.0.0'",
+        }),
+        runner: () => ({ status: 1, stdout: "", stderr: "not found" }),
+      }),
+    /could not fetch/,
+  );
+  await assert.rejects(
+    () =>
+      readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+        gitReader: async () => ({
+          status: 128,
+          stdout: "",
+          stderr: "fatal: corrupt object database",
+        }),
+        runner: () => ({
+          status: 0,
+          stdout: '{"openapi":"3.1.0"}',
+          stderr: "",
+        }),
+      }),
+    /could not read/,
+  );
+});
+
+test("evaluateApprovedBreaksAgainstRelease blocks shipped breaks and allows unreleased-only entries", () => {
+  assert.equal(
+    evaluateApprovedBreaksAgainstRelease({
+      approvedBreaksCount: 1,
+      releaseTag: "v2.0.0",
+      releaseFindings: [],
+    }),
+    null,
+  );
+  const blocked = evaluateApprovedBreaksAgainstRelease({
+    approvedBreaksCount: 1,
+    releaseTag: "v2.0.0",
+    releaseFindings: [
+      {
+        operation: "POST /workspace/{workspaceId}/invitations",
+        rule: "response-success-status-removed",
+        fingerprint: "791a996efa56",
+        raw: { text: "removed 201" },
+      },
+    ],
+  });
+  assert.match(blocked ?? "", /breaks published stable release v2\.0\.0/);
+  assert.match(blocked ?? "", /response-success-status-removed/);
 });
 
 test("stableV2ReleaseExists uses the origin repository and paginated releases endpoint", async () => {

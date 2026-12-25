@@ -5166,6 +5166,7 @@
 		"emailMismatch": "Die genaue aktuelle E-Mail-Adresse stimmt nicht überein. Die Anfrage bleibt ausstehend.",
 		"staleApproval": "Das Konto oder die Genehmigung wurde geändert. Laden Sie neu, um den aktuellen Status anzuzeigen.",
 		"approvalFailed": "Genehmigung konnte nicht abgeschlossen werden. Überprüfe deine Angaben und versuche es erneut.",
+		"rateLimited": "Zu viele Anfragen. Warte {{seconds}} Sekunden und versuche es erneut.",
 		"requestFreshDeactivation": "Diese Anfrage ist nicht mehr aktiv. Kehren Sie zu den Benutzern zurück, um die E-Mail-Adresse des aktuellen Kontos zu überprüfen und eine neue Deaktivierungsgenehmigung anzufordern.",
 		"openUsers": "Benutzer öffnen",
 		"copy": {
@@ -5388,7 +5389,7 @@
 			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		},
 		"workspaceAccess": {
-			"rateLimited": "Too many invitations. Wait {{seconds}} seconds, then try again.",
+			"rateLimited": "Zu viele Einladungen. Warte {{seconds}} Sekunden und versuche es erneut.",
 			"addAction": "Add workspace member",
 			"addSummary": "Add {{name}} ({{email}}) as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
 			"alreadyMember": "This user is already a workspace member. Cancel this request; no change was made.",

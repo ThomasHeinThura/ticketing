@@ -438,9 +438,9 @@ export function githubRepositoryFromOrigin(remoteUrl) {
   return `${match[1]}/${match[2]}`;
 }
 
-/** Parse complete `gh api --paginate --jq` TSV output; malformed records fail closed. */
-export function hasStableV2Release(output) {
+function parseReleaseMetadata(output) {
   const lines = output.split("\n").filter((line) => line !== "");
+  const parsed = [];
   for (const line of lines) {
     const fields = line.split("\t");
     if (
@@ -454,28 +454,52 @@ export function hasStableV2Release(output) {
         "GitHub release metadata was malformed; refusing to classify stable v2 releases",
       );
     }
+    parsed.push({ tag: fields[0], draft: fields[1], prerelease: fields[2] });
   }
-  return lines.some((line) => {
-    const [tag, draft, prerelease] = line.split("\t");
+  return parsed;
+}
+
+/** Return the highest published non-draft, non-prerelease v2+ semver tag, or null. */
+export function latestStableV2ReleaseTag(output) {
+  const candidates = [];
+  for (const { tag, draft, prerelease } of parseReleaseMetadata(output)) {
     const versionMatch = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(tag);
-    return (
-      draft === "false" &&
-      prerelease === "false" &&
-      versionMatch !== null &&
-      Number.parseInt(versionMatch[1], 10) >= 2
-    );
+    if (draft !== "false" || prerelease !== "false" || versionMatch === null)
+      continue;
+    const major = Number.parseInt(versionMatch[1], 10);
+    if (major < 2) continue;
+    candidates.push({
+      tag,
+      parts: [
+        major,
+        Number.parseInt(versionMatch[2], 10),
+        Number.parseInt(versionMatch[3], 10),
+      ],
+    });
+  }
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => {
+    for (let i = 0; i < 3; i += 1) {
+      if (a.parts[i] !== b.parts[i]) return b.parts[i] - a.parts[i];
+    }
+    return a.tag.startsWith("v") ? -1 : b.tag.startsWith("v") ? 1 : 0;
   });
+  return candidates[0].tag;
+}
+
+/** Parse complete `gh api --paginate --jq` TSV output; malformed records fail closed. */
+export function hasStableV2Release(output) {
+  return latestStableV2ReleaseTag(output) !== null;
 }
 
 /**
- * Classify stable releases using all live, paginated GitHub release metadata. Git tags
- * alone cannot distinguish a stable-shaped prerelease (for example v2.0.1 with
- * prerelease=true). Both git and gh failures, non-GitHub origins, and malformed metadata
- * fail closed. The caller supplies the runner so tests exercise the actual command path.
+ * Look up the repository and highest published stable v2+ release tag via paginated GitHub
+ * release metadata. Both git and gh failures, non-GitHub origins, and malformed metadata
+ * fail closed.
  *
  * @param {(command: string, args: string[]) => { status: number|null, stdout: string, stderr: string }} runner
  */
-export async function stableV2ReleaseExists(runner) {
+export async function stableV2ReleaseTag(runner) {
   let remote;
   try {
     remote = runner("git", ["remote", "get-url", "origin"]);
@@ -515,7 +539,97 @@ export async function stableV2ReleaseExists(runner) {
       `paginated GitHub release lookup failed (exit ${result.status ?? "unknown"}); refusing to guess. ${result.stderr ?? ""}`,
     );
   }
-  return hasStableV2Release(result.stdout);
+  return { repository, tag: latestStableV2ReleaseTag(result.stdout) };
+}
+
+/**
+ * Classify stable releases using all live, paginated GitHub release metadata. Git tags
+ * alone cannot distinguish a stable-shaped prerelease (for example v2.0.1 with
+ * prerelease=true).
+ *
+ * @param {(command: string, args: string[]) => { status: number|null, stdout: string, stderr: string }} runner
+ */
+export async function stableV2ReleaseExists(runner) {
+  return (await stableV2ReleaseTag(runner)).tag !== null;
+}
+
+/**
+ * Read `tests/api-contract/openapi.json` from a published stable release tag, failing closed
+ * if neither the local Git tag nor GitHub's contents endpoint returns the document.
+ */
+export async function readReleaseOpenApiSpec(
+  repository,
+  tag,
+  { gitReader = readGitFile, runner = run } = {},
+) {
+  const local = await gitReader(tag, contract);
+  if (
+    local.status === 0 &&
+    typeof local.stdout === "string" &&
+    local.stdout !== ""
+  ) {
+    return local.stdout;
+  }
+  const missingTag =
+    /unknown revision|invalid object name|bad revision|ambiguous argument/i.test(
+      local.stderr ?? "",
+    );
+  if (!missingTag) {
+    throw new Error(
+      `could not read ${contract} at release tag ${tag} (git show exited ${local.status ?? "unknown"}); refusing to allowlist breaking changes. ${local.stderr ?? ""}`,
+    );
+  }
+  let remote;
+  try {
+    remote = runner(
+      "gh",
+      [
+        "api",
+        "--hostname",
+        "github.com",
+        "-H",
+        "Accept: application/vnd.github.raw+json",
+        `repos/${repository}/contents/${contract}?ref=${encodeURIComponent(tag)}`,
+      ],
+      { maxBuffer: 64 * 1024 * 1024 },
+    );
+  } catch (error) {
+    throw new Error(
+      `could not fetch ${contract} at release tag ${tag} from GitHub: ${error.message}`,
+    );
+  }
+  if (
+    remote.status !== 0 ||
+    typeof remote.stdout !== "string" ||
+    remote.stdout.trim() === ""
+  ) {
+    throw new Error(
+      `could not fetch ${contract} at release tag ${tag} (gh api exited ${remote.status ?? "unknown"}); refusing to allowlist breaking changes. ${remote.stderr ?? ""}`,
+    );
+  }
+  return remote.stdout;
+}
+
+/** Block any allowlist entry when the change breaks the latest published stable v2+ release. */
+export function evaluateApprovedBreaksAgainstRelease({
+  approvedBreaksCount,
+  releaseTag,
+  releaseFindings,
+}) {
+  if (approvedBreaksCount === 0 || releaseFindings.length === 0) return null;
+  const details = releaseFindings
+    .map(
+      (finding) =>
+        `- ${finding.rule} ${finding.operation}: ${finding.raw?.text ?? ""}`,
+    )
+    .join("\n");
+  return (
+    `${approvedBreaksPath} has ${approvedBreaksCount} entry(ies) and this change breaks ` +
+    `published stable release ${releaseTag}. docs/01-architecture/api-design.md's ` +
+    "Versioning section requires a new path segment for any breaking change against a " +
+    "shipped v2.0.0+ release, not an allowlist entry:\n" +
+    details
+  );
 }
 
 /**
@@ -986,27 +1100,16 @@ async function main() {
     return;
   }
 
+  let stableRelease = null;
   if (approvedBreaks.length > 0) {
-    let stableV2Released;
     try {
-      stableV2Released = await stableV2ReleaseExists((command, args) =>
+      stableRelease = await stableV2ReleaseTag((command, args) =>
         // Pagination can exceed spawnSync's 1 MiB default. Preserve the full response up to
         // this bounded ceiling; overflow raises an error and fails the classifier closed.
         run(command, args, { maxBuffer: 16 * 1024 * 1024 }),
       );
     } catch (error) {
       process.stderr.write(`${error.message}\n`);
-      process.exitCode = 1;
-      return;
-    }
-    if (stableV2Released) {
-      process.stderr.write(
-        `${approvedBreaksPath} has ${approvedBreaks.length} entry(ies) but a stable v2.0.0+ ` +
-          "release tag already exists on origin. docs/01-architecture/api-design.md's " +
-          "Versioning section requires a new path segment for a breaking change from the " +
-          "first stable v2.0.0 (or later) release tag on, not an allowlist entry — empty " +
-          "the file and version the breaking route instead.\n",
-      );
       process.exitCode = 1;
       return;
     }
@@ -1036,6 +1139,69 @@ async function main() {
 
   const { binary, tempDir } = await getOasdiff();
   try {
+    if (stableRelease?.tag) {
+      // Allowlist entries may only waive breaking changes to unreleased origin/main additions,
+      // never a breaking change against the latest published stable v2.0.0+ release.
+      let releaseSpecText;
+      try {
+        releaseSpecText = await readReleaseOpenApiSpec(
+          stableRelease.repository,
+          stableRelease.tag,
+        );
+      } catch (error) {
+        process.stderr.write(`${error.message}\n`);
+        process.exitCode = 1;
+        return;
+      }
+      const releaseSpecPath = path.join(tempDir, "stable-release-openapi.json");
+      await fs.writeFile(releaseSpecPath, releaseSpecText, "utf8");
+      const releaseBreaking = run(binary, [
+        "breaking",
+        "--fail-on",
+        "WARN",
+        "--format",
+        "json",
+        releaseSpecPath,
+        contract,
+      ]);
+      let releaseFindings;
+      try {
+        releaseFindings = parseOasdiffBreakingJson(releaseBreaking.stdout);
+      } catch (error) {
+        process.stderr.write(
+          `oasdiff stable-release check failed closed: ${error.message}\n`,
+        );
+        if (releaseBreaking.stderr)
+          process.stderr.write(releaseBreaking.stderr);
+        process.exitCode = 1;
+        return;
+      }
+      const releaseExitError = oasdiffExitError(
+        releaseBreaking.status,
+        releaseFindings.length,
+      );
+      if (releaseExitError) {
+        process.stderr.write(`${releaseExitError}\n`);
+        if (releaseBreaking.stderr)
+          process.stderr.write(releaseBreaking.stderr);
+        process.exitCode = 1;
+        return;
+      }
+      const releaseError = evaluateApprovedBreaksAgainstRelease({
+        approvedBreaksCount: approvedBreaks.length,
+        releaseTag: stableRelease.tag,
+        releaseFindings,
+      });
+      if (releaseError) {
+        process.stderr.write(`${releaseError}\n`);
+        process.exitCode = 1;
+        return;
+      }
+      process.stdout.write(
+        `oasdiff: 0 breaking changes against stable release ${stableRelease.tag}; checking origin/main against ${approvedBreaksPath}.\n`,
+      );
+    }
+
     const breaking = run(binary, [
       "breaking",
       "--fail-on",

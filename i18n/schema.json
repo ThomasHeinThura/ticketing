@@ -21077,6 +21077,9 @@
 				"approvalFailed": {
 					"type": "string"
 				},
+				"rateLimited": {
+					"type": "string"
+				},
 				"stepUp": {
 					"type": "object",
 					"additionalProperties": false,
@@ -22474,6 +22477,7 @@
 				"emailMismatch",
 				"staleApproval",
 				"approvalFailed",
+				"rateLimited",
 				"stepUp",
 				"dialog",
 				"requestFreshDeactivation",

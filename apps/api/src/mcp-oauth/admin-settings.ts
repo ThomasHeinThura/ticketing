@@ -2,7 +2,10 @@ import { HTTPException } from "hono/http-exception";
 import { requestAuditActor } from "../audit/controllers/audit-read-common";
 import db from "../database";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
-import { reportPendingActionAuditFailures } from "../pending-action/lifecycle-invalidation";
+import {
+  lockPendingActionLifecycle,
+  reportPendingActionAuditFailures,
+} from "../pending-action/lifecycle-invalidation";
 import { mcpFeatureEnabled } from "../utils/mcp-feature-enabled";
 import { requireAdmin } from "./admin";
 import { auditMcpOAuth, notifyAuditFailure } from "./audit";
@@ -196,6 +199,13 @@ export const mcpOAuthSettingsApi = apiRouter()
     const result = await db.transaction(async (tx) => {
       // Read under the exclusive lock so the audit before-snapshot cannot be stale.
       const previous = await lockMcpOAuthSettings(tx, "update");
+      if (
+        (body.refreshIdleSec !== undefined &&
+          body.refreshIdleSec !== previous.refreshIdleSec) ||
+        (body.absoluteSec !== undefined &&
+          body.absoluteSec !== previous.absoluteSec)
+      )
+        await lockPendingActionLifecycle(tx);
       await updateMcpOAuthSettingsRow(tx, {
         ...body,
         allowedOrigins,

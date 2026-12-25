@@ -5166,6 +5166,7 @@
 		"emailMismatch": "Geçerli e-posta tam olarak eşleşmedi. İstek beklemede kalıyor.",
 		"staleApproval": "Hesap veya onay değişti. Geçerli durumunu görmek için yenileyin.",
 		"approvalFailed": "Onay tamamlanamadı. Bilgilerinizi doğrulayıp tekrar deneyin.",
+		"rateLimited": "Çok fazla istek var. {{seconds}} saniye bekleyip tekrar deneyin.",
 		"requestFreshDeactivation": "Bu istek artık etkin değil. Kullanıcılara dönün, geçerli hesap e-postasını kontrol edin ve yeni bir devre dışı bırakma onayı isteyin.",
 		"openUsers": "Kullanıcıları aç",
 		"copy": {
@@ -5388,7 +5389,7 @@
 			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		},
 		"workspaceAccess": {
-			"rateLimited": "Too many invitations. Wait {{seconds}} seconds, then try again.",
+			"rateLimited": "Çok fazla davet var. {{seconds}} saniye bekleyip tekrar deneyin.",
 			"addAction": "Add workspace member",
 			"addSummary": "Add {{name}} ({{email}}) as {{role}} in {{workspace}}. Nothing changes until you approve; TaskDesk checks the original MCP connection and current workspace access again.",
 			"alreadyMember": "This user is already a workspace member. Cancel this request; no change was made.",
