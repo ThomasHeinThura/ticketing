@@ -1,16 +1,17 @@
 # Roadmap — linear backlog
 
-**Current (25 Dec 2026).** **`v2.1.0` is released and deployed** from `4477151d1` (Release run `51800159924`, signed multi-arch digest `sha256:d1fe081c4046072749d4c87194aef1531da72b4b1208ccb80370f6cd2339d95d`). It includes `#1530`–`#1537` and the three approved 24 Dec decision PRs ([decisions](technical/design-and-decisions.md#decisions-2026-12-24), [audit report](archive/reports/decision-audit-2026-12-24.md)):
+**Current (25 Dec 2026).** **`v2.1.1` is released and deployed** from `f75162823` (Release run `51815267508`, signed multi-arch digest `sha256:bd091a416dab50810df54538402648cc6b23f915569121f1f5493833747e2c3d`). It is a zero-migration hotfix on top of `v2.1.0` (`4477151d1`, Release run `51800159924`, signed multi-arch digest `sha256:d1fe081c4046072749d4c87194aef1531da72b4b1208ccb80370f6cd2339d95d`, [decisions](technical/design-and-decisions.md#decisions-2026-12-24), [audit report](archive/reports/decision-audit-2026-12-24.md)):
 
 | PR | Branch | Change |
 | --- | --- | --- |
+| `#1542` (`f75162823`) | `fix/entra-sso-step-up-iat-window` | Accept Microsoft Entra ID backdated `iat` (`-6 min` window) and stale `auth_time` fallback on `prompt=select_account` SSO step-up while keeping strict `auth_time` checks for legacy proofs |
 | `#1538` (`c556ec585`) | `fix/v2.1.0-decision-changes` | Calendars without SLA, private milestones, a working import switch, public replies on shared tickets, no signature bypass, the inbox speed test, and corrected documents |
 | `#1539` (`e80def0fc`) | `fix/step-up-default-on` | Identity confirmation on and locked by default, with a protected switch (migration `0268`) |
 | `#1540` (`4477151d1`) | `fix/mcp-invite-approval` | A person approves before an AI assistant adds or invites anyone |
 
-Local SIT `pnpm test:release` passed, Technexus UAT passed `125/125` smoke plus `26/26` browser/security/isolation checks and live Entra/SMTP verification, and Production upgraded to the exact same signed digest after a verified maintenance backup, off-server copy, and isolated upgrade rehearsal (post-upgrade read-only checks `17/17`). See [status](status.md) for the summary.
+Technexus UAT passed `125/125` smoke plus `26/26` browser/security/isolation checks on signed `v2.1.1`, and Production upgraded to the exact same signed digest after a fresh verified maintenance backup and off-server copy (exact count parity, `migrations=269`, read-only checks `17/17`). See [status](status.md) for the summary.
 
-The merged PRs are:
+The `v2.1.0` feature PRs merged earlier are:
 - PR 1 `#1530` (`266a09196`): P0 email notification parity and audited backlog fence; import `finish` lifecycle and date validation; HTTP attribution split; WebSocket reconnect and limit fixes; CSP diagnostics; and God Mode Health 6 anomaly detectors with loop-free structured alerting.
 - PR 2 `#1531` (`92b691c99`): canonical four-shell single-scroll-owner contract, `<Table>` scroll cues and `SplitView`, layout AST gates (`L1–L4, L6–L7`), geometry suite, and G8 visual refresh.
 - PR 3 `#1532` (`0d7c12f3a`): timezone-aware overdue rules (`00:00` next day in `instance_setting.timezone`, DST-safe), additive `GET /api/config` `timezone`, cancelled-aware project lifecycle progress and status, and due-date picker alignment.
@@ -20,7 +21,7 @@ The merged PRs are:
 
 - PR 7 `#1536` (`839efbb3d`): the Project Timeline redesign with workflow-state bars, milestone row, and URL `scale`; a bounded, reach-filtered Workspace Timeline API and lazy UI with cursor pagination, swim-lanes, milestones, and `feature.timeline` gating; this documentation sync; and the read-only data report at `apps/api/scripts/report-v2-1-data.ts`.
 
-The data report lists import runs left `running` and work items whose start is after their due date; it never writes, and corrections go through the audited APIs. Any Production database write requires a separate dry-run report and Thomas's explicit approval after the `v2.1.0` deployment. Final signed `v2.1.0` GHCR image verification and the full Local SIT browser matrix using `deploy/compose.testing.yml` run before UAT. Technexus UAT and Production deployments wait for Thomas's explicit sign-off.
+The data report lists import runs left `running` and work items whose start is after their due date; it never writes, and corrections go through the audited APIs. Any Production database write requires a separate dry-run report and Thomas's explicit approval.
 
 **Found by the `v2.1.0` audits and reviews and left for after the release:**
 

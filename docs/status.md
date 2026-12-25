@@ -1,19 +1,21 @@
 # Current status
 
-**Current (25 Dec 2026).** **`v2.1.0` is released and deployed** from `4477151d1` (Release run `51800159924`, signed multi-arch digest `sha256:d1fe081c4046072749d4c87194aef1531da72b4b1208ccb80370f6cd2339d95d`, `cosign verify` and `gh attestation verify` passed). It includes the seven `v2.1.0` PRs (`#1530`–`#1536`), the release-audit fixes (`#1537`), and the three approved 24 Dec decision PRs ([decisions](technical/design-and-decisions.md#decisions-2026-12-24), [audit report](archive/reports/decision-audit-2026-12-24.md)):
+**Current (25 Dec 2026).** **`v2.1.1` is released and deployed** from `f75162823` (Release run `51815267508`, signed multi-arch digest `sha256:bd091a416dab50810df54538402648cc6b23f915569121f1f5493833747e2c3d`, `cosign verify` and `gh attestation verify` passed). It is a hotfix on top of `v2.1.0` (`4477151d1`, Release run `51800159924`, signed multi-arch digest `sha256:d1fe081c4046072749d4c87194aef1531da72b4b1208ccb80370f6cd2339d95d`, zero new DB migrations) containing:
 
 | PR | Branch | Change |
 | --- | --- | --- |
+| `#1542` (`f75162823`) | `fix/entra-sso-step-up-iat-window` | Accept Microsoft Entra ID backdated `iat` (`-6 min` window) and stale `auth_time` fallback on `prompt=select_account` SSO step-up while keeping strict `auth_time` checks for legacy proofs |
 | `#1538` (`c556ec585`) | `fix/v2.1.0-decision-changes` | Calendars without SLA, private milestones, a working import switch, public replies on shared tickets, no signature bypass, the inbox speed test, and corrected documents |
 | `#1539` (`e80def0fc`) | `fix/step-up-default-on` | Identity confirmation on and locked by default, with a protected switch (migration `0268`) |
 | `#1540` (`4477151d1`) | `fix/mcp-invite-approval` | A person approves before an AI assistant adds or invites anyone |
 
-Verification completed before and after release:
-- **Local SIT (`deploy/compose.testing.yml`):** `pnpm test:release` passed (`101/101` release smoke, `11/11` persisted `e2e-sit/release-*` journeys / `19/19` tests, `18/18` permission test files / `138/138` tests).
-- **Technexus UAT:** Upgraded to signed `v2.1.0` (`sha256:d1fe081c4046072749d4c87194aef1531da72b4b1208ccb80370f6cd2339d95d`); `release-smoke.mjs` passed `125/125`, browser/security/isolation checks passed `26/26` (desktop/mobile light/dark, `feature.security_confirmation` default-on locked, unproved `PATCH` refused `403 step_up_required`, portal `/api/me/identity-links` `404`), and live Microsoft Entra ID and SMTP sign-in passed.
-- **Production:** Upgraded to the same signed `v2.1.0` digest after a verified maintenance backup, verified off-server copy, and isolated local upgrade rehearsal on the restored copy; migrations `0266`–`0268` succeeded cleanly and read-only HTTP/security-header/Chromium checks passed `17/17`.
+Verification completed for `v2.1.1` (and baseline `v2.1.0`):
+- **CI & independent review (`#1542`):** `CI - fast` (`51808240080` on PR, `51814200270` on `main`) and `CI - full` (`51807936930`) passed 100%, with dual high-tier approval (Codex Sol + Claude Opus 5.6 High; zero open High or Medium findings).
+- **Technexus UAT:** Upgraded to signed `v2.1.1` (`sha256:bd091a416dab50810df54538402648cc6b23f915569121f1f5493833747e2c3d`, `migrations=269`); `release-smoke.mjs` passed `125/125` and browser/security/isolation checks passed `26/26` (desktop/mobile light/dark, `feature.security_confirmation` default-on locked, unproved `PATCH` refused `403 step_up_required`, portal `/api/me/identity-links` `404`). Live Microsoft Entra ID and SMTP sign-in passed on `v2.1.0`.
+- **Production:** Upgraded from signed `v2.1.0` to signed `v2.1.1` (`migrations=269`) after a fresh verified maintenance backup and verified off-server copy (`SHA256SUMS` passed on-server and off-server); post-upgrade checks confirmed exact count parity, enabled email and default-on locked `feature.security_confirmation`, and read-only HTTP/security-header/Chromium checks passed `17/17`.
+- **Local SIT (`deploy/compose.testing.yml`, `v2.1.0` baseline):** `pnpm test:release` passed (`101/101` release smoke, `11/11` persisted `e2e-sit/release-*` journeys / `19/19` tests, `18/18` permission test files / `138/138` tests).
 
-The merged PRs are:
+The `v2.1.0` feature PRs merged earlier are:
 - PR 1 `#1530` (`266a09196`): P0 email notification parity and audited backlog fence; import `finish` lifecycle and date validation; HTTP attribution split; WebSocket reconnect and limit fixes; CSP diagnostics; and God Mode Health 6 anomaly detectors with loop-free structured alerting.
 - PR 2 `#1531` (`92b691c99`): canonical four-shell single-scroll-owner contract, `<Table>` scroll cues and `SplitView`, layout AST gates (`L1–L4, L6–L7`), geometry suite, and G8 visual refresh.
 - PR 3 `#1532` (`0d7c12f3a`): timezone-aware overdue rules (`00:00` next day in `instance_setting.timezone`, DST-safe), additive `GET /api/config` `timezone`, cancelled-aware project lifecycle progress and status, and due-date picker alignment.
@@ -23,7 +25,7 @@ The merged PRs are:
 
 - PR 7 `#1536` (`839efbb3d`): the Project Timeline redesign with workflow-state bars, milestone row, and URL `scale`; a bounded, reach-filtered Workspace Timeline API and lazy UI with cursor pagination, swim-lanes, milestones, and `feature.timeline` gating; this documentation sync; and the read-only data report at `apps/api/scripts/report-v2-1-data.ts`.
 
-The data report lists import runs left `running` and work items whose start is after their due date; it never writes, and corrections go through the audited APIs. Any Production database write requires a separate dry-run report and Thomas's explicit approval after the `v2.1.0` deployment. Final signed `v2.1.0` GHCR image verification and the full Local SIT browser matrix using `deploy/compose.testing.yml` run before UAT. Technexus UAT and Production deployments wait for Thomas's explicit sign-off.
+The data report lists import runs left `running` and work items whose start is after their due date; it never writes, and corrections go through the audited APIs. Any Production database write requires a separate dry-run report and Thomas's explicit approval.
 
 ## History (older checkpoints; the section above wins)
 
