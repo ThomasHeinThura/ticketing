@@ -405,48 +405,128 @@ test("stableV2ReleaseTag returns both the repository and selected release tag", 
   });
 });
 
-test("readReleaseOpenApiSpec falls back to gh api when the tag is absent locally and fails closed on errors", async () => {
+test("readReleaseOpenApiSpec requires refs/tags/<tag>, resolves GitHub tag commits, and fails closed on errors", async () => {
+  const seenRefs = [];
   assert.equal(
     await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
-      gitReader: async () => ({
-        status: 0,
-        stdout: '{"openapi":"3.1.0"}',
-        stderr: "",
-      }),
+      gitReader: async (ref) => {
+        seenRefs.push(ref);
+        return {
+          status: 0,
+          stdout: '{"openapi":"3.1.0"}',
+          stderr: "",
+        };
+      },
       runner: () => {
         throw new Error("gh should not run when local tag exists");
       },
     }),
     '{"openapi":"3.1.0"}',
   );
-  const ghCalls = [];
+  assert.deepEqual(seenRefs, ["refs/tags/v2.0.0"]);
+
+  const commitSha = "a".repeat(40);
+  const tagSha = "b".repeat(40);
+  const ghLightweight = [];
   assert.equal(
     await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
       gitReader: async () => ({
         status: 128,
         stdout: "",
-        stderr: "fatal: invalid object name 'v2.0.0'",
+        stderr: "fatal: invalid object name 'refs/tags/v2.0.0'",
       }),
       runner: (command, args) => {
-        ghCalls.push([command, args]);
+        ghLightweight.push([command, args]);
+        if (args.includes("repos/owner/repo/git/ref/tags/v2.0.0")) {
+          return {
+            status: 0,
+            stdout: JSON.stringify({
+              object: { type: "commit", sha: commitSha },
+            }),
+            stderr: "",
+          };
+        }
         return { status: 0, stdout: '{"openapi":"3.1.0"}', stderr: "" };
       },
     }),
     '{"openapi":"3.1.0"}',
   );
-  assert.equal(ghCalls.length, 1);
-  assert.equal(ghCalls[0][0], "gh");
+  assert.equal(ghLightweight.length, 2);
+  assert.ok(
+    ghLightweight[1][1].some((arg) =>
+      arg.endsWith(`contents/tests/api-contract/openapi.json?ref=${commitSha}`),
+    ),
+  );
+
+  const ghAnnotated = [];
+  assert.equal(
+    await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitReader: async () => ({
+        status: 128,
+        stdout: "",
+        stderr: "fatal: invalid object name 'refs/tags/v2.0.0'",
+      }),
+      runner: (command, args) => {
+        ghAnnotated.push([command, args]);
+        if (args.includes("repos/owner/repo/git/ref/tags/v2.0.0")) {
+          return {
+            status: 0,
+            stdout: JSON.stringify({
+              object: { type: "tag", sha: tagSha },
+            }),
+            stderr: "",
+          };
+        }
+        if (args.includes(`repos/owner/repo/git/tags/${tagSha}`)) {
+          return {
+            status: 0,
+            stdout: JSON.stringify({
+              object: { type: "commit", sha: commitSha },
+            }),
+            stderr: "",
+          };
+        }
+        return { status: 0, stdout: '{"openapi":"3.1.0"}', stderr: "" };
+      },
+    }),
+    '{"openapi":"3.1.0"}',
+  );
+  assert.equal(ghAnnotated.length, 3);
+  assert.ok(
+    ghAnnotated[2][1].some((arg) =>
+      arg.endsWith(`contents/tests/api-contract/openapi.json?ref=${commitSha}`),
+    ),
+  );
+
   await assert.rejects(
     () =>
       readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
         gitReader: async () => ({
           status: 128,
           stdout: "",
-          stderr: "fatal: invalid object name 'v2.0.0'",
+          stderr: "fatal: invalid object name 'refs/tags/v2.0.0'",
+        }),
+        runner: () => ({
+          status: 0,
+          stdout: JSON.stringify({
+            object: { type: "commit", sha: "not-a-sha" },
+          }),
+          stderr: "",
+        }),
+      }),
+    /malformed release tag target/,
+  );
+  await assert.rejects(
+    () =>
+      readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+        gitReader: async () => ({
+          status: 128,
+          stdout: "",
+          stderr: "fatal: invalid object name 'refs/tags/v2.0.0'",
         }),
         runner: () => ({ status: 1, stdout: "", stderr: "not found" }),
       }),
-    /could not fetch/,
+    /could not resolve release tag/,
   );
   await assert.rejects(
     () =>
@@ -464,6 +544,59 @@ test("readReleaseOpenApiSpec falls back to gh api when the tag is absent locally
       }),
     /could not read/,
   );
+});
+
+test("readReleaseOpenApiSpec ignores a same-named branch when refs/tags/<tag> is missing", async () => {
+  const cwd = await fs.mkdtemp(
+    path.join(os.tmpdir(), "taskdesk-tag-branch-contract-"),
+  );
+  try {
+    const git = (...args) => {
+      const result = spawnSync("git", args, {
+        cwd,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      assert.equal(result.status, 0, result.stderr);
+    };
+    git("init", "-b", "v2.0.0");
+    git("config", "user.email", "test@example.invalid");
+    git("config", "user.name", "Test");
+    await fs.mkdir(path.join(cwd, "tests/api-contract"), { recursive: true });
+    await fs.writeFile(
+      path.join(cwd, "tests/api-contract/openapi.json"),
+      '{"openapi":"branch-fake"}',
+    );
+    git("add", "tests/api-contract/openapi.json");
+    git("commit", "-m", "branch decoy");
+
+    const commitSha = "c".repeat(40);
+    const ghCalls = [];
+    const doc = await readReleaseOpenApiSpec("owner/repo", "v2.0.0", {
+      gitReader: (ref, file) => readGitFile(ref, file, cwd),
+      runner: (_command, args) => {
+        ghCalls.push(args);
+        if (args.includes("repos/owner/repo/git/ref/tags/v2.0.0")) {
+          return {
+            status: 0,
+            stdout: JSON.stringify({
+              object: { type: "commit", sha: commitSha },
+            }),
+            stderr: "",
+          };
+        }
+        return {
+          status: 0,
+          stdout: '{"openapi":"tag-real"}',
+          stderr: "",
+        };
+      },
+    });
+    assert.equal(doc, '{"openapi":"tag-real"}');
+    assert.equal(ghCalls.length, 2);
+  } finally {
+    await fs.rm(cwd, { recursive: true, force: true });
+  }
 });
 
 test("evaluateApprovedBreaksAgainstRelease blocks shipped breaks and allows unreleased-only entries", () => {

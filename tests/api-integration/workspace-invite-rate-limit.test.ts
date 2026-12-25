@@ -45,10 +45,8 @@ describe("S6a: native rate limit on POST /api/workspace/{id}/invitations", () =>
       statuses.push(response.status);
       if (i === 10) {
         expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(0);
-        expect(await response.clone().json()).toMatchObject({
-          code: "invitation_rate_limited",
-          message: "Too many requests. Please try again later.",
-        });
+        expect(response.headers.get("content-type")).toContain("text/plain");
+        expect(await response.clone().text()).toContain("Too many requests");
       }
     }
 

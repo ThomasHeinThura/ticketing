@@ -84,7 +84,7 @@ export function approvedBreakIdentity(record) {
 }
 
 /**
- * Validate and parse the pre-2.0 approved-breaking-change allowlist.
+ * Validate and parse the approved-breaking-change allowlist (unreleased `origin/main` changes only once a stable v2.0.0+ release exists).
  *
  * Strict on purpose: this file is in the security-review scope
  * (docs/technical/ci-gates.md), so a malformed entry is a gate that silently passed a
@@ -177,8 +177,8 @@ export function redoclyApprovedFindingIdentity(record) {
 /**
  * Validate and parse the Redocly-lint-finding allowlist — the same reviewed-exception
  * shape as `openapi-approved-breaks.json`, for a different tool. This file is NOT for
- * breaking changes (oasdiff's allowlist above still owns those, including the "closed for
- * good past a stable v2.0.0+ tag" rule) — it is for a specific, deliberate design choice
+ * breaking changes (oasdiff's allowlist above still owns those, including the "unreleased
+ * `origin/main` additions only once a stable v2.0.0+ tag exists" rule) — it is for a specific, deliberate design choice
  * that a generic Redocly lint rule cannot recognize as intentional (e.g. an operation that
  * is redirect-only by design, so `operation-2xx-response` is a false positive on it, not a
  * missing response). `redoclyLint`'s shrink-only baseline still catches anything NOT
@@ -555,14 +555,99 @@ export async function stableV2ReleaseExists(runner) {
 
 /**
  * Read `tests/api-contract/openapi.json` from a published stable release tag, failing closed
- * if neither the local Git tag nor GitHub's contents endpoint returns the document.
+ * if neither the local Git tag (`refs/tags/<tag>`) nor GitHub's tag ref + commit contents
+ * endpoints return the document unambiguously.
  */
+function resolveGitHubTagCommitSha(repository, tag, runner) {
+  let refResult;
+  try {
+    refResult = runner("gh", [
+      "api",
+      "--hostname",
+      "github.com",
+      `repos/${repository}/git/ref/tags/${encodeURIComponent(tag)}`,
+    ]);
+  } catch (error) {
+    throw new Error(
+      `could not resolve release tag ${tag} from GitHub: ${error.message}`,
+    );
+  }
+  if (
+    refResult.status !== 0 ||
+    typeof refResult.stdout !== "string" ||
+    refResult.stdout.trim() === ""
+  ) {
+    throw new Error(
+      `could not resolve release tag ${tag} (gh api exited ${refResult.status ?? "unknown"}); refusing to allowlist breaking changes. ${refResult.stderr ?? ""}`,
+    );
+  }
+  let target;
+  try {
+    target = JSON.parse(refResult.stdout)?.object;
+  } catch (error) {
+    throw new Error(
+      `malformed GitHub ref response for release tag ${tag}: ${error.message}`,
+    );
+  }
+  for (let hop = 0; hop < 4; hop += 1) {
+    if (
+      !target ||
+      typeof target.type !== "string" ||
+      typeof target.sha !== "string" ||
+      !/^[0-9a-f]{40}$/i.test(target.sha)
+    ) {
+      throw new Error(
+        `malformed release tag target for ${tag}; refusing to allowlist breaking changes.`,
+      );
+    }
+    if (target.type === "commit") return target.sha.toLowerCase();
+    if (target.type !== "tag") {
+      throw new Error(
+        `unexpected release tag target type "${target.type}" for ${tag}; refusing to allowlist breaking changes.`,
+      );
+    }
+    let tagResult;
+    try {
+      tagResult = runner("gh", [
+        "api",
+        "--hostname",
+        "github.com",
+        `repos/${repository}/git/tags/${encodeURIComponent(target.sha)}`,
+      ]);
+    } catch (error) {
+      throw new Error(
+        `could not dereference annotated tag ${tag} from GitHub: ${error.message}`,
+      );
+    }
+    if (
+      tagResult.status !== 0 ||
+      typeof tagResult.stdout !== "string" ||
+      tagResult.stdout.trim() === ""
+    ) {
+      throw new Error(
+        `could not dereference annotated tag ${tag} (gh api exited ${tagResult.status ?? "unknown"}); refusing to allowlist breaking changes. ${tagResult.stderr ?? ""}`,
+      );
+    }
+    try {
+      target = JSON.parse(tagResult.stdout)?.object;
+    } catch (error) {
+      throw new Error(
+        `malformed GitHub tag object response for ${tag}: ${error.message}`,
+      );
+    }
+  }
+  throw new Error(
+    `annotated tag ${tag} exceeded maximum dereference depth; refusing to allowlist breaking changes.`,
+  );
+}
+
 export async function readReleaseOpenApiSpec(
   repository,
   tag,
   { gitReader = readGitFile, runner = run } = {},
 ) {
-  const local = await gitReader(tag, contract);
+  const qualifiedTag = `refs/tags/${tag}`;
+  const local = await gitReader(qualifiedTag, contract);
   if (
     local.status === 0 &&
     typeof local.stdout === "string" &&
@@ -576,9 +661,10 @@ export async function readReleaseOpenApiSpec(
     );
   if (!missingTag) {
     throw new Error(
-      `could not read ${contract} at release tag ${tag} (git show exited ${local.status ?? "unknown"}); refusing to allowlist breaking changes. ${local.stderr ?? ""}`,
+      `could not read ${contract} at release tag ${qualifiedTag} (git show exited ${local.status ?? "unknown"}); refusing to allowlist breaking changes. ${local.stderr ?? ""}`,
     );
   }
+  const commitSha = resolveGitHubTagCommitSha(repository, tag, runner);
   let remote;
   try {
     remote = runner(
@@ -589,13 +675,13 @@ export async function readReleaseOpenApiSpec(
         "github.com",
         "-H",
         "Accept: application/vnd.github.raw+json",
-        `repos/${repository}/contents/${contract}?ref=${encodeURIComponent(tag)}`,
+        `repos/${repository}/contents/${contract}?ref=${encodeURIComponent(commitSha)}`,
       ],
       { maxBuffer: 64 * 1024 * 1024 },
     );
   } catch (error) {
     throw new Error(
-      `could not fetch ${contract} at release tag ${tag} from GitHub: ${error.message}`,
+      `could not fetch ${contract} at release tag ${tag} (${commitSha}) from GitHub: ${error.message}`,
     );
   }
   if (
@@ -604,7 +690,7 @@ export async function readReleaseOpenApiSpec(
     remote.stdout.trim() === ""
   ) {
     throw new Error(
-      `could not fetch ${contract} at release tag ${tag} (gh api exited ${remote.status ?? "unknown"}); refusing to allowlist breaking changes. ${remote.stderr ?? ""}`,
+      `could not fetch ${contract} at release tag ${tag} (${commitSha}) (gh api exited ${remote.status ?? "unknown"}); refusing to allowlist breaking changes. ${remote.stderr ?? ""}`,
     );
   }
   return remote.stdout;
@@ -625,8 +711,8 @@ export function evaluateApprovedBreaksAgainstRelease({
     .join("\n");
   return (
     `${approvedBreaksPath} has ${approvedBreaksCount} entry(ies) and this change breaks ` +
-    `published stable release ${releaseTag}. docs/01-architecture/api-design.md's ` +
-    "Versioning section requires a new path segment for any breaking change against a " +
+    `published stable release ${releaseTag}. docs/technical/safety-and-runtime.md#api-design-versioning ` +
+    "requires a new path segment for any breaking change against a " +
     "shipped v2.0.0+ release, not an allowlist entry:\n" +
     details
   );

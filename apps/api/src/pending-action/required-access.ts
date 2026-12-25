@@ -127,8 +127,8 @@ export async function evaluateActionRequiredAccess(
     apiKeyPermissions?: string | null;
     /** Existing pending actions survive natural session expiry; explicit revocation atomically invalidates them. */
     existingPendingAction?: boolean;
-    /** Let workspace lifecycle snapshots detect reach or capability loss through an expired grant. */
-    allowExpiredMcpGrantForLifecycleInvalidation?: true;
+    /** Let lifecycle snapshots detect reach or capability loss through temporary MCP gates. */
+    ignoreTemporaryMcpGatesForLifecycleInvalidation?: true;
     /** Use nonlocking target/credential reads for a read-only DTO projection. */
     readOnly?: boolean;
     /** Opt-in: acquire the records project hierarchy advisory lock before project FOR SHARE. */
@@ -206,7 +206,7 @@ export async function evaluateActionRequiredAccess(
     return evaluateMcpWorkspaceAccess(tx, input, identity, {
       readOnly: options.readOnly,
       ignoreGrantDeadline:
-        options.allowExpiredMcpGrantForLifecycleInvalidation === true,
+        options.ignoreTemporaryMcpGatesForLifecycleInvalidation === true,
     });
   if (input.action === "purge")
     return evaluateHardPurgeAccess(tx, input, identity);
@@ -964,6 +964,7 @@ export async function resolvePendingActionCredentialIdentity(
   options: {
     apiKeyPermissions?: string | null;
     existingPendingAction?: boolean;
+    ignoreTemporaryMcpGatesForLifecycleInvalidation?: true;
     readOnly?: boolean;
   } = {},
 ): Promise<ResolvedIdentity | RequiredAccessDecision> {
@@ -1062,7 +1063,7 @@ export async function resolvePendingActionCredentialIdentity(
     ) {
       return { allowed: false, failure: "credential", status: 403 };
     }
-    if (isMcp) {
+    if (isMcp && !options.ignoreTemporaryMcpGatesForLifecycleInvalidation) {
       const featureQuery = tx
         .select({ enabled: instanceFeatureFlagTable.enabled })
         .from(instanceFeatureFlagTable)

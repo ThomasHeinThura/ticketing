@@ -1320,76 +1320,101 @@ describe("Wave 3 remote OAuth MCP session exception", () => {
     expect(invitations).toHaveLength(0);
   });
 
-  it("invalidates an action when workspace access is removed and does not revive it after restoration", async () => {
-    const w = await organisationWorld();
-    const { app } = createApp();
-    const token = await connectManager(app, w);
-    const target = await memberTarget();
-    const request = await postMemberDirect(
-      app,
-      token.grantId,
-      w.workspaceId,
-      target.id,
-    );
-    expect(request.status).toBe(202);
-    const action = (await request.json()) as { pendingActionId: string };
-    const [previousSettings] = await db
-      .select({ absoluteSec: schema.instanceSettingTable.mcpOauthAbsoluteSec })
-      .from(schema.instanceSettingTable);
-    if (!previousSettings) throw new Error("OAuth settings missing");
-    await db
-      .update(schema.oauthGrantTable)
-      .set({ createdAt: new Date(Date.now() - 7200_000) })
-      .where(eq(schema.oauthGrantTable.id, token.grantId));
-    await db
-      .update(schema.instanceSettingTable)
-      .set({ mcpOauthAbsoluteSec: 3600 })
-      .where(eq(schema.instanceSettingTable.id, "singleton"));
-    mockAuthenticatedSession(w.owner.user);
-    const removed = await app.request(
-      `/api/workspace/${w.workspaceId}/members/${w.manager.id}`,
-      { method: "DELETE" },
-    );
-    expect(removed.status, await removed.clone().text()).toBe(200);
-    const [stored] = await db
-      .select({
-        state: schema.pendingActionTable.state,
-        invalidationReason: schema.pendingActionTable.invalidationReason,
-      })
-      .from(schema.pendingActionTable)
-      .where(eq(schema.pendingActionTable.id, action.pendingActionId));
-    // organisationWorld() grants sees_all outside syncWorkspaceAdminReach, so removing the
-    // manager's workspace_user row revokes capability first; the action must still terminate.
-    expect(stored).toEqual({
-      state: "invalidated",
-      invalidationReason: "capability_removed",
-    });
-    const restored = await app.request(
-      `/api/workspace/${w.workspaceId}/members`,
-      {
-        method: "POST",
-        headers: jsonHeaders(),
-        body: JSON.stringify({ userId: w.manager.id, role: "manager" }),
-      },
-    );
-    expect(restored.status, await restored.clone().text()).toBe(200);
-    await db
-      .update(schema.instanceSettingTable)
-      .set({ mcpOauthAbsoluteSec: previousSettings.absoluteSec })
-      .where(eq(schema.instanceSettingTable.id, "singleton"));
-    const approval = await approvePendingAction(app, w, action.pendingActionId);
-    expect(approval.status).toBe(409);
-    const members = await db
-      .select()
-      .from(schema.workspaceUserTable)
-      .where(
-        and(
-          eq(schema.workspaceUserTable.workspaceId, w.workspaceId),
-          eq(schema.workspaceUserTable.userId, target.id),
-        ),
+  it.each(["oauth_absolute_cap", "feature_mcp"] as const)(
+    "invalidates an action when workspace access is removed during %s toggle and does not revive it after restoration",
+    async (temporaryGate) => {
+      const w = await organisationWorld();
+      const { app } = createApp();
+      const token = await connectManager(app, w);
+      const target = await memberTarget();
+      const request = await postMemberDirect(
+        app,
+        token.grantId,
+        w.workspaceId,
+        target.id,
       );
-    expect(members).toHaveLength(0);
-  });
+      expect(request.status).toBe(202);
+      const action = (await request.json()) as { pendingActionId: string };
+      let previousAbsoluteSec: number | undefined;
+      if (temporaryGate === "oauth_absolute_cap") {
+        const [previousSettings] = await db
+          .select({
+            absoluteSec: schema.instanceSettingTable.mcpOauthAbsoluteSec,
+          })
+          .from(schema.instanceSettingTable);
+        if (!previousSettings) throw new Error("OAuth settings missing");
+        previousAbsoluteSec = previousSettings.absoluteSec;
+        await db
+          .update(schema.oauthGrantTable)
+          .set({ createdAt: new Date(Date.now() - 7200_000) })
+          .where(eq(schema.oauthGrantTable.id, token.grantId));
+        await db
+          .update(schema.instanceSettingTable)
+          .set({ mcpOauthAbsoluteSec: 3600 })
+          .where(eq(schema.instanceSettingTable.id, "singleton"));
+      } else {
+        await db
+          .update(schema.instanceFeatureFlagTable)
+          .set({ enabled: false })
+          .where(eq(schema.instanceFeatureFlagTable.featureKey, "feature.mcp"));
+      }
+      mockAuthenticatedSession(w.owner.user);
+      const removed = await app.request(
+        `/api/workspace/${w.workspaceId}/members/${w.manager.id}`,
+        { method: "DELETE" },
+      );
+      expect(removed.status, await removed.clone().text()).toBe(200);
+      const [stored] = await db
+        .select({
+          state: schema.pendingActionTable.state,
+          invalidationReason: schema.pendingActionTable.invalidationReason,
+        })
+        .from(schema.pendingActionTable)
+        .where(eq(schema.pendingActionTable.id, action.pendingActionId));
+      // organisationWorld() grants sees_all outside syncWorkspaceAdminReach, so removing the
+      // manager's workspace_user row revokes capability first; the action must still terminate.
+      expect(stored).toEqual({
+        state: "invalidated",
+        invalidationReason: "capability_removed",
+      });
+      const restored = await app.request(
+        `/api/workspace/${w.workspaceId}/members`,
+        {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: JSON.stringify({ userId: w.manager.id, role: "manager" }),
+        },
+      );
+      expect(restored.status, await restored.clone().text()).toBe(200);
+      if (temporaryGate === "oauth_absolute_cap") {
+        await db
+          .update(schema.instanceSettingTable)
+          .set({ mcpOauthAbsoluteSec: previousAbsoluteSec })
+          .where(eq(schema.instanceSettingTable.id, "singleton"));
+      } else {
+        await db
+          .update(schema.instanceFeatureFlagTable)
+          .set({ enabled: true })
+          .where(eq(schema.instanceFeatureFlagTable.featureKey, "feature.mcp"));
+      }
+      const approval = await approvePendingAction(
+        app,
+        w,
+        action.pendingActionId,
+      );
+      expect(approval.status).toBe(409);
+      const members = await db
+        .select()
+        .from(schema.workspaceUserTable)
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, w.workspaceId),
+            eq(schema.workspaceUserTable.userId, target.id),
+          ),
+        );
+      expect(members).toHaveLength(0);
+    },
+  );
 
   it("refuses approval when the current OAuth absolute cap expires the grant", async () => {
     const w = await organisationWorld();

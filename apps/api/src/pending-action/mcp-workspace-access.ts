@@ -572,7 +572,7 @@ export async function approveMcpWorkspaceAccess(
       action.targetType === input.targetType &&
       action.routeKey === input.routeKey
     )
-      await assertInviteRateLimitForUser(input.userId);
+      await assertInviteRateLimitForUser(input.userId, { format: "json" });
   }
 
   let auditFailed = false;

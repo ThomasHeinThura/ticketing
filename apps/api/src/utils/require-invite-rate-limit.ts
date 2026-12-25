@@ -12,7 +12,10 @@ import { consumeSharedAuthRateLimit } from "../auth/rate-limit-storage";
  */
 const INVITE_RATE_RULE = { window: 60, max: 10 } as const;
 
-export async function assertInviteRateLimitForUser(userId: string) {
+export async function assertInviteRateLimitForUser(
+  userId: string,
+  options: { format?: "text" | "json" } = {},
+) {
   if (!userId) throw new HTTPException(401, { message: "Unauthorized" });
   const decision = await consumeSharedAuthRateLimit(
     "invite",
@@ -21,20 +24,31 @@ export async function assertInviteRateLimitForUser(userId: string) {
   );
   if (!decision.allowed) {
     const retryAfter = String(decision.retryAfter ?? 60);
-    throw new HTTPException(429, {
-      res: new Response(
-        JSON.stringify({
-          code: "invitation_rate_limited",
-          message: "Too many requests. Please try again later.",
-        }),
-        {
-          status: 429,
-          headers: {
-            "Content-Type": "application/json",
-            "Retry-After": retryAfter,
+    if (options.format === "json") {
+      throw new HTTPException(429, {
+        res: new Response(
+          JSON.stringify({
+            code: "invitation_rate_limited",
+            message: "Too many requests. Please try again later.",
+          }),
+          {
+            status: 429,
+            headers: {
+              "Content-Type": "application/json",
+              "Retry-After": retryAfter,
+            },
           },
+        ),
+      });
+    }
+    throw new HTTPException(429, {
+      res: new Response("Too many requests. Please try again later.", {
+        status: 429,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Retry-After": retryAfter,
         },
-      ),
+      }),
     });
   }
 }

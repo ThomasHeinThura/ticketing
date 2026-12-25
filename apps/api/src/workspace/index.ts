@@ -692,12 +692,6 @@ const inviteWorkspaceMemberRoute = createRoute({
       description: "Too many invitations from this client recently",
       content: {
         "text/plain": { schema: z.string() },
-        "application/json": {
-          schema: z.object({
-            code: z.literal("invitation_rate_limited").optional(),
-            message: z.string(),
-          }),
-        },
       },
     },
   },

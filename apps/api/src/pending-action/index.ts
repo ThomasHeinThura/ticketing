@@ -163,10 +163,26 @@ const approvePendingActionRoute = createRoute({
     403: errorResponse("Current authority or PA-15 proof is unavailable"),
     404: errorResponse("Pending action not found"),
     409: errorResponse("Pending action is stale, terminal, or unsupported"),
-    429: jsonResponse(
-      "Approval is rate limited; retry after the returned delay",
-      z.object({ code: z.string().optional(), message: z.string() }),
-    ),
+    429: {
+      description: "Approval is rate limited; retry after the returned delay",
+      headers: z.object({
+        "Retry-After": z
+          .string()
+          .optional()
+          .openapi({ description: "Seconds to wait before retrying" }),
+      }),
+      content: {
+        "application/json": {
+          schema: z.object({
+            code: z.string().optional(),
+            message: z.string(),
+          }),
+        },
+        "text/plain": {
+          schema: z.string(),
+        },
+      },
+    },
   },
 });
 

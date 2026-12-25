@@ -1283,13 +1283,19 @@ function withCredentialRevocationWrites<
             const beforeDecision = await evaluateActionRequiredAccess(
               tx,
               requiredAccessInput,
-              { apiKeyPermissions: before.permissions },
+              {
+                apiKeyPermissions: before.permissions,
+                ignoreTemporaryMcpGatesForLifecycleInvalidation: true,
+              },
             );
             if (!beforeDecision.allowed) continue;
             const afterDecision = await evaluateActionRequiredAccess(
               tx,
               requiredAccessInput,
-              { apiKeyPermissions: permissionsAfter },
+              {
+                apiKeyPermissions: permissionsAfter,
+                ignoreTemporaryMcpGatesForLifecycleInvalidation: true,
+              },
             );
             const reason =
               afterDecision.failure === "reach"

@@ -32763,6 +32763,16 @@
           },
           "429": {
             "description": "Approval is rate limited; retry after the returned delay",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "description": "Seconds to wait before retrying"
+                },
+                "required": false,
+                "description": "Seconds to wait before retrying"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -32778,6 +32788,11 @@
                   "required": [
                     "message"
                   ]
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -40517,25 +40532,6 @@
               "text/plain": {
                 "schema": {
                   "type": "string"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "invitation_rate_limited"
-                      ]
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "message"
-                  ]
                 }
               }
             }
