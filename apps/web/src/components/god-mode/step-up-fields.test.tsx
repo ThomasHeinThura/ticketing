@@ -134,6 +134,24 @@ describe("StepUpFields", () => {
     ).toBeNull();
   });
 
+  it("can hide the authenticator link when the current action is enrollment", () => {
+    render(
+      <StepUpFields
+        action={makeAction({ availableMethods: [], method: "password" })}
+        idPrefix="test-empty-enrollment"
+        showAuthenticatorLink={false}
+      />,
+    );
+    expect(
+      screen.getByText(translate("identityConnections:stepUp.unavailable")),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", {
+        name: translate("identityConnections:stepUp.setupAuthenticator"),
+      }),
+    ).toBeNull();
+  });
+
   it("hides redundant method selector and password input for single sso_prompt_login method", () => {
     render(
       <StepUpFields

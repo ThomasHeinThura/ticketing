@@ -1,10 +1,11 @@
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import {
   importLossTable,
   importSourceConnectionTable,
 } from "../../../apps/api/src/database/schema-imports";
+import { invalidateFeatureFlagCache } from "../../../apps/api/src/feature-flag/enforce";
 import { unregisterImportAdapter } from "../../../apps/api/src/imports/engine/adapter";
 import {
   runImportRun,
@@ -14,6 +15,7 @@ import {
   clearFakeFixtures,
   fakeReads,
 } from "../../../apps/api/src/imports/engine/test-adapter";
+import * as importService from "../../../apps/api/src/imports/service";
 import { createApp } from "../../../apps/api/src/index";
 import { resetTestDatabase } from "../helpers/database";
 import {
@@ -33,6 +35,7 @@ import {
 
 beforeEach(async () => {
   await resetTestDatabase();
+  invalidateFeatureFlagCache();
   setImportEngineAutoStart(false);
   clearFakeFixtures();
   registerFake(10);
@@ -58,7 +61,119 @@ const itemCount = async () =>
 const linkCount = async () =>
   (await db.select().from(schema.importRecordLinkTable)).length;
 
+async function setImportFeature(enabled: boolean) {
+  await db
+    .insert(schema.instanceFeatureFlagTable)
+    .values({ featureKey: "feature.import", enabled })
+    .onConflictDoUpdate({
+      target: schema.instanceFeatureFlagTable.featureKey,
+      set: { enabled },
+    });
+  invalidateFeatureFlagCache();
+}
+
 describe("import engine runner", () => {
+  it("feature.import off blocks execution without writes while reads and pause stay available", async () => {
+    const f = await engineFixture();
+    setFakeFixture("execute-refused-while-off", {
+      records: makeRecords(f.type.key, 10),
+    });
+    const blocked = await prepared(f, "execute-refused-while-off", 10);
+
+    setFakeFixture("pause-allowed-while-off", {
+      records: makeRecords(f.type.key, 10),
+    });
+    const running = await prepared(f, "pause-allowed-while-off", 10);
+    await call(
+      running.app,
+      f.key,
+      `/api/imports/${running.run.id}/execute`,
+      post(running.dry.body),
+      202,
+    );
+
+    await setImportFeature(false);
+    const beforeDeniedExecute = await runRow(blocked.run.id);
+    const refusedExecute = await req(
+      blocked.app,
+      f.key,
+      `/api/imports/${blocked.run.id}/execute`,
+      post(blocked.dry.body),
+    );
+    expect(refusedExecute.status).toBe(409);
+    expect(await refusedExecute.text()).toContain("Imports are turned off");
+    expect(await runRow(blocked.run.id)).toEqual(beforeDeniedExecute);
+
+    await call(
+      blocked.app,
+      f.key,
+      `/api/imports/${blocked.run.id}/engine`,
+      undefined,
+      200,
+    );
+    const paused = await call(
+      running.app,
+      f.key,
+      `/api/imports/${running.run.id}/pause`,
+      post(),
+      200,
+    );
+    expect(paused).toMatchObject({ state: "paused", pausedReason: "operator" });
+    expect(await itemCount()).toBe(0);
+    expect(await linkCount()).toBe(0);
+
+    await setImportFeature(true);
+    await call(
+      blocked.app,
+      f.key,
+      `/api/imports/${blocked.run.id}/execute`,
+      post(blocked.dry.body),
+      202,
+    );
+    expect(await runImportRun(blocked.run.id)).toMatchObject({
+      status: "completed",
+      chunks: 1,
+    });
+    expect(await itemCount()).toBe(10);
+    expect(await linkCount()).toBe(10);
+  });
+
+  it("finalization pauses when attachment drain defers even if imports turn back on right after", async () => {
+    const f = await engineFixture();
+    setFakeFixture("finalize-deferred", {
+      records: makeRecords(f.type.key, 10),
+    });
+    const { app, run, dry } = await prepared(f, "finalize-deferred", 10);
+    await call(
+      app,
+      f.key,
+      `/api/imports/${run.id}/execute`,
+      post(dry.body),
+      202,
+    );
+    await runImportRun(run.id, { stopAfterChunks: 1 });
+    await setImportFeature(false);
+    const drainSpy = vi
+      .spyOn(importService, "resumePendingImportAttachments")
+      .mockImplementationOnce(async () => {
+        await setImportFeature(true);
+        return { written: 0, losses: [], deferred: true };
+      });
+    try {
+      expect(await runImportRun(run.id)).toMatchObject({
+        status: "paused",
+        pausedReason: "authority_lost",
+      });
+      expect(drainSpy).toHaveBeenCalledTimes(1);
+      expect(await runRow(run.id)).toMatchObject({
+        state: "paused",
+        pausedReason: "authority_lost",
+      });
+    } finally {
+      drainSpy.mockRestore();
+    }
+  });
+
   it("imports every chunk with real work items, provenance links and a loss report", async () => {
     const f = await engineFixture();
     setFakeFixture("full", { records: makeRecords(f.type.key, 40) });

@@ -20,9 +20,11 @@ import { routes } from "@/lib/routes";
 export function StepUpFields({
   action,
   idPrefix,
+  showAuthenticatorLink = true,
 }: {
   action: StepUpAction;
   idPrefix: string;
+  showAuthenticatorLink?: boolean;
 }) {
   const { t } = useTranslation("identityConnections");
   if (action.stepUpRequired === false) return null;
@@ -56,12 +58,14 @@ export function StepUpFields({
           <AlertTitle>{t("stepUp.unavailable")}</AlertTitle>
           <AlertDescription className="space-y-2">
             <p>{t("stepUp.unavailableHelp")}</p>
-            <a
-              className="inline-block text-sm font-medium underline underline-offset-4"
-              href={routes.accountSecurity.path}
-            >
-              {t("stepUp.setupAuthenticator")}
-            </a>
+            {showAuthenticatorLink ? (
+              <a
+                className="inline-block text-sm font-medium underline underline-offset-4"
+                href={routes.accountSecurity.path}
+              >
+                {t("stepUp.setupAuthenticator")}
+              </a>
+            ) : null}
           </AlertDescription>
         </Alert>
       ) : (

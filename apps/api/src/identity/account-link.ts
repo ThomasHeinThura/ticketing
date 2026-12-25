@@ -3,6 +3,12 @@ import { and, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
+import { IDENTITY_LINK_CONFIRM_OPERATION } from "../auth/step-up-ext";
+import {
+  runWithStepUp,
+  type StepUpSpender,
+  stepUpTokenHeader,
+} from "../auth/step-up-spend";
 import db, { schema } from "../database";
 import type { DbTransaction } from "../events/outbox";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
@@ -409,10 +415,14 @@ const confirmRoute = createRoute({
   tags: ["Identity links"],
   summary: "Confirm linking the verified identity to the current account",
   middleware: [requireSessionOnly()] as const,
-  request: { params: z.object({ intentId: intentIdSchema }) },
+  request: {
+    params: z.object({ intentId: intentIdSchema }),
+    headers: stepUpTokenHeader,
+  },
   responses: {
     200: jsonResponse("Identity linked", accountLinkConfirmedSchema),
     401: errorResponse("An authenticated browser session is required"),
+    403: errorResponse("Fresh verification is required or invalid"),
     404: errorResponse("The identity link is unavailable"),
     409: errorResponse("The identity link is no longer valid"),
   },
@@ -642,7 +652,12 @@ const router = apiRouter()
     }
     let outcome: Awaited<ReturnType<typeof confirmAccountLink>>;
     try {
-      outcome = await confirmAccountLink({ session, userId, portal, intentId });
+      outcome = await runWithStepUp(
+        c,
+        { operation: IDENTITY_LINK_CONFIRM_OPERATION, intentId },
+        (spend) =>
+          confirmAccountLink({ session, userId, portal, intentId, spend }),
+      );
     } catch (error) {
       if (
         isUniqueViolation(error, "external_identity_connection_subject_unique")
@@ -680,6 +695,7 @@ async function confirmAccountLink(input: {
   userId: string;
   portal: Portal;
   intentId: string;
+  spend: StepUpSpender;
 }) {
   return db.transaction(async (tx) => {
     await lockPendingActionLifecycle(tx);
@@ -752,6 +768,7 @@ async function confirmAccountLink(input: {
         existing.userId !== input.userId
       )
         return { kind: "conflict" as const };
+      await input.spend(tx, { forceRequired: true });
       await tx
         .delete(schema.verificationTable)
         .where(eq(schema.verificationTable.id, row.id));
@@ -784,6 +801,7 @@ async function confirmAccountLink(input: {
       .limit(1);
     if (existingAccount && existingAccount.userId !== input.userId)
       return { kind: "conflict" as const };
+    await input.spend(tx, { forceRequired: true });
     if (!existingAccount) {
       await tx.insert(schema.accountTable).values({
         accountId,

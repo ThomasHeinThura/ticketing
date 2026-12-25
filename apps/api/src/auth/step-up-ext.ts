@@ -2,6 +2,7 @@ import { HTTPException } from "hono/http-exception";
 import { createServiceKeyBody } from "../api-key/schema";
 import { auditExportBody } from "../audit/schema";
 import type db from "../database";
+import { patchInstanceFeaturesBody } from "../feature-flag/schema";
 import { localAuthMethodsBody } from "../instance/auth-local-methods-schema";
 import {
   canonicalConsentCapabilities,
@@ -102,6 +103,11 @@ export const CHANGE_FREEZE_OVERRIDE_ROUTE =
 /** AU-13: exporting the instance audit log, bound to the exact format, filters and row cap. */
 export const AUDIT_EXPORT_OPERATION = "audit_export" as const;
 export const AUDIT_EXPORT_ROUTE = "POST /api/instance/audit/export" as const;
+/** Turning identity confirmation off, or removing its lock, bound to the exact change. */
+export const INSTANCE_FEATURES_UPDATE_OPERATION =
+  "instance_features_update" as const;
+export const INSTANCE_FEATURES_UPDATE_ROUTE =
+  "PATCH /api/instance/features" as const;
 /** Changing the local sign-in methods of either portal, bound to all six method flags. */
 export const AUTH_LOCAL_METHODS_UPDATE_OPERATION =
   "auth_local_methods_update" as const;
@@ -110,11 +116,23 @@ export const AUTH_LOCAL_METHODS_UPDATE_ROUTE =
 /** Remote MCP write consent, bound to the client and the exact capability set (consent-binding.ts). */
 export const MCP_OAUTH_WRITE_CONSENT_OPERATION =
   "mcp_oauth_write_consent" as const;
+export const AUTHENTICATOR_ENROLLMENT_OPERATION =
+  "authenticator_enrollment" as const;
+export const AUTHENTICATOR_ENROLLMENT_ROUTE =
+  "POST /api/auth/two-factor/enable" as const;
+export const INITIAL_PASSWORD_SET_OPERATION = "initial_password_set" as const;
+export const INITIAL_PASSWORD_SET_ROUTE =
+  "POST /api/me/security/password" as const;
+export const IDENTITY_LINK_CONFIRM_OPERATION = "identity_link_confirm" as const;
+export const IDENTITY_LINK_CONFIRM_ROUTE =
+  "POST /api/me/identity-links/intents/{intentId}/confirm" as const;
 export const CHANGE_FREEZE_OVERRIDE_REASON_MIN = 12;
 export const CHANGE_FREEZE_OVERRIDE_REASON_MAX = 500;
 
 const id = z.string().min(1).max(128);
 const url = z.string().trim().min(1).max(2048);
+const INTENT_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
+const SIX_DIGIT_CODE_PATTERN = /^\d{6}$/u;
 
 export const IMPERSONATION_REASON_MIN = 12;
 export const IMPERSONATION_REASON_MAX = 500;
@@ -195,6 +213,7 @@ const shapes = {
   [AUDIT_EXPORT_OPERATION]: auditExportBody.shape,
   // The whole desired state: a proof minted for one combination cannot be spent on another.
   [AUTH_LOCAL_METHODS_UPDATE_OPERATION]: localAuthMethodsBody.shape,
+  [INSTANCE_FEATURES_UPDATE_OPERATION]: patchInstanceFeaturesBody.shape,
   [STORAGE_CONFIG_SAVE_OPERATION]: s3DraftWriteSchema.shape,
   [STORAGE_CONFIG_TEST_OPERATION]: s3DraftWriteSchema.shape,
   // The whole write: settings, enabled flag, CAS version and the password's keep/clear/replace
@@ -206,6 +225,14 @@ const shapes = {
   [MCP_OAUTH_WRITE_CONSENT_OPERATION]: {
     clientId: id,
     capabilities: z.array(z.string().min(1).max(64)).min(1).max(256),
+  },
+  [AUTHENTICATOR_ENROLLMENT_OPERATION]: {},
+  [INITIAL_PASSWORD_SET_OPERATION]: {},
+  [IDENTITY_LINK_CONFIRM_OPERATION]: {
+    intentId: z
+      .string()
+      .regex(INTENT_ID_PATTERN)
+      .openapi({ pattern: INTENT_ID_PATTERN.source }),
   },
 } as const;
 
@@ -288,6 +315,9 @@ export type ExtInput =
   | ({
       operation: typeof AUDIT_EXPORT_OPERATION;
     } & z.input<typeof auditExportBody>)
+  | ({ operation: typeof INSTANCE_FEATURES_UPDATE_OPERATION } & z.infer<
+      typeof patchInstanceFeaturesBody
+    >)
   | ({
       operation: typeof AUTH_LOCAL_METHODS_UPDATE_OPERATION;
     } & z.infer<typeof localAuthMethodsBody>)
@@ -301,7 +331,10 @@ export type ExtInput =
       operation: typeof MCP_OAUTH_WRITE_CONSENT_OPERATION;
       clientId: string;
       capabilities: string[];
-    };
+    }
+  | { operation: typeof AUTHENTICATOR_ENROLLMENT_OPERATION }
+  | { operation: typeof INITIAL_PASSWORD_SET_OPERATION }
+  | { operation: typeof IDENTITY_LINK_CONFIRM_OPERATION; intentId: string };
 
 const sortedUnique = (values: readonly string[]) => [...new Set(values)].sort();
 
@@ -395,6 +428,16 @@ export const extChallengeSchemas = EXT_OPERATIONS.map((operation) =>
     .strict(),
 ) as unknown as z.ZodType<ExtChallengeBody>[];
 
+// Only the four operations introduced in this branch publish stripped regex
+// sources; older operations keep their existing OpenAPI patterns so oasdiff
+// reports zero breaks until the repo-wide /u emitter fix lands.
+const CLEAN_CODE_PATTERN_OPERATIONS = new Set<ExtOperation>([
+  INSTANCE_FEATURES_UPDATE_OPERATION,
+  AUTHENTICATOR_ENROLLMENT_OPERATION,
+  INITIAL_PASSWORD_SET_OPERATION,
+  IDENTITY_LINK_CONFIRM_OPERATION,
+]);
+
 /** Proof request variants: every operation with each of the three authentication methods. */
 export const extProveSchemas = EXT_OPERATIONS.flatMap((operation) =>
   (["password", "totp", "backup_code", "email_otp"] as const).map((method) =>
@@ -409,7 +452,14 @@ export const extProveSchemas = EXT_OPERATIONS.flatMap((operation) =>
         ...(method === "password"
           ? { password: z.string().min(1).max(1024) }
           : method === "totp" || method === "email_otp"
-            ? { code: z.string().regex(/^\d{6}$/u) }
+            ? {
+                code: CLEAN_CODE_PATTERN_OPERATIONS.has(operation)
+                  ? z
+                      .string()
+                      .regex(SIX_DIGIT_CODE_PATTERN)
+                      .openapi({ pattern: SIX_DIGIT_CODE_PATTERN.source })
+                  : z.string().regex(SIX_DIGIT_CODE_PATTERN),
+              }
             : { code: z.string().min(1).max(64) }),
       })
       .strict(),
@@ -667,6 +717,50 @@ function binding(input: ExtInput): {
           },
         ),
       };
+    case AUTHENTICATOR_ENROLLMENT_OPERATION:
+      return {
+        operation: input.operation,
+        route: AUTHENTICATOR_ENROLLMENT_ROUTE,
+        body: canonicalOperationBody(
+          input.operation,
+          AUTHENTICATOR_ENROLLMENT_ROUTE,
+          1,
+          {},
+        ),
+      };
+    case INITIAL_PASSWORD_SET_OPERATION:
+      return {
+        operation: input.operation,
+        route: INITIAL_PASSWORD_SET_ROUTE,
+        body: canonicalOperationBody(
+          input.operation,
+          INITIAL_PASSWORD_SET_ROUTE,
+          1,
+          {},
+        ),
+      };
+    case IDENTITY_LINK_CONFIRM_OPERATION:
+      return {
+        operation: input.operation,
+        route: IDENTITY_LINK_CONFIRM_ROUTE,
+        body: canonicalOperationBody(
+          input.operation,
+          IDENTITY_LINK_CONFIRM_ROUTE,
+          1,
+          { intentId: input.intentId },
+        ),
+      };
+    case INSTANCE_FEATURES_UPDATE_OPERATION:
+      return {
+        operation: input.operation,
+        route: INSTANCE_FEATURES_UPDATE_ROUTE,
+        body: canonicalOperationBody(
+          input.operation,
+          INSTANCE_FEATURES_UPDATE_ROUTE,
+          1,
+          { changes: input.changes },
+        ),
+      };
     case AUTH_LOCAL_METHODS_UPDATE_OPERATION:
       return {
         operation: input.operation,
@@ -741,6 +835,7 @@ export function issueExtToken(
     personId: string;
     sessionId: string;
     userId: string;
+    portal: "agent" | "customer";
   },
   input: ExtInput,
   verifyAuthentication: (
@@ -806,6 +901,7 @@ export async function extAuthority(
     input.operation === ORGANISATION_RESTORE_OPERATION ||
     input.operation === AUDIT_EXPORT_OPERATION ||
     input.operation === AUTH_LOCAL_METHODS_UPDATE_OPERATION ||
+    input.operation === INSTANCE_FEATURES_UPDATE_OPERATION ||
     input.operation === STORAGE_CONFIG_SAVE_OPERATION ||
     input.operation === STORAGE_CONFIG_TEST_OPERATION ||
     input.operation === NOTIFICATION_PROVIDER_SAVE_OPERATION
@@ -814,6 +910,12 @@ export async function extAuthority(
   // Any active staff member may prove a write consent, but only for capabilities they hold now.
   if (input.operation === MCP_OAUTH_WRITE_CONSENT_OPERATION)
     return mayConsentTo(userId, input.capabilities, executor);
+  if (
+    input.operation === AUTHENTICATOR_ENROLLMENT_OPERATION ||
+    input.operation === INITIAL_PASSWORD_SET_OPERATION ||
+    input.operation === IDENTITY_LINK_CONFIRM_OPERATION
+  )
+    return true;
   try {
     await assertCallerHasCapability(
       input.workspaceId,

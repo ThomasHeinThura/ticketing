@@ -25,7 +25,12 @@ function state(overrides: Partial<State> = {}): State {
 }
 
 function guardContext(
-  options: { portal?: string; path?: string; signedIn?: boolean } = {},
+  options: {
+    portal?: string;
+    path?: string;
+    method?: string;
+    signedIn?: boolean;
+  } = {},
 ) {
   const values: Record<string, unknown> = {
     userId: "user-1",
@@ -35,7 +40,10 @@ function guardContext(
         : { id: "session-1", portal: options.portal ?? "agent" },
   };
   return {
-    req: { path: options.path ?? "/api/workspaces" },
+    req: {
+      method: options.method ?? "GET",
+      path: options.path ?? "/api/workspaces",
+    },
     get: (key: string) => values[key],
   } as unknown as Parameters<typeof enforceLocalFactorEnrollment>[0] & Context;
 }
@@ -93,6 +101,39 @@ describe("staff API guard while first-run setup is unfinished", () => {
       status: 403,
       message: "mfa_enrollment_required",
     });
+  });
+
+  it("lets required unenrolled staff POST only the exact step-up ceremony routes after setup", async () => {
+    const stepUpPaths = [
+      "/api/me/step-up/challenges",
+      "/api/me/step-up/email-otp/send",
+      "/api/me/step-up/sso/start",
+      "/api/me/step-up/sso/status",
+      "/api/me/step-up",
+    ];
+    setup(state({ setupCompleted: true, required: true, enabled: false }));
+    for (const path of stepUpPaths) {
+      await expect(
+        enforceLocalFactorEnrollment(guardContext({ method: "POST", path })),
+      ).resolves.toBeUndefined();
+      await expect(
+        enforceLocalFactorEnrollment(guardContext({ method: "GET", path })),
+      ).rejects.toMatchObject({
+        status: 403,
+        message: "mfa_enrollment_required",
+      });
+    }
+    vi.restoreAllMocks();
+
+    setup(state({ setupCompleted: false, required: true, enabled: false }));
+    for (const path of stepUpPaths) {
+      await expect(
+        enforceLocalFactorEnrollment(guardContext({ method: "POST", path })),
+      ).rejects.toMatchObject({
+        status: 403,
+        message: "mfa_enrollment_required",
+      });
+    }
   });
 
   it("answers 503 factor_policy_unavailable when the database read fails, never a bare 500", async () => {

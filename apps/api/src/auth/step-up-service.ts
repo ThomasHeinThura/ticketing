@@ -667,6 +667,7 @@ export async function issueRotationToken(
     personId: string;
     sessionId: string;
     userId: string;
+    portal?: "agent" | "customer";
     version: number;
   },
   verifyAuthentication: (
@@ -940,6 +941,7 @@ export async function issueOperationToken(
     personId: string;
     sessionId: string;
     userId: string;
+    portal?: "agent" | "customer";
     version: number;
     operation: string;
     route: string;
@@ -962,6 +964,7 @@ export async function issueOperationToken(
       personId: input.personId,
       sessionId: input.sessionId,
       userId: input.userId,
+      portal: input.portal,
       operation: input.operation,
       route: input.route,
       version: input.version,

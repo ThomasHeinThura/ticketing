@@ -195,7 +195,10 @@ const createSourceRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Import source", loose),
-    409: jsonResponse("Source name already exists", error),
+    409: jsonResponse(
+      "Source name already exists, or imports are turned off",
+      error,
+    ),
     413: jsonResponse("Request body too large", error),
     502: jsonResponse("Source could not be connected", sourceError),
     ...common,
@@ -254,7 +257,12 @@ const createRunRoute = createRoute({
       content: { "application/json": { schema: runBody } },
     },
   },
-  responses: { 200: jsonResponse("Import run", loose), ...common, ...notFound },
+  responses: {
+    200: jsonResponse("Import run", loose),
+    409: jsonResponse("Imports are turned off", error),
+    ...common,
+    ...notFound,
+  },
 });
 const engineRoute = createRoute({
   method: "get",
@@ -277,7 +285,10 @@ const discoverRoute = createRoute({
   request: { params: importRunIdParams },
   responses: {
     202: jsonResponse("Discovery accepted or already running", loose),
-    409: jsonResponse("Run not in a setup state", error),
+    409: jsonResponse(
+      "Run not in a setup state, or imports are turned off",
+      error,
+    ),
     ...common,
     ...notFound,
   },
@@ -329,7 +340,10 @@ const postMappingRoute = createRoute({
   responses: {
     200: jsonResponse("Mapping", loose),
     400: jsonResponse("Invalid mapping edit", error),
-    409: jsonResponse("Mapping version conflict", error),
+    409: jsonResponse(
+      "Mapping version conflict, or imports are turned off",
+      error,
+    ),
     422: jsonResponse("Person target outside the run's organisation", error),
     ...common,
     ...notFound,
@@ -347,7 +361,10 @@ const dryRunAllRoute = createRoute({
   request: { params: importRunIdParams },
   responses: {
     202: jsonResponse("Dry run accepted or already running", loose),
-    409: jsonResponse("Run changed or not in a setup state", error),
+    409: jsonResponse(
+      "Run changed or not in a setup state, or imports are turned off",
+      error,
+    ),
     ...common,
     ...notFound,
   },
@@ -381,7 +398,7 @@ const executeRoute = createRoute({
   },
   responses: {
     202: jsonResponse("Execution started or approval requested", loose),
-    409: jsonResponse("Blocked", error),
+    409: jsonResponse("Blocked, or imports are turned off", error),
     503: jsonResponse("Approval unavailable", error),
     ...common,
     ...notFound,
@@ -454,7 +471,7 @@ const resumeRoute = createRoute({
   request: { params: importRunIdParams },
   responses: {
     200: jsonResponse("Import run", loose),
-    409: jsonResponse("Cannot resume", error),
+    409: jsonResponse("Cannot resume, or imports are turned off", error),
     ...common,
     ...notFound,
   },

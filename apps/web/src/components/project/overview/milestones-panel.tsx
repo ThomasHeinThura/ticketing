@@ -271,7 +271,7 @@ function MilestoneDialog({
     milestone ? String(milestone.date).slice(0, 10) : "",
   );
   const [customerVisible, setCustomerVisible] = useState(
-    milestone?.customerVisible ?? true,
+    milestone?.customerVisible ?? false,
   );
   const [problem, setProblem] = useState<string | null>(null);
   const save = useMutation({

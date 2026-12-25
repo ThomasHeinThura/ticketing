@@ -76,9 +76,9 @@ These are behavior decisions, not current implementation or acceptance evidence.
 | Decision | Required behavior |
 | --- | --- |
 | D1 · export | Stream CSV; maximum 10,000 rows, 30-second query timeout, five exports/minute/person. Above the cap return `422 export_limit_exceeded` with total so filters can be narrowed. |
-| D2 · initial priority | `work_item:create` permits initial priority. Later priority edits require `work_item:set_priority`. |
+| D2 · initial priority | Superseded 24 Nov 2026 (`#348`): setting a priority needs `work_item:set_priority`, also while creating the item. See [permissions](technical/permissions.md). |
 | D3 · deleted projects | All one-hop children enforce live project/reach and return404 to regular callers while preserving the 30-day recovery period. |
-| D4 · time valuation | Snapshot applied rates when a time entry is created/stopped; historical costs do not change with rate cards. Server-side midnight splitting uses profile timezone, then workspace timezone, then UTC. |
+| D4 · time valuation | Snapshot applied rates when a time entry is created/stopped; historical costs do not change with rate cards. Server-side midnight splitting uses the profile time zone, then the instance time zone. There is no workspace time zone. |
 | D5 · request types/home | Archive a request type with submissions; preserve history. Portal home offers search/catalogue categories and the person’s recent open requests. |
 | D6 · privacy | Requester and authorized staff may choose private/organisation visibility; staff cannot widen a private request without requester consent. |
 | WF-9 | Validation/publishing requires reach to every project in the workspace, including empty/archived projects; refuse generically if any is unreachable. |

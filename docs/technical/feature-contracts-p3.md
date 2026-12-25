@@ -488,7 +488,7 @@ in your head — which is the point of not reusing the agent handlers.
 - `GET /api/portal/projects/{key}` returns the following, and nothing else:
   - `key`, `name`, `kind`, `status`, `health`, `description`, `createdAt`, `supportLevel`, `serviceCalendarName`;
   - `summary`: objective, in scope, out of scope and success criteria. The internal status note is never returned;
-  - `milestones`: the customer-visible ones only (`milestone.customer_visible`, default true; staff may hide one, audited as `milestone.visibility_changed`);
+  - `milestones`: the customer-visible ones only (`milestone.customer_visible`; a new one starts private and staff may show or hide it, audited as `milestone.visibility_changed`);
   - `goLive`: the last customer-visible milestone by date, ties going to the latest created. Names are not matched, and a hidden milestone never sets the date;
   - `prerequisites`: blocking items with owner side `customer` or `both`, read-only;
   - `documents`: those with `customer_visible = true`, title and URL only;
@@ -545,18 +545,14 @@ approve, rate.
 <a id="customer-portal-open-questions"></a>
 ### Open questions
 
-`CP-11`/`CP-12` still need a normative adapter contract between the legacy workspace
-invitation API and organisation-scoped customer admission. Until the customer admission
-transaction, token lifecycle, provider binding, route policy and audit/event vocabulary are
-specified, invitation acceptance and public customer registration remain unavailable. See
-the [P3 portal admission adapter proposal](#pending-07-planningp3-portal-admission-contract-proposal).
+Customer invitations work: `CP-20` to `CP-23` describe the shipped behaviour. The text below is
+the original hold and is kept for its security constraints only. See the [P3 portal admission adapter proposal](#pending-07-planningp3-portal-admission-contract-proposal).
 The provider table and `portal_scope` semantics are defined by
 [data-model.md](data-model.md) and
 [auth-runtime-reconfiguration.md](#pending-01-architectureauth-runtime-reconfiguration); the
 P3 implementation adds the Drizzle table/migration and reloadable, portal-scoped auth pair.
 Customer local sign-in is enabled only by stored customer-scope provider rows and remains
-closed without an already admitted active customer identity. Account creation and invitation
-acceptance remain closed until `CP-20`..`CP-26` are implemented and verified. CP-18/IP-29 also need an
+closed without an already admitted active customer identity. CP-18/IP-29 also need an
 exact email-first discovery route contract before the UI can route typed domains to
 organisation SSO without inventing a public endpoint.
 Per-request visibility was decided 2026-09-05 (`CP-16`); organisation SSO is specified by
@@ -1026,7 +1022,7 @@ hand-written protocol code; only the credential check reuses the platform.
   connection or organisation is refused `409` and logged — it does not adopt the record.
   Its external response has the same status and body as an IP-32 same-connection duplicate;
   no matching resource id or conflict class is exposed to the caller.
-- D-B (Thomas, 12 Nov 2026): with staff self-registration off, a live staff invitation permits the first sign-in, including an Entra provider without `email_verified`. When JIT is off on a staff connection, a live pending staff workspace invitation also allows first-time Entra sign-in and is atomically consumed to apply the invited workspace role (with `RL-3` inviter-authority revalidation, `IP-18` no-auto-link for existing accounts, and `IP-30` no-placeholder-claim preserved); `required_entra_app_role` may be `null` when `jitPolicy.enabled === false` (invitation-only / SCIM / linked login-only), while remaining required when `jitPolicy.enabled === true` and keeping `acct === 0` always enforced. An identity provisioned by the configured connection remains eligible under IP-19; a claimable imported placeholder remains eligible only through IP-30's verified local proof or administrative confirmation. On 9 Dec 2026 Thomas approved authenticated, non-impersonated local staff sessions (`agent` portal) linking an enabled Entra connection via Account → Security (`GET/POST /api/me/identity-links*`), preserving `IP-18` explicit single-use confirmation, `IP-27` `acct === 0`, `identity.linked` audit logging, and zero grant changes.
+- D-B (Thomas, 12 Nov 2026): with staff self-registration off, a live staff invitation permits the first sign-in, including an Entra provider without `email_verified`. When JIT is off on a staff connection, a live pending staff workspace invitation also allows first-time Entra sign-in and is atomically consumed to apply the invited workspace role (with `RL-3` inviter-authority revalidation, `IP-18` no-auto-link for existing accounts, and `IP-30` no-placeholder-claim preserved); `required_entra_app_role` may be `null` when `jitPolicy.enabled === false` (invitation-only / SCIM / linked login-only), while remaining required when `jitPolicy.enabled === true` and keeping `acct === 0` always enforced. An identity provisioned by the configured connection remains eligible under IP-19; a claimable imported placeholder remains eligible only through IP-30's verified local proof or administrative confirmation. On 9 Dec 2026 Thomas approved authenticated, non-impersonated local staff sessions (`agent` portal) linking an enabled Entra connection via Account → Security (`GET/POST /api/me/identity-links*`), preserving `IP-18` explicit single-use confirmation, `IP-27` `acct === 0`, `identity.linked` audit logging, and zero grant changes. On 25 Dec 2026 Thomas updated this rule so confirming any account link (`POST /api/me/identity-links/intents/{intentId}/confirm`) always requires a forced, single-use `identity_link_confirm` PA-15 proof from an existing authentication method (regardless of `feature.security_confirmation`), closing the stolen-session link-and-step-up bypass.
 - `IP-19` Within one connection, SCIM create followed by first OIDC login links by
   `subject` (Entra `oid`) and `externalId`; the email snapshot is updated, not matched.
   **Link and activate** (owner decision, decision log 2026-10-10): SCIM `POST /Users` leaves a

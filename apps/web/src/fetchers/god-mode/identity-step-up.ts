@@ -1,4 +1,5 @@
 import { client } from "@taskdesk/libs";
+import type { FeatureChange } from "../feature-flags";
 import { ensureIdentityAdminOk } from "./identity-admin-error";
 import type {
   IdentityConnectionConfigureBody,
@@ -95,6 +96,7 @@ export type IdentityOperationBinding =
   | {
       operation: "secrets_rotate";
     }
+  | { operation: "instance_features_update"; changes: FeatureChange[] }
   | ({
       operation: "auth_local_methods_update";
     } & LocalAuthMethodsRequest)
@@ -163,7 +165,10 @@ export type IdentityOperationBinding =
       operation: "mcp_oauth_write_consent";
       clientId: string;
       capabilities: string[];
-    };
+    }
+  | { operation: "authenticator_enrollment" }
+  | { operation: "initial_password_set" }
+  | { operation: "identity_link_confirm"; intentId: string };
 
 export type IdentityStepUpFactor = {
   method: StepUpMethod;

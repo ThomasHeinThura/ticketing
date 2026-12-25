@@ -187,7 +187,12 @@ export const settingsRegistry: readonly SettingsRegistryEntry[] = [
       "request-types.manage",
     ],
     ["sla-policies", "SLA policies", routes.slaPolicies.path, "feature.sla"],
-    ["calendars", "Calendars", routes.serviceCalendars.path, "feature.sla"],
+    [
+      "calendars",
+      "Calendars",
+      routes.serviceCalendars.path,
+      "workspace.calendars",
+    ],
     [
       "canned-responses",
       "Canned responses",

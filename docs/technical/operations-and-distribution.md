@@ -545,7 +545,7 @@ No Keycloak, Prometheus, Grafana or Loki Compose files ship. To monitor a deploy
 
 ```bash
 # production
-docker compose -f compose.yml -f deploy/compose.prod.yml up -d --wait
+scripts/deploy.sh production
 
 # canonical local SIT: use the verified local release path after the preflight above
 scripts/deploy.sh local
@@ -676,8 +676,10 @@ The default release target is production. Use `upgrade --target sit` or
 accept `--overlay <path>` instead of their default overlay; do not combine `--overlay`
 and `--target`. The selected overlay must exist in the deployment directory (or at the
 explicit path); installer-created directories may need the matching release's SIT/UAT
-overlay supplied separately. Signed SIT/UAT upgrades and rollbacks reject `--no-verify`
-and `--no-probe`.
+overlay supplied separately. `install.sh` and every `scripts/deploy.sh` run verify signatures
+with cosign. `--skip-verify` and `--no-verify` were removed; there is no bypass. Install
+cosign before running either script if the host does not have it.
+Signed SIT/UAT upgrades and rollbacks also reject `--no-probe`.
 
 `upgrade <tag-or-digest>` selects the new image explicitly; upgrading a tag clears a
 previous rollback digest pin. Canonical local SIT uses `scripts/deploy.sh local` with
@@ -690,16 +692,10 @@ stop synchronously; scheduled runs and an active manual dispatch share a maximum
 heartbeat and lease finalisation. Runs still active after the bound may be interrupted;
 check their lease/history state before retrying.
 
-**The signature check is the point.** The stack table promises the image is verified against
-its cosign signature before start, and [ci-cd.md](ci-gates.md) signs it
-against an exact workflow identity; a bare `docker compose pull` verifies nothing and
-silently drops that control. The raw commands below are the **no-verification fallback**,
-for a host that cannot reach the transparency log — label it as such when you use it:
-
-```bash
-docker compose pull                  # no signature verification
-docker compose up -d --wait
-```
+Use `scripts/deploy.sh` for every deployment. It verifies the image signature against the
+release workflow before pulling. Raw Compose pull and start commands do not verify the
+signature and are not a supported deployment path. Install cosign first if it is missing;
+there is no verification bypass.
 
 Migrations apply in the one-shot migration role under an advisory lock before serving, so concurrent replicas do not race
 ([migrations.md](design-and-decisions.md#migrations)).
@@ -712,7 +708,7 @@ failed start is loud. With `replicas: 2+` behind Traefik, a scale-up/scale-down 
 gives a rolling upgrade; genuine zero-downtime rolling updates are the Kubernetes path.
 
 **Before any upgrade:** take a database backup and note the current digest, so rollback is
-one command — `scripts/deploy.sh rollback <digest>`, which verifies the signature on the way
+one command — `scripts/deploy.sh rollback <digest> <release-tag>`, which verifies the signature on the way
 back down too ([runbook](#runbook)). See [backup and restore](#backup-and-restore).
 
 <a id="deployment-deploy-targets"></a>
@@ -723,15 +719,15 @@ back down too ([runbook](#runbook)). See [backup and restore](#backup-and-restor
 | **One-line install** | `curl \| bash` onto plain Docker Compose — the default recommendation, see [One-line install](#one-line-install) |
 | **Dokploy** | v1's production path. Compose-managed with a UI |
 | **Plain Docker Compose** | A host, Traefik, a systemd unit — what the one-liner sets up |
-| **Kubernetes** | Helm chart, any conformant distribution (EKS, AKS, GKE, k3s, on-prem). Secondary to Compose+Traefik, meaning less-exercised by us day to day — not less supported. Tested every release |
+| **Kubernetes** | Helm chart, any conformant distribution (EKS, AKS, GKE, k3s, on-prem). Experimental since 2 Dec 2026 (`#1327`): CI lints and renders the chart, but it has no backup or restore path and is not a supported production target |
 | **Single-node** | Everything on one machine, filesystem storage plugin, no Valkey |
 | **AWS Marketplace** | Container-product listing of the same image. See [AWS Marketplace listing](#aws-marketplace) |
 
 The single-node profile matters: it is what a small customer will run, and it must work
 with no object store and no cache.
 
-"Any environment" means: the same image, the same Helm chart and the same Compose files
-work identically whether the target is a laptop, a customer's own Kubernetes cluster, a
+"Any environment" is the goal: the same image, the same Helm chart and the same Compose files
+should work identically whether the target is a laptop, a customer's own Kubernetes cluster, a
 bare host reached by SSH, or infrastructure procured through a cloud marketplace. Nothing
 about the application differs by target — only how the container is scheduled and how TLS
 is terminated differ, and both are infrastructure concerns, never application code.
@@ -881,9 +877,9 @@ Every customer runs their own instance of the same image, configured entirely th
 God Mode.
 
 - No customer-specific build, tag or branch.
-- Upgrades are `scripts/deploy.sh upgrade`, which verifies the image's cosign signature before
-  pulling ([deployment.md](#deployment)); raw `docker compose pull && up -d` is the labelled
-  no-verification fallback.
+- Upgrades use `scripts/deploy.sh upgrade`, which verifies the image signature before pulling
+  ([deployment.md](#deployment)). Raw Compose commands do not verify signatures and are not
+  supported for deployment.
 - Their configuration is theirs; we do not hold it.
 - Support is by guiding them through God Mode, or by an audited impersonation session with
   their consent.
@@ -1135,8 +1131,9 @@ installer reads releases from the GitHub repository it is configured for
    its SHA-256 file, and separate cosign bundles for both files. Cosign verification pins the
    GitHub Actions OIDC issuer and the exact `release.yml` workflow identity. The archive hash
    must match the signed checksum. Archive members must stay under the expected versioned
-   root and may not contain unsafe paths or symbolic links. `--skip-verify` is an explicit
-   opt-out; it prints a warning and still checks the archive SHA-256.
+   root and may not contain unsafe paths or symbolic links. The installer requires cosign
+   and stops if signature or checksum verification fails. There is no verification bypass;
+   install cosign first if it is missing.
 5. **Install deployment files.** Files are unpacked in a private temporary directory before
    the installer prompts to write them. The installer preserves an existing `.env`, generated
    secrets, certificates, database volumes, and deployment data. When the selected version
@@ -1190,7 +1187,6 @@ configuration and certificates must already exist in the private configuration d
 | `--dir PATH` | Install directory; default is `~/taskdesk` |
 | `--yes` | Skips the install-file and Docker-install prompts |
 | `--dry-run` | Prints the release and deployment plan without downloading or writing files |
-| `--skip-verify` | Explicitly skips cosign verification, warns, and retains the SHA-256 check |
 
 Preview a pinned install without changing the host:
 
@@ -1205,7 +1201,8 @@ The signed archive and checksum file use keyless cosign signing from the reposit
 `release.yml` workflow. The installer verifies both bundles with the same issuer and workflow
 identity used by `scripts/deploy.sh`; a valid checksum from the same download site alone is
 not treated as authentication. A verification failure stops before extraction or writes to the
-install directory. There is no automatic fallback from a failed signature check.
+install directory. Every install and deploy verifies signatures. There is no bypass flag.
+Install cosign on any host that does not have it.
 
 The installer is inspectable source. A historical source checksum is not an authentication claim for the current downloaded script; verify the selected release archive/checksum signatures and exact workflow identity as specified above.
 
@@ -1623,18 +1620,10 @@ curl -sf "https://ticket.${DOMAIN}/api/public/health/ready"
 `deploy.sh rollback` verifies the cosign signature on the digest using the tag annotation
 that was signed when that image was published, stores both values in `.env`, and brings
 the service back with `--wait`. For example, pass `v2.0.0` when rolling back to a digest
-published as `v2.0.0`. **Rolling back
-onto an unverified digest is still a supply-chain decision** — which is why the manual
-sequence below is the labelled fallback rather than the procedure. After an upgrade the
-script prints a complete rollback command using the prior running container's digest and
-configured image tag. If it cannot recover that signed tag, it says so instead of printing
-a command that cannot pass verification:
-
-```bash
-dc down taskdesk                     # no signature verification
-# edit TASKDESK_IMAGE_DIGEST in .env
-dc up -d --wait taskdesk
-```
+published as `v2.0.0`. After an upgrade the script prints a complete rollback command using
+the prior running container's digest and configured image tag. If it cannot recover that
+signed tag, stop and identify the matching signed tag before retrying. Do not start the
+image with raw Compose commands.
 
 **Sessions across the cookie rename.** Releases that include #602 renamed the agent session
 cookie to `__Host-tdk_agent_session` (Secure, host-only). Sessions issued by an earlier image
@@ -2773,7 +2762,7 @@ Marketplace packaging depends on a feature-complete distribution, verified image
 - **Capacity:** resource tables are targets and contain different envelopes (aggregate service limits versus application-host shorthand). The 2-vCPU functional SIT host is not performance evidence. Preserve all budgets and measure on the relevant hardware; do not alter thresholds to claim a pass.
 - **Restore isolation versus provider checks:** an isolated drill has no outbound route and must not send restored mail/webhooks to real recipients. Real-provider verification requires a separately authorized protected target or injected synthetic provider; record which checks are blocked by isolation rather than disabling it or claiming them passed.
 - **Recovery scope:** work-item soft-delete windows, attachment minimum recovery time and irreversible retention/hard-purge operations differ. A blanket 30-day disaster-table shorthand does not extend every attachment window; verify the target's retained contract and reachable restore journey.
-- **Fallback verification:** raw Compose and `--skip-verify` are explicitly labeled exceptional operator opt-outs, not the default deploy path or acceptance evidence for signed CI-built SIT images. No failed signature check silently falls back.
+- **Signature verification:** every install and deploy checks signatures with cosign. There is no bypass flag. Install cosign where it is missing. Raw Compose commands do not verify signatures and are not a supported deployment path.
 - **External listing rules:** AWS submission limits, commercial onboarding, APIs and licensing positions are retained requirements requiring current authoritative revalidation before submission. A normal release scan policy does not establish Marketplace acceptance or an external penetration test.
 - **Strict-policy observations:** local-first feedback removes unnecessary remote waiting, not truthful dated security evidence. Do not invent or backfill the retained source/date/coverage record, confuse development observations with production promotion, or call a partial date a complete day.
 

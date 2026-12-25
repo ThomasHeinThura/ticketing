@@ -194,4 +194,133 @@ describe("elevated enforcement", () => {
     for (const operation of EXT_OPERATIONS)
       expect(STEP_UP_OPERATION_ROUTES, operation).toHaveProperty(operation);
   });
+
+  it("requires every self-account credential or proof-method write route to spend a proof or declare a written exemption", () => {
+    const CREDENTIAL_MUTATION_EXEMPTIONS: Record<string, string> = {
+      "POST /api/me/identity-links/{targetConnectionId}/start":
+        "Only starts an OIDC redirect and writes no external identity or credential; confirmation spends identity_link_confirm.",
+      "POST /api/auth/two-factor/verify-totp":
+        "Verifies a pending second-factor challenge issued by sign-in or an already proof-gated enrollment request.",
+      "POST /api/auth/two-factor/verify-backup-code":
+        "Verifies a pending second-factor challenge using a single-use recovery code issued by sign-in.",
+    };
+    const selfMutationPattern =
+      /^(POST|PUT|PATCH) \/api\/(me\/security|me\/identity-links|auth\/two-factor)(\/|$)/u;
+    const routes = registry.entries.filter((entry) =>
+      selfMutationPattern.test(entry.routeKey),
+    );
+    expect(routes.length).toBeGreaterThan(0);
+    for (const entry of routes) {
+      const route = entry.routeKey;
+      const exemption = CREDENTIAL_MUTATION_EXEMPTIONS[route];
+      if (exemption) {
+        expect(exemption.length, route).toBeGreaterThan(40);
+        continue;
+      }
+      expect(
+        entry.policy.elevated,
+        `${route} must declare elevated: true`,
+      ).toBe(true);
+      const enforcement = ELEVATED_ENFORCEMENT[route];
+      expect(
+        enforcement,
+        `${route} must have elevated enforcement`,
+      ).toBeDefined();
+      expect(enforcement?.kind, route).not.toBe("exempt");
+    }
+  });
+
+  it("emits valid OpenAPI regex patterns without flag suffixes for new step-up operations", () => {
+    const openapiPath = resolve(
+      import.meta.dirname,
+      "../api-contract/openapi.json",
+    );
+    const spec = JSON.parse(readFileSync(openapiPath, "utf8")) as {
+      paths: Record<
+        string,
+        {
+          post?: {
+            requestBody?: {
+              content?: {
+                "application/json"?: {
+                  schema?: {
+                    oneOf?: Array<{
+                      properties?: Record<
+                        string,
+                        { const?: string; enum?: string[]; pattern?: string }
+                      >;
+                    }>;
+                    anyOf?: Array<{
+                      properties?: Record<
+                        string,
+                        { const?: string; enum?: string[]; pattern?: string }
+                      >;
+                    }>;
+                  };
+                };
+              };
+            };
+          };
+        }
+      >;
+    };
+    const operationOf = (variant: {
+      properties?: Record<string, { const?: string; enum?: string[] }>;
+    }) =>
+      variant.properties?.operation?.const ??
+      variant.properties?.operation?.enum?.[0];
+    const methodOf = (variant: {
+      properties?: Record<string, { const?: string; enum?: string[] }>;
+    }) =>
+      variant.properties?.method?.const ??
+      variant.properties?.method?.enum?.[0];
+
+    const challengeVariants =
+      spec.paths["/me/step-up/challenges"]?.post?.requestBody?.content?.[
+        "application/json"
+      ]?.schema?.oneOf ?? [];
+    const linkChallenge = challengeVariants.filter(
+      (variant) => operationOf(variant) === "identity_link_confirm",
+    );
+    expect(linkChallenge).toHaveLength(1);
+    const challengePattern = linkChallenge[0]?.properties?.intentId?.pattern;
+    expect(challengePattern).toBe("^[A-Za-z0-9_-]{43}$");
+    expect(new RegExp(challengePattern ?? "").test("a".repeat(43))).toBe(true);
+
+    const proveSchema =
+      spec.paths["/me/step-up"]?.post?.requestBody?.content?.[
+        "application/json"
+      ]?.schema;
+    const proveVariants = proveSchema?.anyOf ?? proveSchema?.oneOf ?? [];
+    const linkProve = proveVariants.filter(
+      (variant) => operationOf(variant) === "identity_link_confirm",
+    );
+    expect(linkProve).toHaveLength(5);
+    for (const variant of linkProve) {
+      const intentPattern = variant.properties?.intentId?.pattern;
+      expect(intentPattern).toBe("^[A-Za-z0-9_-]{43}$");
+      expect(new RegExp(intentPattern ?? "").test("a".repeat(43))).toBe(true);
+    }
+
+    for (const operation of [
+      "instance_features_update",
+      "authenticator_enrollment",
+      "initial_password_set",
+      "identity_link_confirm",
+    ]) {
+      const codeVariants = proveVariants.filter(
+        (variant) =>
+          operationOf(variant) === operation &&
+          (methodOf(variant) === "totp" || methodOf(variant) === "email_otp"),
+      );
+      expect(codeVariants, operation).toHaveLength(2);
+      for (const variant of codeVariants) {
+        const codePattern = variant.properties?.code?.pattern;
+        expect(codePattern, `${operation}:${methodOf(variant)}`).toBe(
+          "^\\d{6}$",
+        );
+        expect(new RegExp(codePattern ?? "").test("123456")).toBe(true);
+      }
+    }
+  });
 });

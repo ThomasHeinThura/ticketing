@@ -60,6 +60,7 @@ import {
   loadLocalFactorState,
 } from "./local-factor-service";
 import { verifyPassword } from "./password-hash";
+import { portalForHost } from "./portal-host";
 import {
   getActiveSessionForStepUp,
   getIdentityConfigVersion,
@@ -71,6 +72,7 @@ import {
   getUserId,
   hasLiveStepUpSession,
   isCurrentInstanceAdminForStepUp,
+  lockLiveStepUpChallenge,
   type StepUpExecutor,
   type VerifiedStepUpAuthentication,
 } from "./repository";
@@ -81,6 +83,7 @@ import {
 import { consumeStepUpEmailOtp, sendStepUpEmailOtp } from "./step-up-email-otp";
 import {
   AUTH_LOCAL_METHODS_UPDATE_OPERATION,
+  AUTHENTICATOR_ENROLLMENT_OPERATION,
   createExtChallenge,
   type ExtInput,
   type ExtOperation,
@@ -88,6 +91,7 @@ import {
   extChallengeSchemas,
   extProveSchemas,
   extSsoProveSchemas,
+  INITIAL_PASSWORD_SET_OPERATION,
   isExtOperation,
   issueExtToken,
 } from "./step-up-ext";
@@ -363,7 +367,7 @@ function requireScimAdminRequest(
   return request;
 }
 
-async function requireCurrentAgentSession(c: Context) {
+async function requireCurrentStepUpSession(c: Context, allowCustomer = false) {
   const session = c.get("session") as {
     id: string;
     userId: string;
@@ -374,13 +378,19 @@ async function requireCurrentAgentSession(c: Context) {
   if (!session || session.impersonatedBy) {
     throw new HTTPException(401, { message: "Unauthorized" });
   }
-  if (session.portal !== "agent") {
+  const portal = portalForHost(c.req.header("host"));
+  if (
+    !portal ||
+    session.portal !== portal ||
+    (portal === "customer" && !allowCustomer)
+  ) {
     throw new HTTPException(403, { message: "Forbidden" });
   }
   const [activeSession] = await getActiveSessionForStepUp(
     session.id,
     c.get("userId"),
     new Date(),
+    portal,
   );
   if (!activeSession) throw new HTTPException(401, { message: "Unauthorized" });
   let factor: LocalFactorState;
@@ -389,7 +399,30 @@ async function requireCurrentAgentSession(c: Context) {
   } catch {
     throw new HTTPException(401, { message: "Unauthorized" });
   }
-  return { session, factor };
+  return { session, factor, portal };
+}
+
+const requireCurrentAgentSession = (c: Context) =>
+  requireCurrentStepUpSession(c);
+
+async function operationForChallenge(
+  challengeId: string,
+  actor: { session: { id: string }; factor: LocalFactorState },
+) {
+  const [challenge] = await db
+    .select({ operation: schema.stepUpConfirmationTable.operationKey })
+    .from(schema.stepUpConfirmationTable)
+    .where(
+      and(
+        eq(schema.stepUpConfirmationTable.id, challengeId),
+        eq(schema.stepUpConfirmationTable.personId, actor.factor.personId),
+        eq(schema.stepUpConfirmationTable.sessionId, actor.session.id),
+        eq(schema.stepUpConfirmationTable.state, "challenge"),
+        gt(schema.stepUpConfirmationTable.challengeExpiresAt, dbNowUtc()),
+      ),
+    )
+    .limit(1);
+  return challenge?.operation ?? null;
 }
 
 const challengeRoute = createRoute({
@@ -934,8 +967,22 @@ const factorHeaders = (c: Context) =>
 const routes = apiRouter()
   .openapi(challengeRoute, async (c) => {
     c.header("Cache-Control", "no-store");
-    const actor = await requireCurrentAgentSession(c);
     const input = c.req.valid("json");
+    const allowCustomer =
+      input.kind === "operation" &&
+      input.operation === INITIAL_PASSWORD_SET_OPERATION;
+    const actor = await requireCurrentStepUpSession(c, allowCustomer);
+    const enrollmentOperation =
+      input.kind === "operation" &&
+      input.operation === AUTHENTICATOR_ENROLLMENT_OPERATION;
+    if (
+      actor.factor.required &&
+      !actor.factor.enabled &&
+      !enrollmentOperation
+    ) {
+      setShadowLegacyAuthorization(c, "denied");
+      throw new HTTPException(403, { message: "step_up_unavailable" });
+    }
     // PA-15 / P0R1-02: one budget per session, person and address across every pending
     // action and operation, so cancelling and re-requesting cannot reset the allowance.
     const challengeBudget = await consumeStepUpChallengeBudget({
@@ -1675,11 +1722,17 @@ const routes = apiRouter()
   .openapi(ssoStartRoute, async (c) => {
     c.header("Cache-Control", "no-store");
     const actor = await requireCurrentAgentSession(c);
-    if (actor.factor.enabled || actor.factor.required) {
+    const input = c.req.valid("json");
+    const enrollmentChallenge =
+      (await operationForChallenge(input.challengeId, actor)) ===
+      AUTHENTICATOR_ENROLLMENT_OPERATION;
+    if (
+      actor.factor.enabled ||
+      (actor.factor.required && !enrollmentChallenge)
+    ) {
       setShadowLegacyAuthorization(c, "denied");
       throw new HTTPException(403, { message: "step_up_unavailable" });
     }
-    const input = c.req.valid("json");
     const start = await createOidcStepUpStart({
       challengeId: input.challengeId,
       nonce: input.nonce,
@@ -1702,8 +1755,24 @@ const routes = apiRouter()
   })
   .openapi(emailOtpSendRoute, async (c) => {
     c.header("Cache-Control", "no-store");
-    const actor = await requireCurrentAgentSession(c);
     const input = c.req.valid("json");
+    const actor = await requireCurrentStepUpSession(c, true);
+    const operation = await operationForChallenge(input.challengeId, actor);
+    if (
+      actor.session.portal === "customer" &&
+      operation !== INITIAL_PASSWORD_SET_OPERATION
+    ) {
+      setShadowLegacyAuthorization(c, "denied");
+      throw new HTTPException(403, { message: "step_up_unavailable" });
+    }
+    if (
+      actor.factor.required &&
+      !actor.factor.enabled &&
+      operation !== AUTHENTICATOR_ENROLLMENT_OPERATION
+    ) {
+      setShadowLegacyAuthorization(c, "denied");
+      throw new HTTPException(403, { message: "step_up_unavailable" });
+    }
     const result = await sendStepUpEmailOtp({
       challengeId: input.challengeId,
       nonce: input.nonce,
@@ -1711,6 +1780,7 @@ const routes = apiRouter()
       userId: c.get("userId"),
       personId: actor.factor.personId,
       clientIp: clientIpForContext(c),
+      allowRequiredFactor: operation === AUTHENTICATOR_ENROLLMENT_OPERATION,
     });
     if (!result.ok) {
       setShadowLegacyAuthorization(c, "denied");
@@ -1733,6 +1803,15 @@ const routes = apiRouter()
     c.header("Cache-Control", "no-store");
     const actor = await requireCurrentAgentSession(c);
     const input = c.req.valid("json");
+    if (
+      actor.factor.required &&
+      !actor.factor.enabled &&
+      (await operationForChallenge(input.challengeId, actor)) !==
+        AUTHENTICATOR_ENROLLMENT_OPERATION
+    ) {
+      setShadowLegacyAuthorization(c, "denied");
+      throw new HTTPException(403, { message: "step_up_unavailable" });
+    }
     const status = await getOidcStepUpStatus({
       challengeId: input.challengeId,
       sessionId: actor.session.id,
@@ -1744,8 +1823,22 @@ const routes = apiRouter()
   })
   .openapi(proveRoute, async (c) => {
     c.header("Cache-Control", "no-store");
-    const actor = await requireCurrentAgentSession(c);
     const input = c.req.valid("json");
+    const allowCustomer =
+      input.kind === "operation" &&
+      input.operation === INITIAL_PASSWORD_SET_OPERATION;
+    const actor = await requireCurrentStepUpSession(c, allowCustomer);
+    const enrollmentOperation =
+      input.kind === "operation" &&
+      input.operation === AUTHENTICATOR_ENROLLMENT_OPERATION;
+    if (
+      actor.factor.required &&
+      !actor.factor.enabled &&
+      !enrollmentOperation
+    ) {
+      setShadowLegacyAuthorization(c, "denied");
+      throw new HTTPException(403, { message: "step_up_unavailable" });
+    }
     const budgetSubject = {
       personId: actor.factor.personId,
       sessionId: actor.session.id,
@@ -2014,9 +2107,11 @@ const routes = apiRouter()
         executor,
       );
       authenticatedPersonId = currentFactor.personId;
+      const allowsUnenrolledFactorProof =
+        ext?.operation === AUTHENTICATOR_ENROLLMENT_OPERATION;
       if (proofInput.method === "sso_prompt_login") {
         if (
-          currentFactor.required ||
+          (currentFactor.required && !allowsUnenrolledFactorProof) ||
           currentFactor.enabled ||
           currentFactor.personId !== actor.factor.personId
         )
@@ -2037,32 +2132,11 @@ const routes = apiRouter()
               c.get("userId"),
               finalExecutor,
             );
-            const [challenge] = await finalExecutor
-              .select({
-                createdAt: schema.stepUpConfirmationTable.createdAt,
-                expiresAt: schema.stepUpConfirmationTable.challengeExpiresAt,
-              })
-              .from(schema.stepUpConfirmationTable)
-              .where(
-                and(
-                  eq(schema.stepUpConfirmationTable.id, input.challengeId),
-                  eq(
-                    schema.stepUpConfirmationTable.personId,
-                    actor.factor.personId,
-                  ),
-                  eq(
-                    schema.stepUpConfirmationTable.sessionId,
-                    actor.session.id,
-                  ),
-                  eq(schema.stepUpConfirmationTable.state, "challenge"),
-                  gt(
-                    schema.stepUpConfirmationTable.challengeExpiresAt,
-                    dbNowUtc(),
-                  ),
-                ),
-              )
-              .for("update")
-              .limit(1);
+            const [challenge] = await lockLiveStepUpChallenge(finalExecutor, {
+              challengeId: input.challengeId,
+              personId: actor.factor.personId,
+              sessionId: actor.session.id,
+            });
             const identity = await resolveEligibleSsoStepUpIdentity(
               finalExecutor,
               {
@@ -2102,12 +2176,13 @@ const routes = apiRouter()
                 identity.configVersion === evidence.configVersion &&
                 identity.mfaUpstreamMode === "off" &&
                 factor.personId === actor.factor.personId &&
-                !factor.required &&
+                (!factor.required || allowsUnenrolledFactorProof) &&
                 !factor.enabled &&
                 (await hasLiveStepUpSession(
                   finalExecutor,
                   actor.session.id,
                   c.get("userId"),
+                  actor.portal,
                 )) &&
                 authorityValid &&
                 isFreshSignedAuthTime({
@@ -2123,7 +2198,7 @@ const routes = apiRouter()
       }
       if (proofInput.method === "email_otp") {
         if (
-          currentFactor.required ||
+          (currentFactor.required && !allowsUnenrolledFactorProof) ||
           currentFactor.enabled ||
           currentFactor.personId !== actor.factor.personId
         )
@@ -2144,12 +2219,13 @@ const routes = apiRouter()
             );
             return (
               currentPolicy.personId === actor.factor.personId &&
-              !currentPolicy.required &&
+              (!currentPolicy.required || allowsUnenrolledFactorProof) &&
               !currentPolicy.enabled &&
               (await hasLiveStepUpSession(
                 finalExecutor,
                 actor.session.id,
                 c.get("userId"),
+                actor.portal,
               )) &&
               (isBulkPendingAction && input.kind === "pending_action"
                 ? await pendingDeletionStepUpAccess(finalExecutor, {
@@ -2200,6 +2276,7 @@ const routes = apiRouter()
                 finalExecutor,
                 actor.session.id,
                 c.get("userId"),
+                actor.portal,
               )) &&
               (isBulkPendingAction && input.kind === "pending_action"
                 ? await pendingDeletionStepUpAccess(finalExecutor, {
@@ -2256,6 +2333,7 @@ const routes = apiRouter()
                 finalExecutor,
                 actor.session.id,
                 c.get("userId"),
+                actor.portal,
               )) &&
               (isBulkPendingAction && input.kind === "pending_action"
                 ? await pendingDeletionStepUpAccess(finalExecutor, {
@@ -2394,6 +2472,7 @@ const routes = apiRouter()
             personId: actor.factor.personId,
             sessionId: actor.session.id,
             userId: c.get("userId"),
+            portal: actor.portal,
           },
           ext,
           verifyAuthentication,

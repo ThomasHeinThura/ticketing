@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { BUILT_IN_ROLES } from "@taskdesk/permissions";
 import { and, eq, inArray } from "drizzle-orm";
@@ -32,6 +32,7 @@ const mailbox = vi.hoisted(() => ({
   otp: null as string | null,
   magicLink: null as string | null,
 }));
+const emailProviderFixture = vi.hoisted(() => ({ enabled: false }));
 
 vi.mock("@taskdesk/email", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./mocks/email")>();
@@ -55,6 +56,34 @@ vi.mock("@taskdesk/email", async (importOriginal) => {
     },
   };
 });
+vi.mock(
+  "../../apps/api/src/notification-provider/service",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../apps/api/src/notification-provider/service")
+      >();
+    return {
+      ...actual,
+      getEmailProvider: vi.fn(async () =>
+        emailProviderFixture.enabled
+          ? {
+              enabled: true,
+              source: "saved" as const,
+              version: 1,
+              config: null,
+              testStatus: {
+                state: "passed" as const,
+                testedAt: new Date().toISOString(),
+                smtpCode: null,
+                category: null,
+              },
+            }
+          : actual.getEmailProvider(),
+      ),
+    };
+  },
+);
 
 const apiRequire = createRequire(
   new URL("../../apps/api/package.json", import.meta.url),
@@ -90,6 +119,7 @@ const CUSTOMER_OFF: Methods = {
 beforeEach(async () => {
   mailbox.otp = null;
   mailbox.magicLink = null;
+  emailProviderFixture.enabled = false;
   await resetTestDatabase();
   await db
     .insert(schema.instanceSettingTable)
@@ -303,6 +333,36 @@ function customerAuthRequest(app: App, path: string, body: unknown) {
     },
     body: JSON.stringify(body),
   });
+}
+
+async function portalCsrfRequest(
+  app: App,
+  path: string,
+  init: RequestInit,
+  sessionCookie: string,
+) {
+  const origin = getConfiguredCustomerOrigin();
+  const host = new URL(origin).host;
+  const csrfResponse = await app.request(`${origin}/api/portal/csrf-token`, {
+    headers: { host, origin, cookie: sessionCookie },
+  });
+  if (!csrfResponse.ok)
+    throw new Error(`Portal CSRF issuer returned ${csrfResponse.status}`);
+  const { token } = (await csrfResponse.json()) as { token: string };
+  const csrfCookieName = origin.startsWith("https://")
+    ? "__Host-tdk_csrf"
+    : "tdk_csrf_dev";
+  const csrfCookie = csrfResponse.headers
+    .getSetCookie()
+    .find((value) => value.startsWith(`${csrfCookieName}=`))
+    ?.split(";", 1)[0];
+  if (!csrfCookie) throw new Error("Portal CSRF issuer set no cookie");
+  const headers = new Headers(init.headers);
+  headers.set("cookie", `${sessionCookie}; ${csrfCookie}`);
+  headers.set("x-taskdesk-csrf", token);
+  headers.set("origin", origin);
+  headers.set("host", host);
+  return app.request(new Request(new URL(path, origin), { ...init, headers }));
 }
 
 function hasPortalSession(response: Response) {
@@ -661,15 +721,20 @@ describe("GET/PUT /api/instance/auth/local-methods (S6)", () => {
       expect(proof.status, await proof.clone().text()).toBe(403);
       expect(await proof.text()).toContain("Enroll a second factor");
     }
-    const enabled = await app.request("/api/auth/two-factor/enable", {
-      method: "POST",
-      headers: {
-        cookie,
-        origin: getConfiguredAgentOrigin(),
-        "content-type": "application/json",
+    const enabled = await csrfRequest(
+      app,
+      "/api/auth/two-factor/enable",
+      {
+        method: "POST",
+        headers: {
+          cookie,
+          origin: getConfiguredAgentOrigin(),
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ password: PASSWORD, issuer: "TaskDesk" }),
       },
-      body: JSON.stringify({ password: PASSWORD, issuer: "TaskDesk" }),
-    });
+      cookie,
+    );
     expect(enabled.status).toBe(200);
     const { totpURI } = (await enabled.json()) as { totpURI: string };
     const secret = new URL(totpURI).searchParams.get("secret");
@@ -975,6 +1040,238 @@ describe("GET/PUT /api/instance/auth/local-methods (S6)", () => {
     expect(linkRefused.status).not.toBe(200);
     expect(mailbox.otp).toBeNull();
     expect(mailbox.magicLink).toBeNull();
+  });
+
+  it("lets an email-code customer prove an initial password change on the portal host", async () => {
+    emailProviderFixture.enabled = true;
+    await makeStaffUser("local-methods-portal-password-admin", "admin");
+    const customer = await makeCustomerUser();
+    const { app } = createApp();
+    const cookie = await staffSession(
+      app,
+      "local-methods-portal-password-admin@example.test",
+    );
+    const methods = {
+      password: true,
+      magicLink: false,
+      emailOtp: true,
+    };
+    const enabled = await putWithProof(app, cookie, {
+      agent: STAFF_ALL,
+      customer: methods,
+    });
+    expect(enabled.status, await enabled.clone().text()).toBe(200);
+    await db
+      .delete(schema.accountTable)
+      .where(eq(schema.accountTable.userId, customer.id));
+
+    const origin = getConfiguredCustomerOrigin();
+    const sent = await customerAuthRequest(
+      app,
+      "/api/auth/email-otp/send-verification-otp",
+      { email: customer.email, type: "sign-in" },
+    );
+    expect(sent.status, await sent.clone().text()).toBe(200);
+    const signInCode = mailbox.otp ?? "";
+    expect(signInCode).toMatch(/^\d{6}$/);
+    const signedIn = await customerAuthRequest(
+      app,
+      "/api/auth/sign-in/email-otp",
+      { email: customer.email, otp: signInCode },
+    );
+    expect(signedIn.status, await signedIn.clone().text()).toBe(200);
+    const sessionCookie = signedIn.headers
+      .getSetCookie()
+      .find((value) => value.startsWith("__Host-tdk_portal_session="))
+      ?.split(";", 1)[0];
+    expect(sessionCookie).toBeTruthy();
+    if (!sessionCookie) throw new Error("Portal session cookie is missing");
+
+    const factors = await app.request(
+      `${origin}/api/me/security/factors?operation=initial_password_set`,
+      {
+        headers: {
+          host: new URL(origin).host,
+          origin,
+          cookie: sessionCookie,
+        },
+      },
+    );
+    expect(factors.status, await factors.clone().text()).toBe(200);
+    expect(await factors.json()).toMatchObject({
+      stepUpRequired: true,
+      hasLocalPassword: false,
+      availableMethods: expect.arrayContaining(["email_otp"]),
+    });
+    const unproved = await portalCsrfRequest(
+      app,
+      "/api/me/security/password",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ newPassword: "Valid-Portal-Password-123!" }),
+      },
+      sessionCookie,
+    );
+    expect(unproved.status).toBe(403);
+    expect(
+      await db
+        .select({ id: schema.accountTable.id })
+        .from(schema.accountTable)
+        .where(eq(schema.accountTable.userId, customer.id)),
+    ).toHaveLength(0);
+
+    // Customer portal does not expose authenticator enrollment; reject it at every step-up route.
+    const enrollmentNonce = Buffer.alloc(32, 7).toString("base64url");
+    const enrollmentNonceHash = createHash("sha256")
+      .update(Buffer.from(enrollmentNonce, "base64url"))
+      .digest();
+    const [customerPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, customer.id));
+    const [customerSession] = await db
+      .select({ id: schema.sessionTable.id })
+      .from(schema.sessionTable)
+      .where(eq(schema.sessionTable.userId, customer.id));
+    if (!customerPerson || !customerSession)
+      throw new Error("Customer fixture missing");
+    const enrollmentChallengeId = randomUUID();
+    await db.insert(schema.stepUpConfirmationTable).values({
+      id: enrollmentChallengeId,
+      personId: customerPerson.id,
+      sessionId: customerSession.id,
+      bindingKind: "operation",
+      operationKey: "authenticator_enrollment",
+      routeKey: "POST /api/auth/two-factor/enable",
+      expectedVersion: 1,
+      bodyHash: Buffer.alloc(32, 2),
+      challengeNonceHash: enrollmentNonceHash,
+      challengeExpiresAt: new Date(Date.now() + 5 * 60_000),
+      state: "challenge",
+    });
+    const deniedChallenge = await portalCsrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "authenticator_enrollment",
+        }),
+      },
+      sessionCookie,
+    );
+    expect(deniedChallenge.status).toBe(403);
+    expect(await deniedChallenge.text()).toBe("Forbidden");
+    mailbox.otp = null;
+    const deniedSend = await portalCsrfRequest(
+      app,
+      "/api/me/step-up/email-otp/send",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          challengeId: enrollmentChallengeId,
+          nonce: enrollmentNonce,
+        }),
+      },
+      sessionCookie,
+    );
+    expect(deniedSend.status).toBe(403);
+    expect(await deniedSend.text()).toBe("step_up_unavailable");
+    expect(mailbox.otp).toBeNull();
+    const deniedProve = await portalCsrfRequest(
+      app,
+      "/api/me/step-up",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "authenticator_enrollment",
+          challengeId: enrollmentChallengeId,
+          nonce: enrollmentNonce,
+          method: "email_otp",
+          code: "123456",
+        }),
+      },
+      sessionCookie,
+    );
+    expect(deniedProve.status).toBe(403);
+    expect(await deniedProve.text()).toBe("Forbidden");
+
+    const challengeResponse = await portalCsrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "initial_password_set",
+        }),
+      },
+      sessionCookie,
+    );
+    expect(
+      challengeResponse.status,
+      await challengeResponse.clone().text(),
+    ).toBe(200);
+    const { challengeId, nonce } = (await challengeResponse.json()) as {
+      challengeId: string;
+      nonce: string;
+    };
+    const otpSent = await portalCsrfRequest(
+      app,
+      "/api/me/step-up/email-otp/send",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ challengeId, nonce }),
+      },
+      sessionCookie,
+    );
+    expect(otpSent.status, await otpSent.clone().text()).toBe(200);
+    const proofResponse = await portalCsrfRequest(
+      app,
+      "/api/me/step-up",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "initial_password_set",
+          challengeId,
+          nonce,
+          method: "email_otp",
+          code: mailbox.otp,
+        }),
+      },
+      sessionCookie,
+    );
+    expect(proofResponse.status, await proofResponse.clone().text()).toBe(200);
+    const { token } = (await proofResponse.json()) as { token: string };
+    const setPassword = await portalCsrfRequest(
+      app,
+      "/api/me/security/password",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-taskdesk-step-up-token": token,
+        },
+        body: JSON.stringify({ newPassword: "Valid-Portal-Password-123!" }),
+      },
+      sessionCookie,
+    );
+    expect(setPassword.status, await setPassword.clone().text()).toBe(200);
+    const [credential] = await db
+      .select({ password: schema.accountTable.password })
+      .from(schema.accountTable)
+      .where(eq(schema.accountTable.userId, customer.id));
+    expect(credential?.password).toBeTruthy();
   });
 
   it("retires an existing 'both' row without duplicates or lockout", async () => {

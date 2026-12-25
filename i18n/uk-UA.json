@@ -6732,6 +6732,7 @@
 		"lastChanged": "Last changed by {{who}} on {{when}}",
 		"loadFailed": "The feature switches could not be loaded.",
 		"lock": "Lock",
+		"securityConfirmationInheritedOn": "Підтвердження безпеки ввімкнено для інстансу, тому його не можна вимкнути в цьому робочому просторі.",
 		"lockedByInstance": "Locked by the instance",
 		"lockedConflict": "An instance administrator has locked this switch, so it cannot be changed here.",
 		"lockedConflictTitle": "Locked by the instance",

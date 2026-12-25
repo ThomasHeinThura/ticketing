@@ -27,13 +27,11 @@ async function createMilestone(
         projectId,
         name: input.name,
         date: input.date,
-        ...(input.customerVisible !== undefined
-          ? { customerVisible: input.customerVisible }
-          : {}),
+        customerVisible: input.customerVisible ?? false,
       })
       .returning();
-    // Visible is the default, so only a milestone created hidden changes what customers see.
-    if (created && !created.customerVisible)
+    // Private is the default, so only a milestone created visible changes what customers see.
+    if (created?.customerVisible)
       await appendAuditLog(tx, {
         ...actor,
         workspaceId,
@@ -42,7 +40,7 @@ async function createMilestone(
         entityType: "milestone",
         entityId: created.id,
         before: null,
-        after: { customerVisible: false },
+        after: { customerVisible: true },
       });
     await completeIdempotentWrite(tx, reservation, created);
     return created;

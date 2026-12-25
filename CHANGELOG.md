@@ -27,7 +27,15 @@ follows [Semantic Versioning](https://semver.org/).
 - Project Timeline: workflow-state colours, a milestone row, a Months scale and touch resizing (`#1536`).
 - One scroll area per screen and consistent scrolling tables across the agent, settings, God Mode and portal (`#1531`).
 
+- Service calendars are available without `feature.sla`, so a managed service can be created while SLA is off.
+- New milestones are private until someone shares them with the customer. Existing milestones keep their setting.
+- Staff can reply publicly on a ticket shared with the customer's organisation, even without a named requester.
+
+### Removed
+- `install.sh --skip-verify` and `scripts/deploy.sh --no-verify`: every install and deployment checks the release signature. An overlay that names a different image is refused, and a restore checks an image that is not on the host yet.
+
 ### Fixed
+- Turning `feature.import` off now refuses new import writes and stops a running import at its next step. It changed nothing before.
 - The approval page opens again for deletions requested through MCP. It answered an error instead of the request.
 - Moving a timed due date keeps its stored time of day, and the workspace timeline and quick actions show the same due day as the due-date field.
 - A work item stored with its start after its due date can be edited again; only a change to its dates is refused.
@@ -38,6 +46,7 @@ follows [Semantic Versioning](https://semver.org/).
 - Failed requests are no longer shown as an empty timeline, an empty deleted-projects list or endless loading.
 
 ### Security
+- Identity confirmation is on and locked by default for sensitive administration. A workspace can only make it stricter. Turning it off, unlocking it, or locking it off needs a fresh proof. An instance that already stored a value keeps it (migration `0268`).
 - An AI assistant connected over Remote MCP can no longer add or invite a workspace member by itself. The request waits until the same person approves it in the browser.
 - WebSocket messages are limited to 16 KiB before they are buffered.
 

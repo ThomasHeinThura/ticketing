@@ -171,7 +171,7 @@ export const documentLinkParam = z.object({
 export const createMilestoneBody = z.object({
   name: nulSafeText(),
   date: projectDateTime,
-  // Whether the customer portal shows it; omitted means shown.
+  // New milestones stay private unless the caller opts in to customer visibility.
   customerVisible: z.boolean().optional(),
 });
 

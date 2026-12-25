@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   membershipLoading: false,
 }));
 
+vi.mock("@/hooks/use-step-up-action", () => ({ useStepUpAction: vi.fn() }));
 vi.mock("@/lib/i18n", () => ({ i18n: { language: "en-US" } }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),

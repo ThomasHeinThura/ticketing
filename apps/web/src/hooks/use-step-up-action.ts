@@ -289,6 +289,7 @@ export function useStepUpAction(
           : {}),
       });
       proved = true;
+      if (!mounted.current) return { ok: false };
       const value = await execute(token);
       return { ok: true, value };
     } catch (error) {

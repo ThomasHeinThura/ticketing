@@ -18,7 +18,6 @@ const mocks = vi.hoisted(() => ({
   canManageOrgs: false,
   instanceAdmin: false,
   canManageSettings: true,
-  slaOn: true,
   workspaceDefaultCalendarId: "calendar-default" as string | null,
   calendars: {
     data: {
@@ -45,13 +44,6 @@ vi.mock("@tanstack/react-query", () => ({
           data: { defaultServiceCalendarId: mocks.workspaceDefaultCalendarId },
         }
       : { isSuccess: false, data: undefined },
-}));
-
-vi.mock("@/hooks/queries/feature-flag/use-workspace-features", () => ({
-  default: () => ({
-    isOn: (key: string) => key === "feature.sla" && mocks.slaOn,
-    isLoading: false,
-  }),
 }));
 
 vi.mock("@/hooks/queries/service-calendar/use-service-calendars", () => ({
@@ -145,8 +137,11 @@ beforeEach(() => {
   mocks.canManageOrgs = false;
   mocks.instanceAdmin = false;
   mocks.canManageSettings = true;
-  mocks.slaOn = true;
   mocks.workspaceDefaultCalendarId = "calendar-default";
+  mocks.calendars.data.data = [
+    { id: "calendar-default", name: "Office hours" },
+    { id: "calendar-247", name: "Around the clock" },
+  ];
   mocks.createProject.mockResolvedValue({ id: "project-1" });
   mocks.toastSuccess.mockClear();
 });
@@ -729,9 +724,9 @@ describe("CreateProjectModal kind (S5)", () => {
     expect(lastCreateArgs().serviceCalendarId).toBeNull();
   });
 
-  it("explains that nothing can be chosen while feature.sla is off and nothing resolves", async () => {
-    mocks.slaOn = false;
+  it("explains that no calendar can be chosen when there are no calendars or default", async () => {
     mocks.workspaceDefaultCalendarId = null;
+    mocks.calendars.data.data = [];
     renderManaged();
     typeProject();
     await chooseSupportLevel();
@@ -753,20 +748,28 @@ describe("CreateProjectModal kind (S5)", () => {
     expect(lastCreateArgs().serviceCalendarId).toBeNull();
   });
 
-  it("offers only the default calendar while feature.sla is off", async () => {
-    mocks.slaOn = false;
-    render(
-      <CreateProjectModal
-        open
-        onClose={vi.fn()}
-        defaultKind="managed_service"
-      />,
-    );
-    fireEvent.click(
-      screen.getByLabelText("common:modals.createProject.calendarLabel"),
-    );
+  it("lists and lets a managed service select a calendar independently of SLA", async () => {
+    mocks.workspaceDefaultCalendarId = null;
+    renderManaged();
+    typeProject();
+    await chooseSupportLevel();
+    fireEvent.click(calendarTrigger());
     const options = await screen.findAllByRole("option");
-    expect(options).toHaveLength(1);
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Office hours",
+      "Around the clock",
+    ]);
+    const option = options[1];
+    if (!option) throw new Error("calendar option missing");
+    fireEvent.pointerDown(option);
+    fireEvent.mouseDown(option);
+    fireEvent.pointerUp(option);
+    fireEvent.mouseUp(option);
+    fireEvent.click(option);
+    await waitFor(() => expect(createButton().disabled).toBe(false));
+    expect(lastCreateArgs().serviceCalendarId).toBe("calendar-247");
+    fireEvent.click(createButton());
+    await waitFor(() => expect(mocks.createProject).toHaveBeenCalledTimes(1));
   });
 
   it("turns the API's PR-9 refusal into a clear message", async () => {

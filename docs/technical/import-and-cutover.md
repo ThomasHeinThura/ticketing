@@ -14,7 +14,7 @@ Use original Kaneo settings, table, mapping, progress and detail components. Kee
 ## Import strategy
 
 - **Primary phase:** P6
-- **Feature flag:** always on for administrators
+- **Feature flag:** `feature.import`, on and locked by default. Off refuses new import writes ([features](features.md))
 
 
 <a id="import-strategy-purpose"></a>

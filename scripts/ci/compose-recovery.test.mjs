@@ -48,6 +48,7 @@ if [ "$1" = inspect ] && [[ "$3" != *.Mounts* ]]; then
   esac
   exit 0
 fi
+if [ "$1 $2" = 'image inspect' ]; then exit "\${RECOVERY_TEST_IMAGE_ABSENT:-0}"; fi
 case "$*" in
   *'images -q postgres'*) printf 'sha256:helper\\n'; exit 0 ;;
   *'ps -a -q postgres'*) printf '%s\\n' "$DB_ID"; exit 0 ;;
@@ -98,6 +99,11 @@ esac
     { mode: 0o700 },
   );
   writeFileSync(join(dir, "bin/sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+  writeFileSync(
+    join(dir, "bin/cosign"),
+    '#!/bin/sh\nprintf \'cosign %s\\n\' "$*" >> "$RECOVERY_TEST_LOG"\nexit "${COSIGN_RC:-0}"\n',
+    { mode: 0o700 },
+  );
   const backup = join(dir, "backup");
   mkdirSync(backup);
   const files = {
@@ -209,6 +215,99 @@ for (const script of ["backup.sh", "restore.sh"]) {
   });
 }
 
+for (const [name, overrides, message, extra = []] of [
+  ["without a digest", {}, /no image digest to start/],
+  [
+    "when the configured image is on the host but its signature fails",
+    {
+      TASKDESK_IMAGE_TAG: "v1.2.3",
+      TASKDESK_IMAGE_DIGEST: `sha256:${"e".repeat(64)}`,
+      COSIGN_RC: "1",
+    },
+    /signature verification failed; nothing has changed/,
+  ],
+  [
+    "when a requested image is on the host but its signature fails",
+    { COSIGN_RC: "1" },
+    /signature verification failed; nothing has changed/,
+    ["--image-tag", "v1.2.2", "--image-digest", `sha256:${"f".repeat(64)}`],
+  ],
+  [
+    "when the image is not on the host and its signature fails",
+    {
+      TASKDESK_IMAGE_TAG: "v1.2.3",
+      TASKDESK_IMAGE_DIGEST: `sha256:${"e".repeat(64)}`,
+      RECOVERY_TEST_IMAGE_ABSENT: "1",
+      COSIGN_RC: "1",
+    },
+    /signature verification failed; nothing has changed/,
+  ],
+]) {
+  test(`production restore changes nothing ${name}`, () => {
+    const f = fixture();
+    try {
+      writeFileSync(
+        join(f.dir, "bin/cosign"),
+        '#!/bin/sh\nexit "$COSIGN_RC"\n',
+        {
+          mode: 0o700,
+        },
+      );
+      const result = f.run(
+        "restore.sh",
+        ["--backup", f.backup, "--confirm", "--mode", "production", ...extra],
+        overrides,
+      );
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, message);
+      assert.doesNotMatch(result.calls, /compose/);
+    } finally {
+      f.close();
+    }
+  });
+}
+
+test("production restore verifies a cached configured image before starting it", () => {
+  const f = fixture();
+  try {
+    const result = f.run(
+      "restore.sh",
+      ["--backup", f.backup, "--confirm", "--mode", "production"],
+      {
+        TASKDESK_IMAGE_TAG: "v1.2.3",
+        TASKDESK_IMAGE_DIGEST: `sha256:${"e".repeat(64)}`,
+        PATH: `${join(f.dir, "bin")}:/usr/bin:/bin`,
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Verifying the image signature/);
+    assert.match(result.calls, /cosign verify .*--annotations tag=v1\.2\.3/);
+    assert.match(result.calls, /up -d --wait taskdesk/);
+  } finally {
+    f.close();
+  }
+});
+
+test("production cold restore defaults omitted TASKDESK_IMAGE_TAG to v2.1.0", () => {
+  const f = fixture();
+  try {
+    const result = f.run(
+      "restore.sh",
+      ["--backup", f.backup, "--confirm", "--mode", "production"],
+      {
+        TASKDESK_IMAGE_DIGEST: `sha256:${"d".repeat(64)}`,
+        RECOVERY_TEST_IMAGE_ABSENT: "1",
+        PATH: `${join(f.dir, "bin")}:/usr/bin:/bin`,
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.calls, /cosign verify .*--annotations tag=v2\.1\.0/);
+    assert.match(result.calls, /up -d --wait taskdesk/);
+  } finally {
+    f.close();
+  }
+});
+
 test("isolated restore requires a non-default explicit project", () => {
   const f = fixture();
   try {
@@ -310,13 +409,14 @@ for (const mode of ["sit", "uat"]) {
   test(`restore selects the ${mode} overlay`, () => {
     const f = fixture();
     try {
-      const result = f.run("restore.sh", [
-        "--backup",
-        f.backup,
-        "--confirm",
-        "--mode",
-        mode,
-      ]);
+      const result = f.run(
+        "restore.sh",
+        ["--backup", f.backup, "--confirm", "--mode", mode],
+        {
+          TASKDESK_IMAGE_TAG: "v1.2.3",
+          TASKDESK_IMAGE_DIGEST: `sha256:${"e".repeat(64)}`,
+        },
+      );
       assert.equal(result.status, 0, result.stderr);
       assert.ok(result.calls.includes(`-f deploy/compose.${mode}.yml`));
     } finally {

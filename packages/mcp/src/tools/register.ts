@@ -2514,7 +2514,7 @@ export function registerTools(
     "list_service_calendars",
     {
       description:
-        "List service calendars in a workspace (GET /api/service-calendars; needs sla_policy:read and feature.sla). Read-only. Use nextCursor to continue.",
+        "List service calendars in a workspace (GET /api/service-calendars; needs sla_policy:read). Read-only. Use nextCursor to continue.",
       annotations: { readOnlyHint: true, openWorldHint: false },
       inputSchema: z.strictObject({
         workspaceId: nonEmptyString,
@@ -2535,7 +2535,7 @@ export function registerTools(
     "get_service_calendar",
     {
       description:
-        "Get one service calendar (GET /api/service-calendars/{id}; needs sla_policy:read and feature.sla). Read-only.",
+        "Get one service calendar (GET /api/service-calendars/{id}; needs sla_policy:read). Read-only.",
       annotations: { readOnlyHint: true, openWorldHint: false },
       inputSchema: z.strictObject({ serviceCalendarId: pathSegmentId }),
     },
@@ -2550,7 +2550,7 @@ export function registerTools(
   registerTool(
     "create_service_calendar",
     {
-      description: `Create a service calendar (POST /api/service-calendars; needs sla_policy:manage and feature.sla). ${WRITE_NOTICE} Windows use minutes after midnight in the calendar timezone; holidays may be dated, ranged, or annually recurring. Retry the same request with the same key.`,
+      description: `Create a service calendar (POST /api/service-calendars; needs sla_policy:manage). ${WRITE_NOTICE} Windows use minutes after midnight in the calendar timezone; holidays may be dated, ranged, or annually recurring. Retry the same request with the same key.`,
       inputSchema: z.strictObject({
         idempotencyKey: idempotencyKeySchema,
         workspaceId: nonEmptyString,
@@ -2585,7 +2585,7 @@ export function registerTools(
   registerTool(
     "update_service_calendar",
     {
-      description: `Update a service calendar (PATCH /api/service-calendars/{id}; needs sla_policy:manage and feature.sla). ${WRITE_NOTICE} Read it first; pass its current version as expectedVersion for optimistic concurrency. After a conflict, reread and use a new key for the revised edit.`,
+      description: `Update a service calendar (PATCH /api/service-calendars/{id}; needs sla_policy:manage). ${WRITE_NOTICE} Read it first; pass its current version as expectedVersion for optimistic concurrency. After a conflict, reread and use a new key for the revised edit.`,
       inputSchema: z.strictObject({
         idempotencyKey: idempotencyKeySchema,
         serviceCalendarId: pathSegmentId,
@@ -2610,7 +2610,7 @@ export function registerTools(
   registerTool(
     "delete_service_calendar",
     {
-      description: `Request deletion of an unused service calendar (DELETE /api/service-calendars/{id} → 202 pending action; needs sla_policy:manage and feature.sla). ${PENDING_DELETION_NOTICE}`,
+      description: `Request deletion of an unused service calendar (DELETE /api/service-calendars/{id} → 202 pending action; needs sla_policy:manage). ${PENDING_DELETION_NOTICE}`,
       annotations: {
         readOnlyHint: false,
         destructiveHint: true,

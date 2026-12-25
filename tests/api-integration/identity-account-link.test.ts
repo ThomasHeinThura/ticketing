@@ -1,10 +1,12 @@
-import { eq } from "drizzle-orm";
+import { createRequire } from "node:module";
+import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   auth,
   getConfiguredAgentOrigin,
   getConfiguredCustomerOrigin,
 } from "../../apps/api/src/auth";
+import { hashPassword } from "../../apps/api/src/auth/password-hash";
 import db, { schema } from "../../apps/api/src/database";
 import { accountLinkIntentIdentifier } from "../../apps/api/src/identity/account-link-contract";
 import { encryptIdentityClientSecret } from "../../apps/api/src/identity/client-secret";
@@ -14,6 +16,55 @@ import { ensureInternalOrganisation } from "../../apps/api/src/utils/seed-intern
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
+
+const capturedOtps = vi.hoisted(() => [] as Array<{ to: string; otp: string }>);
+vi.mock("@taskdesk/email", async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return {
+    ...actual,
+    sendOtpEmail: vi.fn(
+      async (to: string, _subject: string, vars: { otp: string }) => {
+        capturedOtps.push({ to, otp: vars.otp });
+        return { delivered: true };
+      },
+    ),
+  };
+});
+
+vi.mock(
+  "../../apps/api/src/notification-provider/service",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../apps/api/src/notification-provider/service")
+      >();
+    return {
+      ...actual,
+      getEmailProvider: vi.fn(async () => ({
+        enabled: true,
+        source: "saved" as const,
+        version: 1,
+        config: null,
+        testStatus: {
+          state: "passed" as const,
+          testedAt: new Date().toISOString(),
+          smtpCode: null,
+          category: null,
+        },
+      })),
+    };
+  },
+);
+
+const apiRequire = createRequire(
+  new URL("../../apps/api/package.json", import.meta.url),
+);
+const { base32 } = apiRequire("@better-auth/utils/base32") as {
+  base32: { decode(value: string): Uint8Array };
+};
+const { createOTP } = apiRequire("@better-auth/utils/otp") as {
+  createOTP(secret: string): { totp(): Promise<string> };
+};
 
 const fixture = vi.hoisted(() => ({
   claims: {} as Record<string, unknown>,
@@ -150,7 +201,11 @@ async function seed() {
   mockAuthenticatedSession(user);
 }
 
-async function post(path: string, body: unknown = {}) {
+async function post(
+  path: string,
+  body: unknown = {},
+  headers: Record<string, string> = {},
+) {
   return csrfRequest(
     app,
     path,
@@ -159,10 +214,125 @@ async function post(path: string, body: unknown = {}) {
       headers: {
         cookie: SESSION_COOKIE,
         "content-type": "application/json",
+        ...headers,
       },
       body: JSON.stringify(body),
     },
     SESSION_COOKIE,
+  );
+}
+
+const TEST_PASSWORD = "AccountLinkPass!234";
+
+async function seedLocalPassword(password = TEST_PASSWORD) {
+  const hashed = await hashPassword(password);
+  await db.insert(schema.accountTable).values({
+    accountId: USER_ID,
+    providerId: "credential",
+    userId: USER_ID,
+    password: hashed,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+}
+
+async function mintLinkProof(
+  intentId: string,
+  options:
+    | { method: "password"; password?: string }
+    | { method: "totp"; code: string }
+    | { method: "email_otp" }
+    | { method: "sso_prompt_login" } = { method: "password" },
+): Promise<string> {
+  const challengeRes = await post("/api/me/step-up/challenges", {
+    kind: "operation",
+    operation: "identity_link_confirm",
+    intentId,
+  });
+  expect(challengeRes.status, await challengeRes.clone().text()).toBe(200);
+  const { challengeId, nonce } = (await challengeRes.json()) as {
+    challengeId: string;
+    nonce: string;
+  };
+  let body: Record<string, unknown>;
+  if (options.method === "password") {
+    body = {
+      kind: "operation",
+      operation: "identity_link_confirm",
+      intentId,
+      challengeId,
+      nonce,
+      method: "password",
+      password: options.password ?? TEST_PASSWORD,
+    };
+  } else if (options.method === "totp") {
+    body = {
+      kind: "operation",
+      operation: "identity_link_confirm",
+      intentId,
+      challengeId,
+      nonce,
+      method: "totp",
+      code: options.code,
+    };
+  } else if (options.method === "email_otp") {
+    capturedOtps.length = 0;
+    const sent = await post("/api/me/step-up/email-otp/send", {
+      challengeId,
+      nonce,
+    });
+    expect(sent.status, await sent.clone().text()).toBe(200);
+    const otp = capturedOtps[0]?.otp ?? "";
+    expect(otp).toMatch(/^\d{6}$/u);
+    body = {
+      kind: "operation",
+      operation: "identity_link_confirm",
+      intentId,
+      challengeId,
+      nonce,
+      method: "email_otp",
+      code: otp,
+    };
+  } else {
+    const now = new Date();
+    await db.insert(schema.verificationTable).values({
+      identifier: `step-up-oidc-verified:${challengeId}`,
+      value: JSON.stringify({
+        challengeId,
+        sessionId: SESSION_ID,
+        userId: USER_ID,
+        personId: PERSON_ID,
+        connectionId: SOURCE_ID,
+        issuer: ISSUER,
+        subject: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        configVersion: 1,
+        authTime: now.toISOString(),
+        callbackReceivedAt: now.toISOString(),
+      }),
+      expiresAt: new Date(now.getTime() + 5 * 60_000),
+    });
+    body = {
+      kind: "operation",
+      operation: "identity_link_confirm",
+      intentId,
+      challengeId,
+      nonce,
+      method: "sso_prompt_login",
+    };
+  }
+  const proofRes = await post("/api/me/step-up", body);
+  expect(proofRes.status, await proofRes.clone().text()).toBe(200);
+  const { token } = (await proofRes.json()) as { token: string };
+  return token;
+}
+
+async function confirmWithProof(intentId: string, token: string) {
+  return post(
+    `/api/me/identity-links/intents/${intentId}/confirm`,
+    {},
+    {
+      "x-taskdesk-step-up-token": token,
+    },
   );
 }
 
@@ -341,9 +511,14 @@ describe("IP-18 explicit Entra account linking", () => {
       accountLabel: "different-email@example.test",
     });
 
-    const confirmed = await post(
+    const unproved = await post(
       `/api/me/identity-links/intents/${intentId}/confirm`,
     );
+    expect(unproved.status).toBe(403);
+    expect(await unproved.text()).toBe("step_up_required");
+    await seedLocalPassword();
+    const proofToken = await mintLinkProof(intentId, { method: "password" });
+    const confirmed = await confirmWithProof(intentId, proofToken);
     expect(confirmed.status, await confirmed.clone().text()).toBe(200);
     expect(await confirmed.json()).toEqual({
       linked: true,
@@ -756,9 +931,14 @@ describe("IP-18 explicit Entra account linking", () => {
         accountLabel: "local-user-entra@example.test",
       });
 
-      const confirmed = await post(
+      const unproved = await post(
         `/api/me/identity-links/intents/${intentId}/confirm`,
       );
+      expect(unproved.status).toBe(403);
+      expect(await unproved.text()).toBe("step_up_required");
+      await seedLocalPassword();
+      const proofToken = await mintLinkProof(intentId, { method: "password" });
+      const confirmed = await confirmWithProof(intentId, proofToken);
       expect(confirmed.status, await confirmed.clone().text()).toBe(200);
       expect(await confirmed.json()).toEqual({
         linked: true,
@@ -952,5 +1132,384 @@ describe("IP-18 explicit Entra account linking", () => {
         expect(targetIdentity).toBeUndefined();
       },
     );
+
+    it("refuses unproved confirm even when feature.security_confirmation is off and blocks unverified link-and-step-up", async () => {
+      await db
+        .insert(schema.instanceFeatureFlagTable)
+        .values({
+          featureKey: "feature.security_confirmation",
+          enabled: false,
+          locked: false,
+        })
+        .onConflictDoUpdate({
+          target: schema.instanceFeatureFlagTable.featureKey,
+          set: { enabled: false, locked: false },
+        });
+      fixture.claims = {
+        iss: ISSUER,
+        aud: CLIENT_ID,
+        tid: TENANT_ID,
+        oid: SUBJECT,
+        acct: 0,
+        roles: ["TaskDesk.User"],
+        email: "attacker-entra@example.test",
+        email_verified: true,
+      };
+      const intentId = await captureIntent();
+      const factors = await app.request(
+        `${origin}/api/me/security/factors?operation=identity_link_confirm`,
+        { headers: { cookie: SESSION_COOKIE } },
+      );
+      expect(factors.status).toBe(200);
+      expect(await factors.json()).toMatchObject({
+        stepUpRequired: true,
+        availableMethods: [],
+      });
+      const unproved = await post(
+        `/api/me/identity-links/intents/${intentId}/confirm`,
+      );
+      expect(unproved.status).toBe(403);
+      expect(await unproved.text()).toBe("step_up_required");
+      // Unlinked target Entra connection cannot be used to mint an sso_prompt_login proof.
+      const challengeRes = await post("/api/me/step-up/challenges", {
+        kind: "operation",
+        operation: "identity_link_confirm",
+        intentId,
+      });
+      expect(challengeRes.status).toBe(200);
+      const { challengeId, nonce } = (await challengeRes.json()) as {
+        challengeId: string;
+        nonce: string;
+      };
+      const startSso = await post("/api/me/step-up/sso/start", {
+        challengeId,
+        nonce,
+      });
+      expect(startSso.status).toBe(403);
+      const [targetIdentity] = await db
+        .select({ id: schema.externalIdentityTable.id })
+        .from(schema.externalIdentityTable)
+        .where(
+          eq(schema.externalIdentityTable.identityConnectionId, TARGET_ID),
+        );
+      expect(targetIdentity).toBeUndefined();
+      // Intent stays available for a legitimate user once proved.
+      const stillPending = await app.request(
+        `${origin}/api/me/identity-links/intents/${intentId}`,
+        { headers: { cookie: SESSION_COOKIE } },
+      );
+      expect(stillPending.status).toBe(200);
+    });
+
+    it("binds identity_link_confirm proof to the exact intentId, prevents replay, and accepts email_otp", async () => {
+      await db
+        .update(schema.userTable)
+        .set({ emailVerified: true })
+        .where(eq(schema.userTable.id, USER_ID));
+      fixture.claims = {
+        iss: ISSUER,
+        aud: CLIENT_ID,
+        tid: TENANT_ID,
+        oid: SUBJECT,
+        acct: 0,
+        roles: ["TaskDesk.User"],
+        email: "local-user-entra@example.test",
+        email_verified: true,
+      };
+      const intentA = await captureIntent();
+      const intentB = await captureIntent();
+      const tokenA = await mintLinkProof(intentA, { method: "email_otp" });
+
+      const wrongIntent = await confirmWithProof(intentB, tokenA);
+      expect(wrongIntent.status).toBe(403);
+      expect(await wrongIntent.text()).toBe("step_up_unavailable");
+      const [deniedAudit] = await db
+        .select({ action: schema.auditLogTable.action })
+        .from(schema.auditLogTable)
+        .where(
+          and(
+            eq(schema.auditLogTable.actorId, USER_ID),
+            eq(schema.auditLogTable.action, "auth.step_up_denied"),
+          ),
+        );
+      expect(deniedAudit?.action).toBe("auth.step_up_denied");
+
+      const ok = await confirmWithProof(intentA, tokenA);
+      expect(ok.status, await ok.clone().text()).toBe(200);
+      const replayOnLiveIntent = await confirmWithProof(intentB, tokenA);
+      expect(replayOnLiveIntent.status).toBe(403);
+      expect(await replayOnLiveIntent.text()).toBe("step_up_unavailable");
+      const [consumedAudit] = await db
+        .select({ action: schema.auditLogTable.action })
+        .from(schema.auditLogTable)
+        .where(
+          and(
+            eq(schema.auditLogTable.actorId, USER_ID),
+            eq(schema.auditLogTable.action, "auth.step_up_consumed"),
+          ),
+        );
+      expect(consumedAudit?.action).toBe("auth.step_up_consumed");
+    });
+
+    it("enforces totp for enrolled accounts and accepts sso_prompt_login from an existing linked connection", async () => {
+      await seedLocalPassword();
+      fixture.claims = {
+        iss: ISSUER,
+        aud: CLIENT_ID,
+        tid: TENANT_ID,
+        oid: SUBJECT,
+        acct: 0,
+        roles: ["TaskDesk.User"],
+        email: "local-user-entra@example.test",
+        email_verified: true,
+      };
+      // Restore SOURCE_ID link and session origin for existing-connection SSO proof.
+      await db.insert(schema.externalIdentityTable).values({
+        id: "account-link-source-identity",
+        identityConnectionId: SOURCE_ID,
+        personId: PERSON_ID,
+        userId: USER_ID,
+        issuer: ISSUER,
+        subject: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        userNameSnapshot: "account-link-user",
+        emailSnapshot: "account-link-user@example.test",
+        active: true,
+        provisionedVia: "jit",
+      });
+      await db
+        .update(schema.sessionTable)
+        .set({ identityConnectionId: SOURCE_ID })
+        .where(eq(schema.sessionTable.id, SESSION_ID));
+
+      const intentSso = await captureIntent();
+      const ssoToken = await mintLinkProof(intentSso, {
+        method: "sso_prompt_login",
+      });
+      expect((await confirmWithProof(intentSso, ssoToken)).status).toBe(200);
+
+      // Now enroll TOTP and verify password/email_otp/sso_prompt_login are rejected while TOTP succeeds.
+      const signIn = await app.request("/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "account-link-user@example.test",
+          password: TEST_PASSWORD,
+        }),
+      });
+      expect(signIn.status, await signIn.clone().text()).toBe(200);
+      const realCookie = signIn.headers
+        .getSetCookie()
+        .find((v) => v.startsWith("__Host-tdk_agent_session="))
+        ?.split(";", 1)[0];
+      if (!realCookie) throw new Error("Signed-in session cookie missing");
+      const rawRealToken = decodeURIComponent(
+        realCookie.slice("__Host-tdk_agent_session=".length).split(".", 1)[0] ??
+          "",
+      );
+      const [realSession] = await db
+        .select({ id: schema.sessionTable.id })
+        .from(schema.sessionTable)
+        .where(eq(schema.sessionTable.token, rawRealToken));
+      const [initialUser] = await db
+        .select()
+        .from(schema.userTable)
+        .where(eq(schema.userTable.id, USER_ID));
+      if (!realSession || !initialUser) {
+        throw new Error("Signed-in session missing");
+      }
+      mockAuthenticatedSession(initialUser, { sessionId: realSession.id });
+
+      const enrollChallenge = await csrfRequest(
+        app,
+        "/api/me/step-up/challenges",
+        {
+          method: "POST",
+          headers: { cookie: realCookie, "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "operation",
+            operation: "authenticator_enrollment",
+          }),
+        },
+        realCookie,
+      );
+      expect(enrollChallenge.status, await enrollChallenge.clone().text()).toBe(
+        200,
+      );
+      const { challengeId: enrollChallengeId, nonce: enrollNonce } =
+        (await enrollChallenge.json()) as {
+          challengeId: string;
+          nonce: string;
+        };
+      const enrollProof = await csrfRequest(
+        app,
+        "/api/me/step-up",
+        {
+          method: "POST",
+          headers: { cookie: realCookie, "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "operation",
+            operation: "authenticator_enrollment",
+            challengeId: enrollChallengeId,
+            nonce: enrollNonce,
+            method: "password",
+            password: TEST_PASSWORD,
+          }),
+        },
+        realCookie,
+      );
+      expect(enrollProof.status, await enrollProof.clone().text()).toBe(200);
+      const { token: enrollToken } = (await enrollProof.json()) as {
+        token: string;
+      };
+
+      const enable = await csrfRequest(
+        app,
+        "/api/auth/two-factor/enable",
+        {
+          method: "POST",
+          headers: {
+            origin,
+            cookie: realCookie,
+            "content-type": "application/json",
+            "x-taskdesk-step-up-token": enrollToken,
+          },
+          body: JSON.stringify({
+            password: TEST_PASSWORD,
+            issuer: "TaskDesk",
+          }),
+        },
+        realCookie,
+      );
+      expect(enable.status, await enable.clone().text()).toBe(200);
+      const { totpURI } = (await enable.json()) as { totpURI: string };
+      const encodedSecret = new URL(totpURI).searchParams.get("secret");
+      if (!encodedSecret) throw new Error("TOTP secret missing");
+      const totpCode = await createOTP(
+        Buffer.from(base32.decode(encodedSecret)).toString("utf8"),
+      ).totp();
+      const verified = await app.request("/api/auth/two-factor/verify-totp", {
+        method: "POST",
+        headers: {
+          origin,
+          cookie: realCookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ code: totpCode }),
+      });
+      expect(verified.status, await verified.clone().text()).toBe(200);
+      const totpCookie = verified.headers
+        .getSetCookie()
+        .find((v) => v.startsWith("__Host-tdk_agent_session="))
+        ?.split(";", 1)[0];
+      if (!totpCookie) throw new Error("Verified session cookie missing");
+      const rawTotpToken = decodeURIComponent(
+        totpCookie.slice("__Host-tdk_agent_session=".length).split(".", 1)[0] ??
+          "",
+      );
+      const [user] = await db
+        .select()
+        .from(schema.userTable)
+        .where(eq(schema.userTable.id, USER_ID));
+      const [activeSession] = await db
+        .select({ id: schema.sessionTable.id })
+        .from(schema.sessionTable)
+        .where(eq(schema.sessionTable.token, rawTotpToken));
+      if (!user || !activeSession) throw new Error("Verified session missing");
+      mockAuthenticatedSession(user, { sessionId: activeSession.id });
+
+      const totpFactors = await app.request(
+        `${origin}/api/me/security/factors?operation=identity_link_confirm`,
+        { headers: { cookie: totpCookie } },
+      );
+      expect(totpFactors.status).toBe(200);
+      expect(await totpFactors.json()).toMatchObject({
+        enabled: true,
+        stepUpRequired: true,
+        availableMethods: ["totp", "backup_code"],
+      });
+
+      const challengeForTotp = await csrfRequest(
+        app,
+        "/api/me/step-up/challenges",
+        {
+          method: "POST",
+          headers: { cookie: totpCookie, "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "operation",
+            operation: "identity_link_confirm",
+            intentId: intentSso,
+          }),
+        },
+        totpCookie,
+      );
+      expect(challengeForTotp.status).toBe(200);
+      const { challengeId, nonce } = (await challengeForTotp.json()) as {
+        challengeId: string;
+        nonce: string;
+      };
+      const passwordDenied = await csrfRequest(
+        app,
+        "/api/me/step-up",
+        {
+          method: "POST",
+          headers: { cookie: totpCookie, "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "operation",
+            operation: "identity_link_confirm",
+            intentId: intentSso,
+            challengeId,
+            nonce,
+            method: "password",
+            password: TEST_PASSWORD,
+          }),
+        },
+        totpCookie,
+      );
+      expect(passwordDenied.status).toBe(403);
+      const totpChallenge = await csrfRequest(
+        app,
+        "/api/me/step-up/challenges",
+        {
+          method: "POST",
+          headers: { cookie: totpCookie, "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "operation",
+            operation: "identity_link_confirm",
+            intentId: intentSso,
+          }),
+        },
+        totpCookie,
+      );
+      expect(totpChallenge.status, await totpChallenge.clone().text()).toBe(
+        200,
+      );
+      const { challengeId: totpChallengeId, nonce: totpNonce } =
+        (await totpChallenge.json()) as {
+          challengeId: string;
+          nonce: string;
+        };
+      const freshTotp = await createOTP(
+        Buffer.from(base32.decode(encodedSecret)).toString("utf8"),
+      ).totp();
+      const totpProof = await csrfRequest(
+        app,
+        "/api/me/step-up",
+        {
+          method: "POST",
+          headers: { cookie: totpCookie, "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "operation",
+            operation: "identity_link_confirm",
+            intentId: intentSso,
+            challengeId: totpChallengeId,
+            nonce: totpNonce,
+            method: "totp",
+            code: freshTotp,
+          }),
+        },
+        totpCookie,
+      );
+      expect(totpProof.status, await totpProof.clone().text()).toBe(200);
+    });
   });
 });
