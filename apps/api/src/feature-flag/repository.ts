@@ -9,7 +9,9 @@ import {
   resolveFeatureFlag,
 } from "@taskdesk/permissions";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
+import type { StepUpSpender } from "../auth/step-up-spend";
 import db, { schema } from "../database";
 import type { Executor, Transaction } from "../database/executor";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
@@ -420,11 +422,35 @@ export type InstanceChange = {
 export async function patchInstanceFeatures(
   changes: InstanceChange[],
   actorInfo: FeatureActor,
+  spend: StepUpSpender,
 ) {
   const audits: Array<Parameters<typeof appendAuditLog>[1]> = [];
   const features = await db.transaction(async (tx: Transaction) => {
     await tx.execute(FLAG_WRITE_LOCK);
     const rows = await readInstanceRows(tx);
+    const securityRow = rows.get("feature.security_confirmation");
+    const beforeEnabled =
+      securityRow?.enabled ??
+      FEATURE_FLAG_DEFAULTS["feature.security_confirmation"];
+    const beforeLocked =
+      securityRow?.locked ??
+      LOCKED_FEATURE_DEFAULTS.has("feature.security_confirmation");
+    const weakening = changes.filter(
+      (change) =>
+        change.key === "feature.security_confirmation" &&
+        ((beforeEnabled && change.enabled === false) ||
+          (beforeLocked && change.locked === false) ||
+          // Locked off overrides every workspace that turned confirmation on.
+          (!beforeLocked &&
+            change.locked === true &&
+            !(change.enabled ?? beforeEnabled))),
+    );
+    if (weakening.some((change) => change.expectedVersion === undefined)) {
+      throw new HTTPException(400, {
+        message:
+          "expectedVersion is required when weakening security confirmation.",
+      });
+    }
     for (const change of changes) {
       const row = rows.get(change.key);
       if (
@@ -437,6 +463,10 @@ export async function patchInstanceFeatures(
           row?.version ?? 0,
         );
       }
+    }
+    if (weakening.length) await spend(tx, { forceRequired: true });
+    for (const change of changes) {
+      const row = rows.get(change.key);
       const enabled =
         change.enabled ?? row?.enabled ?? FEATURE_FLAG_DEFAULTS[change.key];
       const locked =

@@ -4,7 +4,12 @@ import { Card, CardContent, Input, Label, SaveButton } from "@taskdesk/ui";
 import { KeyRound } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  FailureAlert,
+  StepUpFields,
+} from "@/components/god-mode/step-up-fields";
 import { getApiUrl } from "@/fetchers/get-api-url";
+import { useStepUpAction } from "@/hooks/use-step-up-action";
 import { localPasswordSchema } from "@/lib/password-schema";
 import { toast } from "@/lib/toast";
 
@@ -17,6 +22,7 @@ export function SetPasswordCard({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const stepUp = useStepUpAction({ operation: "initial_password_set" });
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<{ field: Field; message: string } | null>(
@@ -56,16 +62,27 @@ export function SetPasswordCard({
     setError(null);
     setPending(true);
     try {
-      const response = await apiFetch(getApiUrl("me/security/password"), {
-        method: "POST",
-        credentials: "include",
-        cache: "no-store",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ newPassword }),
-      });
-      if (!response.ok) {
-        throw new Error(t("auth:changePassword.failed"));
-      }
+      const result = await stepUp.run(
+        { operation: "initial_password_set" },
+        async (token) => {
+          const response = await apiFetch(getApiUrl("me/security/password"), {
+            method: "POST",
+            credentials: "include",
+            cache: "no-store",
+            headers: {
+              "content-type": "application/json",
+              ...(token ? { "x-taskdesk-step-up-token": token } : {}),
+            },
+            body: JSON.stringify({ newPassword }),
+          });
+          if (!response.ok) {
+            throw new Error(t("auth:changePassword.failed"));
+          }
+          return response;
+        },
+        { writeErrors: "rethrow" },
+      );
+      if (!result.ok) return;
       setNewPassword("");
       setConfirmPassword("");
       setSaved(true);
@@ -147,6 +164,15 @@ export function SetPasswordCard({
               </p>
             ) : null}
           </div>
+          <StepUpFields
+            action={stepUp}
+            idPrefix="set-password-step-up"
+            showAuthenticatorLink={false}
+          />
+          <FailureAlert
+            failure={stepUp.failure}
+            title={t("auth:changePassword.failed")}
+          />
           <SaveButton
             type="submit"
             pending={pending}

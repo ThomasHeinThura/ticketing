@@ -171,6 +171,24 @@ export const ELEVATED_ENFORCEMENT: Record<string, ElevatedEnforcement> = {
     consumer: "runWithStepUp",
     when: "the approved capability set contains a write capability",
   },
+  "POST /api/auth/two-factor/enable": {
+    kind: "operation",
+    operation: "authenticator_enrollment",
+    handler: "auth.ts",
+    consumer: "consumeExtProof",
+  },
+  "POST /api/me/security/password": {
+    kind: "operation",
+    operation: "initial_password_set",
+    handler: "auth/factor-status-api.ts",
+    consumer: "runWithStepUp",
+  },
+  "POST /api/me/identity-links/intents/{intentId}/confirm": {
+    kind: "operation",
+    operation: "identity_link_confirm",
+    handler: "identity/account-link.ts",
+    consumer: "runWithStepUp",
+  },
   "DELETE /api/instance/identity-connections/{id}": {
     kind: "pending_action",
     handler: "pending-action/identity-connection-deletion-target.ts",
@@ -277,6 +295,13 @@ export const CONDITIONAL_OPERATION_ENFORCEMENT: Record<
   string,
   ConditionalOperationEnforcement
 > = {
+  "PATCH /api/instance/features": {
+    kind: "conditional_operation",
+    operation: "instance_features_update",
+    handler: "feature-flag/index.ts",
+    consumer: "runWithStepUp",
+    when: "identity confirmation is disabled or its lock is removed",
+  },
   "POST /api/instance/users/{id}/suspend": {
     kind: "conditional_operation",
     operation: "instance_admin_suspend",

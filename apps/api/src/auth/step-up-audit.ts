@@ -30,11 +30,15 @@ export type StepUpOperation =
   | "workspace_ownership_transfer"
   | "change_freeze_override"
   | "audit_export"
+  | "instance_features_update"
   | "auth_local_methods_update"
   | "storage_config_save"
   | "storage_config_test"
   | "notification_provider_save"
-  | "mcp_oauth_write_consent";
+  | "mcp_oauth_write_consent"
+  | "authenticator_enrollment"
+  | "initial_password_set"
+  | "identity_link_confirm";
 
 export type StepUpAuditAction =
   | "auth.step_up_issued"
@@ -76,12 +80,17 @@ export const STEP_UP_OPERATION_ROUTES: Record<StepUpOperation, string> = {
     "POST /api/workspace/{workspaceId}/transfer-ownership",
   change_freeze_override: "POST /api/work-items/{key}/change/override-freeze",
   audit_export: "POST /api/instance/audit/export",
+  instance_features_update: "PATCH /api/instance/features",
   auth_local_methods_update: "PUT /api/instance/auth/local-methods",
   storage_config_save: "PUT /api/instance/storage/s3-draft",
   storage_config_test: "POST /api/instance/storage/s3-draft/test",
   notification_provider_save:
     "PATCH /api/instance/notification-providers/email",
   mcp_oauth_write_consent: "POST /api/oauth/consent/{id}",
+  authenticator_enrollment: "POST /api/auth/two-factor/enable",
+  initial_password_set: "POST /api/me/security/password",
+  identity_link_confirm:
+    "POST /api/me/identity-links/intents/{intentId}/confirm",
 };
 
 /**

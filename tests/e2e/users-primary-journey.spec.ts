@@ -174,9 +174,9 @@ async function runJourney(fixture: MfaCsrfAppFixture) {
     expectPrivately(!signupBody.includes("password"), "Private check failed.");
 
     const enrollment = await privateRequest(() =>
-      admin.post(new URL("/api/auth/two-factor/enable", origin).toString(), {
-        data: { password, issuer: "TaskDesk" },
-        headers: { Origin: origin },
+      postWithCsrf(admin, origin, "/api/auth/two-factor/enable", {
+        password,
+        issuer: "TaskDesk",
       }),
     );
     const enrollmentBody = JSON.parse(await statusText(enrollment, 200)) as {

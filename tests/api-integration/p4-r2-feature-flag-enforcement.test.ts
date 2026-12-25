@@ -14,9 +14,9 @@ import {
 } from "../../apps/api/src/feature-flag/enforce";
 import {
   FeatureFlagScopeError,
-  patchInstanceFeatures,
   patchWorkspaceFeatures,
   resolveProjectFeatures,
+  patchInstanceFeatures as writeInstanceFeatures,
 } from "../../apps/api/src/feature-flag/repository";
 import { createApp } from "../../apps/api/src/index";
 import { reportFeatureScope } from "../../apps/api/src/report/feature-scope";
@@ -38,6 +38,14 @@ import { createSeesAllWorkspaceMember } from "./helpers/project-reach-world";
  * gives the flag a lower level, refused where it does not, and the portal host tells "off"
  * from "cannot read".
  */
+
+const patchInstanceFeatures = (
+  changes: Parameters<typeof writeInstanceFeatures>[0],
+  actor: Parameters<typeof writeInstanceFeatures>[1],
+) =>
+  writeInstanceFeatures(changes, actor, async () => {
+    throw new Error("unexpected step-up");
+  });
 
 async function setInstanceFlag(featureKey: string, enabled: boolean) {
   await db

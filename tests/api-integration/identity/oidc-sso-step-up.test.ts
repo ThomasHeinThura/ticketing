@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -21,6 +21,7 @@ import {
 import { mockAuthenticatedSession } from "../helpers/auth";
 import { csrfRequest } from "../helpers/csrf";
 import { resetTestDatabase } from "../helpers/database";
+import { nextClientIp } from "../helpers/organization-http";
 import { enableSecurityConfirmation } from "../helpers/step-up";
 import {
   type MockOidcIssuer,
@@ -79,6 +80,8 @@ const { createOTP } = apiRequire("@better-auth/utils/otp") as {
 let issuer: MockOidcIssuer;
 let app: ReturnType<typeof createApp>["app"];
 let personId: string;
+let seededUser: Parameters<typeof mockAuthenticatedSession>[0] | null = null;
+let clientIp: string;
 
 async function post(cookie: string, path: string, body: unknown) {
   return csrfRequest(
@@ -86,7 +89,11 @@ async function post(cookie: string, path: string, body: unknown) {
     path,
     {
       method: "POST",
-      headers: { "content-type": "application/json", cookie },
+      headers: {
+        "content-type": "application/json",
+        cookie,
+        "x-forwarded-for": clientIp,
+      },
       body: JSON.stringify(body),
     },
     cookie,
@@ -105,6 +112,7 @@ async function seedSsoAdmin() {
     })
     .returning();
   if (!user) throw new Error("SSO step-up administrator fixture is missing");
+  seededUser = user;
   await ensureStaffPersonForUser(user.id);
   const [person] = await db
     .select({ id: schema.personTable.id })
@@ -177,8 +185,11 @@ async function makeChallenge(version = 1) {
   };
 }
 
-async function startSso(challenge: { challengeId: string; nonce: string }) {
-  const response = await post(SESSION_COOKIE, "/api/me/step-up/sso/start", {
+async function startSso(
+  challenge: { challengeId: string; nonce: string },
+  sessionCookie = SESSION_COOKIE,
+) {
+  const response = await post(sessionCookie, "/api/me/step-up/sso/start", {
     challengeId: challenge.challengeId,
     nonce: challenge.nonce,
   });
@@ -213,7 +224,11 @@ function signProviderToken(
 async function signInThroughOidc() {
   const started = await app.request(
     `${origin}/api/auth/identity/${CONNECTION_ID}/start`,
-    { method: "GET", redirect: "manual" },
+    {
+      method: "GET",
+      headers: { "x-forwarded-for": clientIp },
+      redirect: "manual",
+    },
   );
   expect(started.status).toBe(302);
   const authorizationUrl = started.headers.get("location");
@@ -238,7 +253,7 @@ async function signInThroughOidc() {
     `${origin}/api/auth/identity/${CONNECTION_ID}/callback?code=sso-test-code&state=${encodeURIComponent(state)}`,
     {
       method: "GET",
-      headers: { cookie: stateCookie },
+      headers: { cookie: stateCookie, "x-forwarded-for": clientIp },
       redirect: "manual",
     },
   );
@@ -252,10 +267,31 @@ async function signInThroughOidc() {
   return sessionCookie;
 }
 
+async function mockCurrentOidcSession() {
+  if (!seededUser)
+    throw new Error("SSO step-up administrator fixture is missing");
+  const [oidcSession] = await db
+    .select({ id: schema.sessionTable.id })
+    .from(schema.sessionTable)
+    .where(
+      and(
+        eq(schema.sessionTable.userId, ADMIN_ID),
+        eq(schema.sessionTable.portal, "agent"),
+        eq(schema.sessionTable.identityConnectionId, CONNECTION_ID),
+      ),
+    )
+    .orderBy(desc(schema.sessionTable.createdAt))
+    .limit(1);
+  if (!oidcSession) throw new Error("OIDC session fixture is missing");
+  mockAuthenticatedSession(seededUser, { sessionId: oidcSession.id });
+  return oidcSession.id;
+}
+
 async function callback(
   authorizationUrl: string,
   cookieState: string,
   stateOverride?: string,
+  sessionCookie = SESSION_COOKIE,
 ) {
   const authorization = new URL(authorizationUrl);
   const state = stateOverride ?? authorization.searchParams.get("state") ?? "";
@@ -267,7 +303,10 @@ async function callback(
     `${origin}/api/auth/identity/${CONNECTION_ID}/callback?code=sso-test-code&state=${encodeURIComponent(state)}`,
     {
       method: "GET",
-      headers: { cookie: `${SESSION_COOKIE}; ${cookieName}=${cookieState}` },
+      headers: {
+        cookie: `${sessionCookie}; ${cookieName}=${cookieState}`,
+        "x-forwarded-for": clientIp,
+      },
       redirect: "manual",
     },
   );
@@ -277,9 +316,24 @@ async function authorizeSsoProof(input: {
   claims?: Record<string, unknown>;
   callbackState?: string;
   callbackCookieState?: string;
+  binding?: Record<string, unknown>;
+  sessionCookie?: string;
 }) {
-  const challenge = await makeChallenge();
-  const started = await startSso(challenge);
+  const sessionCookie = input.sessionCookie ?? SESSION_COOKIE;
+  const challenge = input.binding
+    ? await post(sessionCookie, "/api/me/step-up/challenges", {
+        kind: "operation",
+        ...input.binding,
+      }).then(async (response) => {
+        expect(response.status).toBe(200);
+        return (await response.json()) as {
+          challengeId: string;
+          nonce: string;
+          expiresAt: string;
+        };
+      })
+    : await makeChallenge();
+  const started = await startSso(challenge, sessionCookie);
   expect(started.status, await started.clone().text()).toBe(200);
   const { authorizationUrl } = (await started.json()) as {
     authorizationUrl: string;
@@ -304,6 +358,7 @@ async function authorizeSsoProof(input: {
     authorizationUrl,
     input.callbackCookieState ?? decodeURIComponent(cookie ?? ""),
     input.callbackState,
+    sessionCookie,
   );
   return { challenge, authorizationUrl, finished };
 }
@@ -319,6 +374,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  clientIp = nextClientIp();
   providerFixture.exchangeArguments = [];
   await resetTestDatabase();
   await enableSecurityConfirmation();
@@ -333,26 +389,175 @@ beforeEach(async () => {
 });
 
 describe("PA-15 Entra prompt=login step-up", () => {
-  it("lets an SSO-only account enroll and verify local TOTP without inventing a password", async () => {
-    const sessionCookie = await signInThroughOidc();
-    const factors = await app.request(`${origin}/api/me/security/factors`, {
-      headers: { cookie: sessionCookie },
+  it("lets an SSO-only administrator disable identity confirmation with fresh SSO", async () => {
+    const changes = [
+      {
+        key: "feature.security_confirmation",
+        enabled: false,
+        expectedVersion: 1,
+      },
+    ];
+    const binding = { operation: "instance_features_update", changes };
+    const { challenge, finished } = await authorizeSsoProof({ binding });
+    expect(finished.status).toBe(200);
+    const proof = await post(SESSION_COOKIE, "/api/me/step-up", {
+      kind: "operation",
+      ...binding,
+      challengeId: challenge.challengeId,
+      nonce: challenge.nonce,
+      method: "sso_prompt_login",
     });
-    expect(factors.status).toBe(200);
-    expect(await factors.json()).toMatchObject({
-      passwordRequiredForEnrollment: false,
-    });
+    expect(proof.status, await proof.clone().text()).toBe(200);
+    const { token } = (await proof.json()) as { token: string };
+    const response = await csrfRequest(
+      app,
+      "/api/instance/features",
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: SESSION_COOKIE,
+          "x-taskdesk-step-up-token": token,
+        },
+        body: JSON.stringify({ changes }),
+      },
+      SESSION_COOKIE,
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+  });
 
-    const enabled = await app.request("/api/auth/two-factor/enable", {
+  it("requires CSRF before dispatching authenticator enrollment", async () => {
+    const sessionCookie = await signInThroughOidc();
+    await mockCurrentOidcSession();
+    const response = await app.request("/api/auth/two-factor/enable", {
       method: "POST",
       headers: {
         origin: getConfiguredAgentOrigin(),
+        host: new URL(getConfiguredAgentOrigin()).host,
         cookie: sessionCookie,
         "content-type": "application/json",
+        "x-forwarded-for": clientIp,
       },
       body: JSON.stringify({ issuer: "TaskDesk" }),
     });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      message: "csrf_token_missing",
+    });
+  });
+
+  it("requires an existing proof to enroll a factor without a password even in a new session", async () => {
+    const sessionCookie = await signInThroughOidc();
+    await mockCurrentOidcSession();
+    const response = await csrfRequest(
+      app,
+      "/api/auth/two-factor/enable",
+      {
+        method: "POST",
+        headers: {
+          origin: getConfiguredAgentOrigin(),
+          cookie: sessionCookie,
+          "content-type": "application/json",
+          "x-forwarded-for": clientIp,
+        },
+        body: JSON.stringify({ issuer: "TaskDesk" }),
+      },
+      sessionCookie,
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      message: "step_up_required",
+    });
+  });
+
+  it("requires an operation-bound SSO proof to enroll and verify TOTP without a password", async () => {
+    const sessionCookie = await signInThroughOidc();
+    const oidcSessionId = await mockCurrentOidcSession();
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({
+        featureKey: "feature.security_confirmation",
+        enabled: false,
+        locked: false,
+      })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: false, locked: false },
+      });
+    const factors = await app.request(
+      `${origin}/api/me/security/factors?operation=authenticator_enrollment`,
+      { headers: { cookie: sessionCookie } },
+    );
+    expect(factors.status).toBe(200);
+    expect(await factors.json()).toMatchObject({
+      stepUpRequired: true,
+      passwordRequiredForEnrollment: false,
+    });
+    const { challenge, finished } = await authorizeSsoProof({
+      sessionCookie,
+      binding: { operation: "authenticator_enrollment" },
+    });
+    expect(finished.status).toBe(200);
+    const staleCreatedAt = new Date(Date.now() - 20 * 60_000);
+    await db
+      .update(schema.sessionTable)
+      .set({ createdAt: staleCreatedAt })
+      .where(eq(schema.sessionTable.id, oidcSessionId));
+    const [staleSession] = await db
+      .select({ createdAt: schema.sessionTable.createdAt })
+      .from(schema.sessionTable)
+      .where(eq(schema.sessionTable.id, oidcSessionId))
+      .limit(1);
+    if (!staleSession) throw new Error("OIDC session fixture is missing");
+    expect(staleSession.createdAt.getTime()).toBeLessThan(
+      Date.now() - 15 * 60_000,
+    );
+    if (!seededUser)
+      throw new Error("SSO step-up administrator fixture is missing");
+    mockAuthenticatedSession(seededUser, {
+      sessionId: oidcSessionId,
+      createdAt: staleCreatedAt,
+    });
+    const wrongOperation = await post(sessionCookie, "/api/me/step-up", {
+      kind: "operation",
+      operation: "initial_password_set",
+      challengeId: challenge.challengeId,
+      nonce: challenge.nonce,
+      method: "sso_prompt_login",
+    });
+    expect(wrongOperation.status).toBe(403);
+    const proof = await post(sessionCookie, "/api/me/step-up", {
+      kind: "operation",
+      operation: "authenticator_enrollment",
+      challengeId: challenge.challengeId,
+      nonce: challenge.nonce,
+      method: "sso_prompt_login",
+    });
+    expect(proof.status, await proof.clone().text()).toBe(200);
+    const { token } = (await proof.json()) as { token: string };
+
+    const enableRequest = () =>
+      csrfRequest(
+        app,
+        "/api/auth/two-factor/enable",
+        {
+          method: "POST",
+          headers: {
+            origin: getConfiguredAgentOrigin(),
+            cookie: sessionCookie,
+            "content-type": "application/json",
+            "x-forwarded-for": clientIp,
+            "x-taskdesk-step-up-token": token,
+          },
+          body: JSON.stringify({ issuer: "TaskDesk" }),
+        },
+        sessionCookie,
+      );
+    const enabled = await enableRequest();
     expect(enabled.status, await enabled.clone().text()).toBe(200);
+    const replay = await enableRequest();
+    expect(replay.status).toBe(403);
+
     const enrollment = (await enabled.json()) as {
       totpURI: string;
       backupCodes: string[];
@@ -373,6 +578,7 @@ describe("PA-15 Entra prompt=login step-up", () => {
         origin: getConfiguredAgentOrigin(),
         cookie: sessionCookie,
         "content-type": "application/json",
+        "x-forwarded-for": clientIp,
       },
       body: JSON.stringify({ code: await createOTP(rawSecret).totp() }),
     });
@@ -384,8 +590,139 @@ describe("PA-15 Entra prompt=login step-up", () => {
     expect(user?.enabled).toBe(true);
   });
 
+  it("allows required passwordless staff to enroll TOTP through Entra while blocking unrelated step-up operations", async () => {
+    const sessionCookie = await signInThroughOidc();
+    await mockCurrentOidcSession();
+    await db
+      .update(schema.instanceSettingTable)
+      .set({
+        setupCompletedAt: new Date(),
+        localFactorPolicy: { mode: "required_staff", requiredRoleId: null },
+      })
+      .where(eq(schema.instanceSettingTable.id, "singleton"));
+
+    const protectedRoute = await app.request(`${origin}/api/workspaces`, {
+      headers: { cookie: sessionCookie, "x-forwarded-for": clientIp },
+    });
+    expect(protectedRoute.status).toBe(403);
+    expect(await protectedRoute.text()).toBe("mfa_enrollment_required");
+
+    const blocked = await post(sessionCookie, "/api/me/step-up/challenges", {
+      kind: "operation",
+      operation: "metrics_token_rotate",
+      version: 1,
+    });
+    expect(blocked.status).toBe(403);
+    expect(await blocked.text()).toBe("step_up_unavailable");
+
+    const { challenge, finished } = await authorizeSsoProof({
+      sessionCookie,
+      binding: { operation: "authenticator_enrollment" },
+    });
+    expect(finished.status).toBe(200);
+
+    const status = await post(sessionCookie, "/api/me/step-up/sso/status", {
+      challengeId: challenge.challengeId,
+    });
+    expect(status.status, await status.clone().text()).toBe(200);
+    expect(await status.json()).toEqual({ status: "verified" });
+
+    const proof = await post(sessionCookie, "/api/me/step-up", {
+      kind: "operation",
+      operation: "authenticator_enrollment",
+      challengeId: challenge.challengeId,
+      nonce: challenge.nonce,
+      method: "sso_prompt_login",
+    });
+    expect(proof.status, await proof.clone().text()).toBe(200);
+    const { token } = (await proof.json()) as { token: string };
+
+    const enabled = await csrfRequest(
+      app,
+      "/api/auth/two-factor/enable",
+      {
+        method: "POST",
+        headers: {
+          origin: getConfiguredAgentOrigin(),
+          cookie: sessionCookie,
+          "content-type": "application/json",
+          "x-forwarded-for": clientIp,
+          "x-taskdesk-step-up-token": token,
+        },
+        body: JSON.stringify({ issuer: "TaskDesk" }),
+      },
+      sessionCookie,
+    );
+    expect(enabled.status, await enabled.clone().text()).toBe(200);
+    const enrollment = (await enabled.json()) as { totpURI: string };
+    const encodedSecret = new URL(enrollment.totpURI).searchParams.get(
+      "secret",
+    );
+    if (!encodedSecret) throw new Error("TOTP enrollment URI has no secret");
+    const verified = await app.request("/api/auth/two-factor/verify-totp", {
+      method: "POST",
+      headers: {
+        origin: getConfiguredAgentOrigin(),
+        cookie: sessionCookie,
+        "content-type": "application/json",
+        "x-forwarded-for": clientIp,
+      },
+      body: JSON.stringify({
+        code: await createOTP(
+          Buffer.from(base32.decode(encodedSecret)).toString("utf8"),
+        ).totp(),
+      }),
+    });
+    expect(verified.status, await verified.clone().text()).toBe(200);
+    const [user] = await db
+      .select({ enabled: schema.userTable.twoFactorEnabled })
+      .from(schema.userTable)
+      .where(eq(schema.userTable.id, ADMIN_ID));
+    expect(user?.enabled).toBe(true);
+  });
+
+  it("refuses passwordless enrollment when no eligible proof method remains", async () => {
+    const sessionCookie = await signInThroughOidc();
+    await mockCurrentOidcSession();
+    await db
+      .update(schema.identityConnectionTable)
+      .set({ enabled: false })
+      .where(eq(schema.identityConnectionTable.id, CONNECTION_ID));
+    const factors = await app.request(
+      `${origin}/api/me/security/factors?operation=authenticator_enrollment`,
+      { headers: { cookie: sessionCookie } },
+    );
+    expect(factors.status).toBe(200);
+    expect(await factors.json()).toMatchObject({
+      stepUpRequired: true,
+      availableMethods: [],
+    });
+    const enabled = await csrfRequest(
+      app,
+      "/api/auth/two-factor/enable",
+      {
+        method: "POST",
+        headers: {
+          origin: getConfiguredAgentOrigin(),
+          cookie: sessionCookie,
+          "content-type": "application/json",
+          "x-forwarded-for": clientIp,
+        },
+        body: JSON.stringify({ issuer: "TaskDesk" }),
+      },
+      sessionCookie,
+    );
+    expect(enabled.status).toBe(403);
+    const [user] = await db
+      .select({ enabled: schema.userTable.twoFactorEnabled })
+      .from(schema.userTable)
+      .where(eq(schema.userTable.id, ADMIN_ID));
+    expect(user?.enabled).toBe(false);
+  });
+
   it("continues requiring a password before enrollment when a credential account exists", async () => {
     const sessionCookie = await signInThroughOidc();
+    await mockCurrentOidcSession();
     await db.insert(schema.accountTable).values({
       id: "sso-step-up-admin-credential",
       accountId: ADMIN_ID,
@@ -401,15 +738,21 @@ describe("PA-15 Entra prompt=login step-up", () => {
       passwordRequiredForEnrollment: true,
     });
 
-    const enabled = await app.request("/api/auth/two-factor/enable", {
-      method: "POST",
-      headers: {
-        origin: getConfiguredAgentOrigin(),
-        cookie: sessionCookie,
-        "content-type": "application/json",
+    const enabled = await csrfRequest(
+      app,
+      "/api/auth/two-factor/enable",
+      {
+        method: "POST",
+        headers: {
+          origin: getConfiguredAgentOrigin(),
+          cookie: sessionCookie,
+          "content-type": "application/json",
+          "x-forwarded-for": clientIp,
+        },
+        body: JSON.stringify({ issuer: "TaskDesk" }),
       },
-      body: JSON.stringify({ issuer: "TaskDesk" }),
-    });
+      sessionCookie,
+    );
     expect(enabled.status).toBe(400);
     expect(await enabled.json()).toMatchObject({
       message: expect.any(String),
@@ -450,6 +793,7 @@ describe("PA-15 Entra prompt=login step-up", () => {
         origin,
         cookie: sessionCookie,
         "content-type": "application/json",
+        "x-forwarded-for": clientIp,
       },
       body: JSON.stringify({
         currentPassword: "sso-local-password",

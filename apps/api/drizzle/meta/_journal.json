@@ -1877,6 +1877,13 @@
 			"when": 1797992301954,
 			"tag": "0267_mcp_wave_3_tools",
 			"breakpoints": true
+		},
+		{
+			"idx": 268,
+			"version": "7",
+			"when": 1798134000000,
+			"tag": "0268_instance_features_step_up",
+			"breakpoints": true
 		}
 	]
 }

@@ -15,6 +15,7 @@ import {
   SETUP_TOKEN_HEADER,
   verifyAndConsumeSetupToken,
 } from "../../apps/api/src/instance/setup-token";
+import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import { nextClientIp } from "./helpers/organization-http";
 
@@ -83,6 +84,28 @@ function agentCookie(response: Response): string {
   return cookie;
 }
 
+function enableBootstrapAuthenticator(
+  app: ReturnType<typeof createApp>["app"],
+  cookie: string,
+  clientIp: string,
+) {
+  return csrfRequest(
+    app,
+    "/api/auth/two-factor/enable",
+    {
+      method: "POST",
+      headers: {
+        origin: getConfiguredAgentOrigin(),
+        cookie,
+        "content-type": "application/json",
+        "x-forwarded-for": clientIp,
+      },
+      body: JSON.stringify({ password: bootstrapPassword, issuer: "TaskDesk" }),
+    },
+    cookie,
+  );
+}
+
 async function verifyFirstAdminTotp(
   app: ReturnType<typeof createApp>["app"],
   signup: Response,
@@ -90,16 +113,7 @@ async function verifyFirstAdminTotp(
 ) {
   const cookie = agentCookie(signup);
   const clientIp = nextClientIp();
-  const enabled = await app.request("/api/auth/two-factor/enable", {
-    method: "POST",
-    headers: {
-      origin: getConfiguredAgentOrigin(),
-      cookie,
-      "content-type": "application/json",
-      "x-forwarded-for": clientIp,
-    },
-    body: JSON.stringify({ password: bootstrapPassword, issuer: "TaskDesk" }),
-  });
+  const enabled = await enableBootstrapAuthenticator(app, cookie, clientIp);
   expect(enabled.status).toBe(200);
   if (checkUnverifiedMarker) {
     expect(await isSetupCompleted()).toBe(false);
@@ -554,16 +568,7 @@ describe("issue #18: the setup-token flow gates first-admin bootstrap", () => {
     expect(await protectedApi.text()).toBe("mfa_enrollment_required");
 
     const clientIp = nextClientIp();
-    const enable = await app.request("/api/auth/two-factor/enable", {
-      method: "POST",
-      headers: {
-        origin: getConfiguredAgentOrigin(),
-        cookie,
-        "content-type": "application/json",
-        "x-forwarded-for": clientIp,
-      },
-      body: JSON.stringify({ password: bootstrapPassword, issuer: "TaskDesk" }),
-    });
+    const enable = await enableBootstrapAuthenticator(app, cookie, clientIp);
     expect(enable.status).toBe(200);
     expect(await isSetupCompleted()).toBe(false);
     const enrollment = (await enable.json()) as { totpURI: string };
@@ -663,16 +668,7 @@ describe("issue #18: the setup-token flow gates first-admin bootstrap", () => {
     expect(signup.status).toBe(200);
     const cookie = agentCookie(signup);
     const clientIp = nextClientIp();
-    const enabled = await app.request("/api/auth/two-factor/enable", {
-      method: "POST",
-      headers: {
-        origin: getConfiguredAgentOrigin(),
-        cookie,
-        "content-type": "application/json",
-        "x-forwarded-for": clientIp,
-      },
-      body: JSON.stringify({ password: bootstrapPassword, issuer: "TaskDesk" }),
-    });
+    const enabled = await enableBootstrapAuthenticator(app, cookie, clientIp);
     expect(enabled.status).toBe(200);
     const enrollment = (await enabled.json()) as { totpURI: string };
     const invalidCode = invalidTotpForUri(enrollment.totpURI);
@@ -706,16 +702,11 @@ describe("issue #18: the setup-token flow gates first-admin bootstrap", () => {
       email: `anomalous-${randomUUID()}@example.test`,
     });
 
-    const enable = await app.request("/api/auth/two-factor/enable", {
-      method: "POST",
-      headers: {
-        origin: getConfiguredAgentOrigin(),
-        cookie,
-        "content-type": "application/json",
-        "x-forwarded-for": nextClientIp(),
-      },
-      body: JSON.stringify({ password: bootstrapPassword, issuer: "TaskDesk" }),
-    });
+    const enable = await enableBootstrapAuthenticator(
+      app,
+      cookie,
+      nextClientIp(),
+    );
     expect(enable.status).toBe(200);
     // Model a stale or anomalous factor flag. An unset completion marker must
     // remain the access gate regardless of factor status or user count.
@@ -752,16 +743,7 @@ describe("issue #18: the setup-token flow gates first-admin bootstrap", () => {
     const { user } = (await signup.clone().json()) as { user: { id: string } };
     const cookie = agentCookie(signup);
     const clientIp = nextClientIp();
-    const enable = await app.request("/api/auth/two-factor/enable", {
-      method: "POST",
-      headers: {
-        origin: getConfiguredAgentOrigin(),
-        cookie,
-        "content-type": "application/json",
-        "x-forwarded-for": clientIp,
-      },
-      body: JSON.stringify({ password: bootstrapPassword, issuer: "TaskDesk" }),
-    });
+    const enable = await enableBootstrapAuthenticator(app, cookie, clientIp);
     expect(enable.status).toBe(200);
     const enrollment = (await enable.json()) as { totpURI: string };
     const secret = new URL(enrollment.totpURI).searchParams.get("secret");

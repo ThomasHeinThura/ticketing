@@ -52,11 +52,12 @@ export const FEATURE_FLAG_DEFAULTS: Readonly<Record<FeatureFlag, boolean>> = {
   "feature.import": true,
   "feature.public_boards": false,
   "feature.dev_links": false,
-  "feature.security_confirmation": false,
+  "feature.security_confirmation": true,
 };
 
 export const LOCKED_FEATURE_DEFAULTS: ReadonlySet<FeatureFlag> = new Set([
   "feature.import",
+  "feature.security_confirmation",
 ]);
 
 /**
@@ -122,6 +123,15 @@ export function resolveFeatureFlag(input: {
     )
       return resolveFeatureFlag({ ...input, project: null });
     return { enabled: input.project, source: "project" };
+  }
+  if (
+    input.feature === "feature.security_confirmation" &&
+    input.workspace === false &&
+    (input.instance?.enabled ?? FEATURE_FLAG_DEFAULTS[input.feature])
+  ) {
+    return input.instance
+      ? { enabled: true, source: "instance" }
+      : { enabled: true, source: "default" };
   }
   if (input.workspace !== null && input.workspace !== undefined) {
     return { enabled: input.workspace, source: "workspace" };

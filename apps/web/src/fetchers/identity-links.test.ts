@@ -76,10 +76,12 @@ describe("identity link fetchers", () => {
       );
 
     await expect(getIdentityLinkIntent(intentId)).resolves.toEqual(intent);
-    await expect(confirmIdentityLink(intentId)).resolves.toEqual({
-      linked: true,
-      alreadyLinked: false,
-    });
+    await expect(confirmIdentityLink(intentId, "tok-proof-1")).resolves.toEqual(
+      {
+        linked: true,
+        alreadyLinked: false,
+      },
+    );
     const [, readOptions] = mocks.apiFetch.mock.calls[0] as [
       string,
       RequestInit,
@@ -99,6 +101,7 @@ describe("identity link fetchers", () => {
       method: "POST",
       credentials: "include",
       cache: "no-store",
+      headers: { "x-taskdesk-step-up-token": "tok-proof-1" },
     });
     expect(confirmOptions.body).toBeUndefined();
   });

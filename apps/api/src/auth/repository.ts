@@ -5,7 +5,8 @@ import { appendAuditLog } from "../audit/audit-writer";
 import db, { schema } from "../database";
 import type { Executor } from "../database/executor";
 import { resolveEligibleSsoStepUpIdentity } from "../identity/oidc-step-up";
-import { dbClockUtc } from "../utils/db-time";
+import { dbClockUtc, dbNowUtc } from "../utils/db-time";
+import type { StepUpSpender } from "./step-up-spend";
 
 export type StepUpExecutor = Parameters<
   Parameters<typeof db.transaction>[0]
@@ -253,10 +254,25 @@ export async function updateSessionActiveOrganizationId(
     .where(eq(schema.sessionTable.id, sessionId));
 }
 
+export async function getSessionCreatedAt(sessionId: string, userId: string) {
+  const [session] = await db
+    .select({ createdAt: schema.sessionTable.createdAt })
+    .from(schema.sessionTable)
+    .where(
+      and(
+        eq(schema.sessionTable.id, sessionId),
+        eq(schema.sessionTable.userId, userId),
+      ),
+    )
+    .limit(1);
+  return session?.createdAt;
+}
+
 export async function getActiveSessionForStepUp(
   sessionId: string,
   userId: string,
   now: Date,
+  portal: "agent" | "customer" = "agent",
   executor: typeof db | StepUpExecutor = db,
 ) {
   return await executor
@@ -266,7 +282,7 @@ export async function getActiveSessionForStepUp(
       and(
         eq(schema.sessionTable.id, sessionId),
         eq(schema.sessionTable.userId, userId),
-        eq(schema.sessionTable.portal, "agent"),
+        eq(schema.sessionTable.portal, portal),
         gt(schema.sessionTable.expiresAt, now),
       ),
     )
@@ -990,7 +1006,10 @@ export async function lockOperationProof(
         eq(schema.stepUpConfirmationTable.routeKey, input.route),
         eq(schema.stepUpConfirmationTable.expectedVersion, input.version),
         eq(schema.stepUpConfirmationTable.state, "issued"),
-        gt(schema.stepUpConfirmationTable.tokenExpiresAt, sql`now()`),
+        gt(
+          schema.stepUpConfirmationTable.tokenExpiresAt,
+          sql`clock_timestamp()`,
+        ),
       ),
     )
     .for("update")
@@ -1001,6 +1020,7 @@ export async function lockActiveStepUpSession(
   executor: StepUpExecutor,
   sessionId: string,
   userId: string,
+  portal: "agent" | "customer" = "agent",
 ) {
   return await executor
     .select({ id: schema.sessionTable.id })
@@ -1009,7 +1029,7 @@ export async function lockActiveStepUpSession(
       and(
         eq(schema.sessionTable.id, sessionId),
         eq(schema.sessionTable.userId, userId),
-        eq(schema.sessionTable.portal, "agent"),
+        eq(schema.sessionTable.portal, portal),
         // `session.expires_at` is a UTC wall clock in a `timestamp without time zone` column: a
         // bare `now()` would be coerced through the session TimeZone (#631).
         gt(schema.sessionTable.expiresAt, dbClockUtc()),
@@ -1023,8 +1043,14 @@ export async function hasLiveStepUpSession(
   executor: StepUpExecutor,
   sessionId: string,
   userId: string,
+  portal: "agent" | "customer" = "agent",
 ) {
-  const [session] = await lockActiveStepUpSession(executor, sessionId, userId);
+  const [session] = await lockActiveStepUpSession(
+    executor,
+    sessionId,
+    userId,
+    portal,
+  );
   return session !== undefined;
 }
 
@@ -1056,6 +1082,29 @@ export async function lockOperationChallenge(
           schema.stepUpConfirmationTable.challengeExpiresAt,
           sql`clock_timestamp()`,
         ),
+      ),
+    )
+    .for("update")
+    .limit(1);
+}
+
+export async function lockLiveStepUpChallenge(
+  executor: StepUpExecutor,
+  input: { challengeId: string; personId: string; sessionId: string },
+) {
+  return await executor
+    .select({
+      createdAt: schema.stepUpConfirmationTable.createdAt,
+      expiresAt: schema.stepUpConfirmationTable.challengeExpiresAt,
+    })
+    .from(schema.stepUpConfirmationTable)
+    .where(
+      and(
+        eq(schema.stepUpConfirmationTable.id, input.challengeId),
+        eq(schema.stepUpConfirmationTable.personId, input.personId),
+        eq(schema.stepUpConfirmationTable.sessionId, input.sessionId),
+        eq(schema.stepUpConfirmationTable.state, "challenge"),
+        gt(schema.stepUpConfirmationTable.challengeExpiresAt, dbNowUtc()),
       ),
     )
     .for("update")
@@ -1143,6 +1192,7 @@ export async function issueOperationTokenRecord(
     personId: string;
     sessionId: string;
     userId: string;
+    portal?: "agent" | "customer";
     operation: string;
     route: string;
     version: number;
@@ -1173,6 +1223,7 @@ export async function issueOperationTokenRecord(
     executor,
     input.sessionId,
     input.userId,
+    input.portal ?? "agent",
   );
   if (!activeSession) return null;
   const [challenge] = await lockOperationChallenge(executor, input);
@@ -1213,6 +1264,7 @@ export async function issueOperationTokenRecord(
       finalExecutor,
       input.sessionId,
       input.userId,
+      input.portal ?? "agent",
     );
     if (!currentSession) return null;
     const [currentChallenge] = await lockOperationChallenge(
@@ -1344,7 +1396,10 @@ export async function consumeOperationProofRecord(
       and(
         eq(schema.stepUpConfirmationTable.id, proof.id),
         eq(schema.stepUpConfirmationTable.state, "issued"),
-        gt(schema.stepUpConfirmationTable.tokenExpiresAt, sql`now()`),
+        gt(
+          schema.stepUpConfirmationTable.tokenExpiresAt,
+          sql`clock_timestamp()`,
+        ),
       ),
     )
     .returning({ id: schema.stepUpConfirmationTable.id });
@@ -1576,6 +1631,8 @@ export async function listLocalAuthPluginConfigRows() {
     );
 }
 
+export const INITIAL_CREDENTIAL_SESSION_MAX_AGE_MS = 15 * 60_000;
+
 /** Sets an initial local password for a verified passwordless user inside a fresh session window. */
 export async function setInitialLocalPasswordForUser(input: {
   userId: string;
@@ -1583,6 +1640,7 @@ export async function setInitialLocalPasswordForUser(input: {
   hashedPassword: string;
   portal: "agent" | "customer";
   traceId: string | null;
+  spend: StepUpSpender;
   checkFactorState: (
     tx: StepUpExecutor,
   ) => Promise<{ enabled: boolean; required: boolean }>;
@@ -1613,7 +1671,8 @@ export async function setInitialLocalPasswordForUser(input: {
     }
     if (
       !sessionRow ||
-      sessionRow.createdAt.getTime() < Date.now() - 15 * 60_000
+      sessionRow.createdAt.getTime() <
+        Date.now() - INITIAL_CREDENTIAL_SESSION_MAX_AGE_MS
     ) {
       return "stale_session";
     }
@@ -1633,6 +1692,7 @@ export async function setInitialLocalPasswordForUser(input: {
     if (credentials.some((cred) => Boolean(cred.password))) {
       return "already_set";
     }
+    await input.spend(tx, { forceRequired: true });
     const emptyRow = credentials[0];
     if (emptyRow) {
       await tx

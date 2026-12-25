@@ -6,6 +6,11 @@ type Operation = {
   summary?: string;
   responses: Record<string, unknown>;
   security?: unknown[];
+  parameters?: Array<{
+    name?: string;
+    in?: string;
+    required?: boolean;
+  }>;
   requestBody?: {
     content?: Record<string, { schema?: Record<string, unknown> }>;
   };
@@ -101,7 +106,7 @@ describe("TaskDesk API OpenAPI spec", () => {
         "application/json"
       ]?.schema;
 
-    expect(challengeSchema?.oneOf).toHaveLength(31);
+    expect(challengeSchema?.oneOf).toHaveLength(35);
     const branches = challengeSchema?.oneOf as Array<{
       properties?: {
         kind?: { enum?: string[] };
@@ -111,7 +116,7 @@ describe("TaskDesk API OpenAPI spec", () => {
     const operationBranches = branches.filter(
       (branch) => branch.properties?.kind?.enum?.[0] === "operation",
     );
-    expect(operationBranches).toHaveLength(30);
+    expect(operationBranches).toHaveLength(34);
     expect(
       operationBranches
         .map((branch) => branch.properties?.operation?.enum?.[0])
@@ -144,10 +149,14 @@ describe("TaskDesk API OpenAPI spec", () => {
         "service_key_reattest",
         "audit_export",
         "auth_local_methods_update",
+        "instance_features_update",
         "storage_config_save",
         "storage_config_test",
         "notification_provider_save",
         "mcp_oauth_write_consent",
+        "authenticator_enrollment",
+        "initial_password_set",
+        "identity_link_confirm",
       ].sort(),
     );
     expect(
@@ -156,6 +165,18 @@ describe("TaskDesk API OpenAPI spec", () => {
       ),
     ).toHaveLength(1);
     expect(challengeSchema).not.toHaveProperty("anyOf");
+  });
+
+  it("documents the step-up token header on initial password setup", () => {
+    expect(spec.paths["/me/security/password"]?.post?.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "x-taskdesk-step-up-token",
+          in: "header",
+          required: false,
+        }),
+      ]),
+    );
   });
 
   it("is a valid OpenAPI 3.1 document", () => {

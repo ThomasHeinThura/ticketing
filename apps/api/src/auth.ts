@@ -69,6 +69,7 @@ import {
   getCustomerPortalIdentityRow,
   getFirstUserWorkspaceMembership,
   getIdentityConnectionConfigVersions,
+  getPasswordCredential,
   getSetupCompletionMarker,
   getStoredAuthPluginConfigRows,
   hasCustomerSidePerson,
@@ -83,6 +84,15 @@ import {
   staffSelfRegistrationEnabled,
 } from "./auth/staff-registration";
 import { allowsStaffInvitationByEmail } from "./auth/staff-registration-path";
+import { appendStepUpAudit } from "./auth/step-up-audit";
+import {
+  AUTHENTICATOR_ENROLLMENT_OPERATION,
+  consumeExtProof,
+} from "./auth/step-up-ext";
+import {
+  proofMethodAcceptable,
+  STEP_UP_TOKEN_HEADER,
+} from "./auth/step-up-spend";
 import {
   establishVerifiedLocalStaffPerson,
   StaffInvitationRequiredError,
@@ -1297,16 +1307,100 @@ function createAuth(
           }
         }
 
-        if (ctx.path === "/two-factor/enable" && ctx.context.session?.user.id) {
-          const state = await loadLocalFactorState(ctx.context.session.user.id);
+        if (ctx.path === "/two-factor/enable") {
+          const current = await getAuthoritativeSessionFromCtx(ctx);
           if (
-            state.policy.mode === "off" &&
-            !(await isPendingFirstAdministrator(ctx.context.session.user.id))
-          ) {
+            !current?.session ||
+            !current.user ||
+            current.session.portal !== portal ||
+            (current.session as { impersonatedBy?: string | null })
+              .impersonatedBy
+          )
+            throw new APIError("UNAUTHORIZED", { message: "Unauthorized" });
+          const state = await loadLocalFactorState(current.user.id);
+          if (ctx.context.session?.user.twoFactorEnabled || state.enabled) {
+            throw new APIError("FORBIDDEN", {
+              message:
+                "An enrolled factor cannot be replaced through enrollment.",
+            });
+          }
+          const pendingFirstAdmin = await isPendingFirstAdministrator(
+            current.user.id,
+          );
+          if (state.policy.mode === "off" && !pendingFirstAdmin) {
             throw new APIError("FORBIDDEN", {
               message:
                 "Local factor enrollment is disabled by instance policy.",
             });
+          }
+          if (
+            !pendingFirstAdmin &&
+            !(await getPasswordCredential(current.user.id)).some((account) =>
+              Boolean(account.password),
+            )
+          ) {
+            const token = ctx.headers?.get(STEP_UP_TOKEN_HEADER);
+            if (!token)
+              throw new APIError("FORBIDDEN", {
+                message: "step_up_required",
+              });
+            const refused = new Error("step_up_unavailable");
+            try {
+              // Better Auth runs the enrollment after this hook, so consume proof immediately before it.
+              const consumed = await db.transaction(async (tx) => {
+                const proof = await consumeExtProof(
+                  tx,
+                  {
+                    token,
+                    personId: state.personId,
+                    sessionId: current.session.id,
+                  },
+                  { operation: AUTHENTICATOR_ENROLLMENT_OPERATION },
+                );
+                if (!proof) return false;
+                const currentFactor = await loadLocalFactorState(
+                  current.user.id,
+                  tx,
+                );
+                const credentials = await getPasswordCredential(
+                  current.user.id,
+                  tx,
+                );
+                if (
+                  credentials.some((account) => Boolean(account.password)) ||
+                  currentFactor.personId !== state.personId ||
+                  !proofMethodAcceptable(
+                    proof.authMethod,
+                    currentFactor,
+                    false,
+                    AUTHENTICATOR_ENROLLMENT_OPERATION,
+                  )
+                )
+                  throw refused;
+                await appendStepUpAudit(tx, {
+                  action: "auth.step_up_consumed",
+                  actorId: current.user.id,
+                  personId: state.personId,
+                  operation: AUTHENTICATOR_ENROLLMENT_OPERATION,
+                });
+                return true;
+              });
+              if (!consumed) throw refused;
+            } catch (error) {
+              if (error === refused) {
+                await appendStepUpAudit(db, {
+                  action: "auth.step_up_denied",
+                  actorId: current.user.id,
+                  personId: state.personId,
+                  operation: AUTHENTICATOR_ENROLLMENT_OPERATION,
+                  traceId: ctx.headers?.get("x-request-id"),
+                });
+                throw new APIError("FORBIDDEN", {
+                  message: "step_up_unavailable",
+                });
+              }
+              throw error;
+            }
           }
         }
 
@@ -1318,16 +1412,6 @@ function createAuth(
           throw new APIError("FORBIDDEN", {
             message:
               "A factor-bound confirmation is required for this operation.",
-          });
-        }
-
-        if (
-          ctx.path === "/two-factor/enable" &&
-          ctx.context.session?.user.twoFactorEnabled
-        ) {
-          throw new APIError("FORBIDDEN", {
-            message:
-              "An enrolled factor cannot be replaced through enrollment.",
           });
         }
 

@@ -162,7 +162,7 @@
 	"apps/api/src/auth/staff-registration.ts :: database operation where is outside an allowed repository or explicit persistence-infrastructure file": 1,
 	"apps/api/src/auth/step-up-api.ts :: database operation dbNowUtc is outside an allowed repository or explicit persistence-infrastructure file": 1,
 	"apps/api/src/auth/step-up-api.ts :: database operation eq is outside an allowed repository or explicit persistence-infrastructure file": 6,
-	"apps/api/src/auth/step-up-api.ts :: database operation for is outside an allowed repository or explicit persistence-infrastructure file": 2,
+	"apps/api/src/auth/step-up-api.ts :: database operation for is outside an allowed repository or explicit persistence-infrastructure file": 1,
 	"apps/api/src/auth/step-up-api.ts :: database operation from is outside an allowed repository or explicit persistence-infrastructure file": 3,
 	"apps/api/src/auth/step-up-api.ts :: database operation gt is outside an allowed repository or explicit persistence-infrastructure file": 1,
 	"apps/api/src/auth/step-up-api.ts :: database operation limit is outside an allowed repository or explicit persistence-infrastructure file": 3,

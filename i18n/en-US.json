@@ -7177,6 +7177,7 @@
 		"lockedConflictTitle": "Locked by the instance",
 		"lockedConflict": "An instance administrator has locked this switch, so it cannot be changed here.",
 		"lock": "Lock",
+		"securityConfirmationInheritedOn": "Security confirmation is on for the instance and cannot be turned off in this workspace.",
 		"lockedByInstance": "Locked by the instance",
 		"overridden": "Overridden here",
 		"inheritedFrom": "Inherited from {{source}}",

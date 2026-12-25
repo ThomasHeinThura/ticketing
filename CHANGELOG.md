@@ -45,6 +45,7 @@ follows [Semantic Versioning](https://semver.org/).
 - Failed requests are no longer shown as an empty timeline, an empty deleted-projects list or endless loading.
 
 ### Security
+- Identity confirmation is on and locked by default for sensitive administration. A workspace can only make it stricter. Turning it off, unlocking it, or locking it off needs a fresh proof. An instance that already stored a value keeps it (migration `0268`).
 - WebSocket messages are limited to 16 KiB before they are buffered.
 
 ## [2.0.0] - 2026-12-21

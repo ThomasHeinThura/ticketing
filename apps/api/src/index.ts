@@ -409,8 +409,22 @@ type ApiVariables = {
   };
 };
 
+const REQUIRED_ENROLLMENT_STEP_UP_PATHS = new Set([
+  "/api/me/step-up/challenges",
+  "/api/me/step-up/email-otp/send",
+  "/api/me/step-up/sso/start",
+  "/api/me/step-up/sso/status",
+  "/api/me/step-up",
+]);
+
 export async function enforceLocalFactorEnrollment(c: Context<ApiVariables>) {
-  if (c.req.path === "/api/me/security/factors") return;
+  // Enrollment needs its CSRF token and write route before the factor exists.
+  if (
+    c.req.path === "/api/me/security/factors" ||
+    (c.req.method === "GET" && c.req.path === "/api/me/csrf-token") ||
+    (c.req.method === "POST" && c.req.path === "/api/auth/two-factor/enable")
+  )
+    return;
   const userId = c.get("userId");
   const session = c.get("session") as (Session & { portal?: string }) | null;
   if (!userId || !session || session.portal !== "agent") return;
@@ -430,7 +444,17 @@ export async function enforceLocalFactorEnrollment(c: Context<ApiVariables>) {
   // A signed-in user whose first-run setup is unfinished is the pending first
   // administrator. The marker comes from the same row read as the policy, so a
   // database failure is already the 503 above and no extra query is added.
-  if (!state.setupCompleted || (state.required && !state.enabled)) {
+  if (!state.setupCompleted) {
+    throw new HTTPException(403, { message: "mfa_enrollment_required" });
+  }
+  if (state.required && !state.enabled) {
+    // Passwordless staff must reach the step-up ceremony routes to prove
+    // authenticator_enrollment; those handlers refuse every other operation.
+    if (
+      c.req.method === "POST" &&
+      REQUIRED_ENROLLMENT_STEP_UP_PATHS.has(c.req.path)
+    )
+      return;
     throw new HTTPException(403, { message: "mfa_enrollment_required" });
   }
 }
@@ -506,6 +530,9 @@ const CUSTOMER_AUTH_ENDPOINTS = new Set([
   "POST /api/auth/change-password",
   "GET /api/me/security/factors",
   "POST /api/me/security/password",
+  "POST /api/me/step-up/challenges",
+  "POST /api/me/step-up/email-otp/send",
+  "POST /api/me/step-up",
   "POST /api/auth/two-factor/verify-totp",
   "POST /api/auth/two-factor/verify-backup-code",
   "POST /api/portal/sign-in/home-realm",
@@ -2305,7 +2332,7 @@ export function createApp(
     return c.json(document);
   });
 
-  api.on(["POST", "GET", "PUT", "PATCH", "DELETE"], "/auth/*", async (c) => {
+  const dispatchAuthRequest = async (c: Context) => {
     const mutation = await explicitAuthCredentialMutationForRequest(
       c.req.method,
       c.req.path,
@@ -2325,7 +2352,20 @@ export function createApp(
     }
 
     return handleAuthRequest(c, undefined, mutation);
-  });
+  };
+
+  api.on(
+    ["POST", "GET", "PUT", "PATCH", "DELETE"],
+    "/auth/*",
+    async (c, next) => {
+      if (
+        c.req.method === "POST" &&
+        c.req.path.endsWith("/auth/two-factor/enable")
+      )
+        return next();
+      return dispatchAuthRequest(c);
+    },
+  );
 
   // Named (not inline in `.use()`) so its exact function reference can be declared to
   // shadow-middleware.ts (Opus delta F5) as reviewed catch-all infrastructure --
@@ -2484,6 +2524,9 @@ export function createApp(
   };
   declareCatchAllMiddleware(authGuard);
   api.use("*", authGuard);
+
+  // The exact enrollment route uses its self/session/elevated policy before Better Auth.
+  api.on(["POST"], "/auth/two-factor/enable", dispatchAuthRequest);
 
   // Registered below the app-wide auth guard (issue #8, H2 fix, `docs/07-planning/
   // security-reviews/21-policy-registry.md`): `loadReachableAsset` requires a real
