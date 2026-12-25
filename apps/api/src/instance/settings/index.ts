@@ -11,7 +11,7 @@ import {
 } from "../../scheduler/repository";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../observability/audit-failure-notifier";
 import { requireCurrentInstanceAdmin } from "../require-instance-admin";
-import { lockInstanceTimezone } from "./repository";
+import { hasAnyWorkspace, lockInstanceTimezone } from "./repository";
 import {
   patchSettingsBody,
   type SettingsChanges,
@@ -66,14 +66,11 @@ async function readSettings(): Promise<SettingsResponse> {
     .limit(1);
   if (!row)
     throw new HTTPException(503, { message: "Instance settings unavailable" });
-  const [workspace] = await db
-    .select({ id: schema.workspaceTable.id })
-    .from(schema.workspaceTable)
-    .limit(1);
+  const hasWorkspaces = await hasAnyWorkspace();
   const { updatedAt, ...settings } = row;
   return settingsResponseSchema.parse({
     updatedAt: updatedAt.toISOString(),
-    hasWorkspaces: Boolean(workspace),
+    hasWorkspaces,
     settings,
   });
 }
