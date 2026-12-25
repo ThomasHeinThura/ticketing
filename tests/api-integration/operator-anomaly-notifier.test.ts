@@ -144,11 +144,27 @@ const incidentOwner = async (rule: string) =>
 
 const open = (rule: "stale_import" | "exception_fingerprint" | "monitor_gc") =>
   ({ rule, event: "opened", count: 1, oldestAgeSeconds: 60 }) as const;
-const sample = (availability: "healthy" | "unhealthy") => ({
-  availability,
-  count: 1,
-  oldestAgeSeconds: 60,
-});
+const sample = (
+  availability: "healthy" | "unhealthy" | "unknown",
+  count: number | null = 1,
+) => ({ availability, count, oldestAgeSeconds: count === null ? null : 60 });
+
+/** A database-only rule drops its row on resolve; the others keep it for two sample intervals. */
+async function expectResolved(rule: string) {
+  const result = await db.execute(sql`SELECT
+    extract(epoch FROM expires_at - (clock_timestamp() AT TIME ZONE 'UTC'))::float8 AS seconds
+    FROM job_lease WHERE name = ${`operator-anomaly-incident:${rule}`}`);
+  if (rule === "stale_import") expect(result.rows).toHaveLength(0);
+  else {
+    expect(result.rows[0]?.seconds).toBeGreaterThan(100);
+    expect(result.rows[0]?.seconds).toBeLessThanOrEqual(120);
+  }
+}
+
+const lapse = (rule: string) =>
+  db.execute(sql`UPDATE job_lease
+    SET expires_at = (now() AT TIME ZONE 'UTC') - interval '1 second'
+    WHERE name = ${`operator-anomaly-incident:${rule}`}`);
 
 it.each(["stale_import", "exception_fingerprint"] as const)(
   "never lets a delayed %s transition touch a successor incident",
@@ -159,7 +175,8 @@ it.each(["stale_import", "exception_fingerprint"] as const)(
       const first = await incidentOwner(rule);
       await replica.notifyOperatorAnomaly(open(rule));
       await clearOperatorAnomaly(rule);
-      expect(await incidentOwner(rule)).toBeUndefined();
+      await expectResolved(rule);
+      await lapse(rule);
       await notifyOperatorAnomaly(open(rule));
       const successor = await incidentOwner(rule);
       expect(successor).not.toBe(first);
@@ -168,7 +185,7 @@ it.each(["stale_import", "exception_fingerprint"] as const)(
       expect(await incidentOwner(rule)).toBe(successor);
       expect(await alerts()).toHaveLength(2);
       await clearOperatorAnomaly(rule);
-      expect(await incidentOwner(rule)).toBeUndefined();
+      await expectResolved(rule);
     });
   },
 );
@@ -179,22 +196,42 @@ it("lets a restarted replica resolve the process-local incident it adopted", asy
   await withReplica(async (restarted) => {
     await restarted.notifyOperatorAnomaly(open("exception_fingerprint"));
     await restarted.clearOperatorAnomaly("exception_fingerprint");
-    expect(await incidentOwner("exception_fingerprint")).toBeUndefined();
+    await expectResolved("exception_fingerprint");
     expect(await alerts()).toHaveLength(1);
   });
 });
 
-it("does not alert again from a healthy tick after another replica resolved", async () => {
+it("alerts once while one replica keeps resolving and another stays unhealthy", async () => {
   await arrangeAdmin();
-  await withReplica(async (replica) => {
-    await notifyOperatorAnomaly(open("monitor_gc"));
-    await replica.notifyOperatorAnomaly(open("monitor_gc"));
-    await clearOperatorAnomaly("monitor_gc");
-    await replica.renewOperatorAnomaly("monitor_gc", sample("healthy"));
-    expect(await incidentOwner("monitor_gc")).toBeUndefined();
+  const rule = "exception_fingerprint";
+  await withReplica(async (steady) => {
+    await steady.notifyOperatorAnomaly(open(rule));
+    const first = await incidentOwner(rule);
+    for (let cycle = 0; cycle < 4; cycle += 1) {
+      await notifyOperatorAnomaly(open(rule));
+      await clearOperatorAnomaly(rule);
+      await expectResolved(rule);
+      await steady.renewOperatorAnomaly(rule, sample("unhealthy"));
+    }
+    expect(await incidentOwner(rule)).toBe(first);
     expect(await alerts()).toHaveLength(1);
   });
 });
+
+it.each(["healthy", "unknown"] as const)(
+  "never claims a successor from a %s tick after another replica resolved",
+  async (availability) => {
+    await arrangeAdmin();
+    await withReplica(async (replica) => {
+      await notifyOperatorAnomaly(open("stale_import"));
+      await replica.notifyOperatorAnomaly(open("stale_import"));
+      await clearOperatorAnomaly("stale_import");
+      await replica.renewOperatorAnomaly("stale_import", sample(availability));
+      expect(await incidentOwner("stale_import")).toBeUndefined();
+      expect(await alerts()).toHaveLength(1);
+    });
+  },
+);
 
 it("raises exactly one alert once the database recovers from a failed opening", async () => {
   await arrangeAdmin();
@@ -215,7 +252,7 @@ it("raises exactly one alert once the database recovers from a failed opening", 
       count: 5,
       oldestAgeSeconds: null,
     });
-    await renewOperatorAnomaly(rule, sample("unhealthy"));
+    await renewOperatorAnomaly(rule, sample("unhealthy", 9));
     expect(await alerts()).toHaveLength(0);
     expect(await incidentOwner(rule)).toBeUndefined();
     expect(logged).toHaveBeenCalledTimes(2);
@@ -223,10 +260,22 @@ it("raises exactly one alert once the database recovers from a failed opening", 
     await db.execute(sql.raw("DROP FUNCTION fail_operator_alert() CASCADE"));
     logged.mockRestore();
   }
-  await renewOperatorAnomaly(rule, sample("healthy"));
-  await renewOperatorAnomaly(rule, sample("unhealthy"));
-  await renewOperatorAnomaly(rule, sample("unhealthy"));
+  const recoveredAt = new Date();
+  await renewOperatorAnomaly(rule, sample("healthy", 0));
+  await renewOperatorAnomaly(rule, sample("unknown", null));
+  expect(await alerts()).toHaveLength(0);
+  await renewOperatorAnomaly(rule, sample("unhealthy", 7));
+  await renewOperatorAnomaly(rule, sample("unhealthy", 8));
   expect(await alerts()).toEqual([
     `operator-anomaly:${rule}:${await incidentOwner(rule)}`,
   ]);
+  const [stored] = await db
+    .select({ data: schema.notificationTable.eventData })
+    .from(schema.notificationTable)
+    .where(eq(schema.notificationTable.type, "operator_anomaly"));
+  const data = stored?.data as { occurredAt: string };
+  expect(data).toMatchObject({ count: 5, oldestAgeSeconds: null });
+  expect(new Date(data.occurredAt).getTime()).toBeLessThanOrEqual(
+    recoveredAt.getTime(),
+  );
 });

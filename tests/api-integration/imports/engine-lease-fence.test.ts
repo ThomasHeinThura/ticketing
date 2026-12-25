@@ -5,6 +5,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
+import { importLossTable } from "../../../apps/api/src/database/schema-imports";
 import { unregisterImportAdapter } from "../../../apps/api/src/imports/engine/adapter";
 import {
   type RunnerOptions,
@@ -12,6 +13,7 @@ import {
   setImportEngineAutoStart,
 } from "../../../apps/api/src/imports/engine/runner";
 import { clearFakeFixtures } from "../../../apps/api/src/imports/engine/test-adapter";
+import { setImportAttachmentDependencies } from "../../../apps/api/src/imports/writer";
 import { createApp } from "../../../apps/api/src/index";
 import { JobExecutionReservationLostError } from "../../../apps/api/src/scheduler/leader-lock";
 import * as leases from "../../../apps/api/src/scheduler/repository";
@@ -36,6 +38,7 @@ beforeEach(async () => {
   registerFake(10);
 });
 afterEach(() => {
+  setImportAttachmentDependencies(null);
   vi.useRealTimers();
   vi.restoreAllMocks();
   unregisterImportAdapter("import.mcp");
@@ -59,9 +62,12 @@ const takeOver = (runId: string) =>
     .set({ owner: "successor" })
     .where(eq(schema.jobLeaseTable.name, leaseName(runId)));
 
-async function executed(id: string) {
+async function executed(
+  id: string,
+  records = (typeKey: string) => makeRecords(typeKey, 30),
+) {
   const f = await engineFixture();
-  setFakeFixture(id, { records: makeRecords(f.type.key, 30) });
+  setFakeFixture(id, { records: records(f.type.key) });
   const { app } = createApp();
   const { run, mapping } = await startRun(app, f, id);
   await confirmAll(app, f.key, run.id, mapping.mappingVersion);
@@ -135,6 +141,89 @@ describe("superseded engine worker", () => {
     expect(outcome).toMatchObject({ status: "completed", chunks: 3 });
     expect(await itemCount()).toBe(30);
   });
+});
+
+const PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8,
+]);
+const stored = { ok: true as const, bytes: PNG, contentType: "image/png" };
+const lost = { ok: false as const, code: "failed" as const };
+
+function gate() {
+  let release!: (value: typeof stored | typeof lost) => void;
+  const promise = new Promise<typeof stored | typeof lost>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
+describe("superseded engine worker: attachment recovery", () => {
+  it.each([
+    { late: "a loss", first: lost, second: stored, files: 1, losses: 0 },
+    { late: "the file", first: stored, second: lost, files: 0, losses: 1 },
+  ])(
+    "cannot record $late while its successor is still downloading",
+    async ({ first, second, files, losses }) => {
+      const run = await executed("attachment-takeover", (typeKey) =>
+        makeRecords(typeKey, 1).map((record) => ({
+          ...record,
+          attachments: [
+            {
+              sourceId: "a1",
+              url: "https://files.source.example.test/a.png",
+              filename: "a.png",
+            },
+          ],
+        })),
+      );
+      const paused = [gate(), gate()] as const;
+      const download = vi.fn(
+        () => paused[download.mock.calls.length === 1 ? 0 : 1].promise,
+      );
+      const remove = vi.fn(async () => {});
+      setImportAttachmentDependencies({
+        download,
+        put: async () => {},
+        remove,
+      });
+      const pendingAttachments = async () =>
+        (await db.select().from(schema.importChunkTable))[0]?.report
+          .pendingAttachments ?? [];
+      const outcomes = async () => ({
+        files: (await db.select().from(schema.attachmentTable)).length,
+        losses: (await db.select().from(importLossTable)).length,
+      });
+
+      const superseded = runImportRunJob(run.id);
+      superseded.catch(() => {});
+      await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(1), 30_000);
+      const stalled = await leaseOwner(run.id);
+      // The first worker stalls past its lease and a second one claims it.
+      await db.execute(sql`UPDATE job_lease
+        SET expires_at = (now() AT TIME ZONE 'UTC') - interval '1 second'
+        WHERE name = ${leaseName(run.id)}`);
+      const successor = runImportRunJob(run.id);
+      successor.catch(() => {});
+      await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(2), 30_000);
+      expect(await leaseOwner(run.id)).not.toBe(stalled);
+
+      paused[0].release(first);
+      await expect(superseded).rejects.toBeInstanceOf(
+        JobExecutionReservationLostError,
+      );
+      expect(await outcomes()).toEqual({ files: 0, losses: 0 });
+      expect(await pendingAttachments()).toHaveLength(1);
+
+      paused[1].release(second);
+      await expect(successor).resolves.toMatchObject({ status: "completed" });
+      expect(await outcomes()).toEqual({ files, losses });
+      expect(await pendingAttachments()).toHaveLength(0);
+      expect(await runRow(run.id)).toMatchObject({
+        state: "completed",
+        pausedReason: null,
+      });
+    },
+  );
 });
 
 describe("transient lease failures", () => {

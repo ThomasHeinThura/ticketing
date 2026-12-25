@@ -1,5 +1,12 @@
-import { chmod, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import { asc, eq, sql } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
@@ -312,18 +319,33 @@ it("keeps every delivery ID and the reason in the audit rows of a large dismissa
 });
 
 it("reads a manifest only when nobody else could have replaced it", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "held-email-"));
+  // The runbook's location: a private directory under /tmp, which macOS links to /private/tmp.
+  const directory = await mkdtemp("/tmp/held-email-");
+  const directoryLink = `${directory}-link`;
+  const loose = `${directory}.json`;
   try {
     const file = path.join(directory, "manifest.json");
     const manifest = { cutoff: null, deliveryIds: [] };
     await writeFile(file, JSON.stringify(manifest), { mode: 0o600 });
     expect(await readBacklogManifest(file)).toEqual(manifest);
+    expect(await readBacklogManifest(await realpath(file))).toEqual(manifest);
     const link = path.join(directory, "link.json");
     await symlink(file, link);
     const refused = (target: string) =>
       expect(readBacklogManifest(target)).rejects.toThrow(/Refusing/u);
     await refused(link);
     await refused(directory);
+    await symlink(directory, directoryLink);
+    await refused(path.join(directoryLink, "manifest.json"));
+    const inner = path.join(directory, "inner");
+    await mkdir(inner, { mode: 0o700 });
+    await writeFile(path.join(inner, "manifest.json"), "{}", { mode: 0o600 });
+    await refused(path.join(directoryLink, "inner", "manifest.json"));
+    await writeFile(loose, JSON.stringify(manifest), { mode: 0o600 });
+    await refused(loose);
+    await chmod(directory, 0o720);
+    await refused(file);
+    await chmod(directory, 0o700);
     await chmod(file, 0o620);
     await refused(file);
     await chmod(file, 0o600);
@@ -332,6 +354,8 @@ it("reads a manifest only when nobody else could have replaced it", async () => 
   } finally {
     await chmod(directory, 0o700);
     await rm(directory, { recursive: true, force: true });
+    await rm(directoryLink, { force: true });
+    await rm(loose, { force: true });
   }
 });
 

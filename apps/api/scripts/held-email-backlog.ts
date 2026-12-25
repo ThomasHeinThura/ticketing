@@ -1,5 +1,5 @@
-import { constants } from "node:fs";
-import { open, stat, writeFile } from "node:fs/promises";
+import { constants, realpathSync } from "node:fs";
+import { open, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
@@ -16,7 +16,7 @@ export class BacklogCommandError extends Error {}
 const USAGE =
   "Invalid arguments. Use --dry-run [--out <file>], or --dismiss --manifest <file> --actor-email <email> --reason <text>.";
 const UNTRUSTED_MANIFEST =
-  "Refusing the manifest: it must be a regular file you own that is not group or world writable, in a directory owned by you or root that is not group or world writable.";
+  "Refusing the manifest: it must be a regular file you own that is not group or world writable, in a directory owned by you or root that is not group or world writable, on a path without symlinks.";
 
 /** Microsecond text, because a JavaScript Date would round PostgreSQL's cutoff. */
 const CUTOFF_TEXT = sql<
@@ -141,14 +141,23 @@ export async function dismissHeldEmailBacklog(
 export async function readBacklogManifest(path: string): Promise<Manifest> {
   const uid = process.getuid?.();
   const untrusted = () => new BacklogCommandError(UNTRUSTED_MANIFEST);
-  const directory = await stat(dirname(resolve(path))).catch(() => {
-    throw untrusted();
-  });
-  if ((directory.uid !== uid && directory.uid !== 0) || directory.mode & 0o022)
+  // macOS links /tmp to /private/tmp; no other part of the path may be a symlink.
+  const manifest = resolve(path).replace(/^\/tmp(?=\/)/u, () =>
+    realpathSync("/tmp"),
+  );
+  const parent = dirname(manifest);
+  const directory = await realpath(parent)
+    .then((real) => (real === parent ? stat(parent) : null))
+    .catch(() => null);
+  if (
+    !directory ||
+    (directory.uid !== uid && directory.uid !== 0) ||
+    directory.mode & 0o022
+  )
     throw untrusted();
   // O_NONBLOCK keeps a FIFO from hanging the open; it has no effect on a regular file.
   const handle = await open(
-    path,
+    manifest,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   ).catch(() => {
     throw untrusted();

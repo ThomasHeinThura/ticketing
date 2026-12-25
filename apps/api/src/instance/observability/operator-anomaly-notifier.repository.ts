@@ -3,11 +3,13 @@ import { and, eq, sql } from "drizzle-orm";
 import db, { schema } from "../../database";
 import type { OperatorAnomalyRule } from "../../observability/metrics.js";
 import { releaseJobLease } from "../../scheduler/repository";
-import { dbNowUtc } from "../../utils/db-time";
+import { dbClockUtc, dbNowUtc } from "../../utils/db-time";
+import { OPERATOR_ANOMALY_SAMPLE_MS } from "./operator-monitor";
 
 export type OperatorIncidentFacts = {
   count: number | null;
   oldestAgeSeconds: number | null;
+  occurredAt?: Date;
 };
 
 const leaseName = (rule: OperatorAnomalyRule) =>
@@ -67,7 +69,7 @@ export async function openOperatorIncident(
           eventData: {
             rule,
             incidentId,
-            occurredAt: occurredAt.toISOString(),
+            occurredAt: (facts.occurredAt ?? occurredAt).toISOString(),
             count: facts.count,
             oldestAgeSeconds: facts.oldestAgeSeconds,
             href: "/god-mode",
@@ -92,9 +94,19 @@ export async function renewOperatorIncident(
   return (result.rowCount ?? 0) > 0;
 }
 
-export function resolveOperatorIncident(
+/**
+ * A rule read only from the database clears at once: every replica sees the same recovery. The other
+ * rules depend on this process's own signals, so the generation is only shortened: a replica that
+ * still sees the condition renews it without alerting again, otherwise it lapses.
+ */
+export async function resolveOperatorIncident(
   rule: OperatorAnomalyRule,
   incidentId: string,
 ): Promise<void> {
-  return releaseJobLease(leaseName(rule), incidentId);
+  if (rule === "stale_import")
+    return releaseJobLease(leaseName(rule), incidentId);
+  const lapse = `${2 * OPERATOR_ANOMALY_SAMPLE_MS} milliseconds`;
+  await db.execute(sql`UPDATE job_lease
+    SET expires_at = LEAST(expires_at, ${dbClockUtc()} + ${lapse}::interval)
+    WHERE name = ${leaseName(rule)} AND owner = ${incidentId}`);
 }

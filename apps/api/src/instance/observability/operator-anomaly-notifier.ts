@@ -10,6 +10,8 @@ import type { OperatorAnomalyEventInput } from "./operator-monitor";
 const pending = new Map<OperatorAnomalyRule, Promise<void>>();
 /** The incident generation this replica's open incident is bound to, claimed here or observed. */
 const incidentIds = new Map<OperatorAnomalyRule, string>();
+/** What an incident opened with, kept until its notification is stored or it resolves. */
+const openingFacts = new Map<OperatorAnomalyRule, OperatorIncidentFacts>();
 
 function enqueue(
   rule: OperatorAnomalyRule,
@@ -41,23 +43,30 @@ function enqueue(
 
 async function open(rule: OperatorAnomalyRule, facts: OperatorIncidentFacts) {
   const id = await openOperatorIncident(rule, facts);
-  if (id) incidentIds.set(rule, id);
+  if (!id) return;
+  incidentIds.set(rule, id);
+  openingFacts.delete(rule);
 }
 
 export function notifyOperatorAnomaly(
   input: OperatorAnomalyEventInput,
 ): Promise<void> {
   if (input.event !== "opened") return Promise.resolve();
+  const facts = {
+    count: input.count,
+    oldestAgeSeconds: input.oldestAgeSeconds,
+    occurredAt: new Date(),
+  };
   return enqueue(input.rule, () => {
     incidentIds.delete(input.rule);
-    return open(input.rule, input);
+    openingFacts.set(input.rule, facts);
+    return open(input.rule, facts);
   });
 }
 
 /**
- * Runs on every sample while the incident is open. A generation that was never stored (the database
- * was down when it opened) is claimed again; one that another replica resolved is claimed again only
- * while this replica still sees the condition.
+ * Runs on every sample while the incident is open. An opening that was never stored (the database
+ * was down) or a generation another replica cleared is claimed only on a sample that is unhealthy.
  */
 export function renewOperatorAnomaly(
   rule: OperatorAnomalyRule,
@@ -68,13 +77,14 @@ export function renewOperatorAnomaly(
   return enqueue(rule, async () => {
     const id = incidentIds.get(rule);
     if (id && (await renewOperatorIncident(rule, id))) return;
-    if (id && sample.availability === "healthy") return;
-    await open(rule, sample);
+    if (sample.availability !== "unhealthy") return;
+    await open(rule, openingFacts.get(rule) ?? sample);
   });
 }
 
 export function clearOperatorAnomaly(rule: OperatorAnomalyRule): Promise<void> {
   return enqueue(rule, async () => {
+    openingFacts.delete(rule);
     const id = incidentIds.get(rule);
     if (id) await resolveOperatorIncident(rule, id);
     incidentIds.delete(rule);
