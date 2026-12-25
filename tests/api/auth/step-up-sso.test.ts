@@ -4,8 +4,10 @@ import {
   isFreshSignedAuthTime,
   isFreshSignedIssuedAt,
   isFreshSignedStepUpTimestamp,
+  parseSsoStepUpTimestampSource,
   readSignedAuthTime,
   readSignedStepUpTimestamp,
+  type SsoStepUpTimestampSource,
 } from "../../../apps/api/src/auth/step-up-sso";
 
 describe("SSO step-up signed authentication time", () => {
@@ -193,5 +195,19 @@ describe("SSO step-up Entra backdated iat and fallback timestamp", () => {
         callbackReceivedAt: immediateCallbackAt,
       }),
     ).toBe(false);
+    expect(
+      isFreshSignedStepUpTimestamp({
+        timestamp: challengeCreatedAt,
+        source: "other" as SsoStepUpTimestampSource,
+        challengeCreatedAt,
+        callbackReceivedAt: immediateCallbackAt,
+      }),
+    ).toBe(false);
+    expect(parseSsoStepUpTimestampSource(undefined)).toBe("auth_time");
+    expect(parseSsoStepUpTimestampSource("auth_time")).toBe("auth_time");
+    expect(parseSsoStepUpTimestampSource("iat")).toBe("iat");
+    expect(parseSsoStepUpTimestampSource("other")).toBeNull();
+    expect(parseSsoStepUpTimestampSource(null)).toBeNull();
+    expect(parseSsoStepUpTimestampSource(123)).toBeNull();
   });
 });

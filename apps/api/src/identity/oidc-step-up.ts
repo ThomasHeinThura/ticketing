@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, sql } from "drizzle-orm";
 import {
+  parseSsoStepUpTimestampSource,
   readSignedStepUpTimestamp,
   type SsoStepUpTimestampSource,
 } from "../auth/step-up-sso";
@@ -594,9 +595,8 @@ export async function consumeOidcStepUpEvidence(input: {
     Number.isNaN(callbackReceivedAt.getTime())
   )
     return null;
-  const timestampSource =
-    value.timestampSource === undefined ? "auth_time" : value.timestampSource;
-  if (timestampSource !== "auth_time" && timestampSource !== "iat") return null;
+  const timestampSource = parseSsoStepUpTimestampSource(value.timestampSource);
+  if (!timestampSource) return null;
   return {
     connectionId: value.connectionId,
     issuer: value.issuer,

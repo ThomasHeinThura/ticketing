@@ -7,7 +7,10 @@ import type { Executor } from "../database/executor";
 import { resolveEligibleSsoStepUpIdentity } from "../identity/oidc-step-up";
 import { dbClockUtc, dbNowUtc } from "../utils/db-time";
 import type { StepUpSpender } from "./step-up-spend";
-import { isFreshSignedStepUpTimestamp } from "./step-up-sso";
+import {
+  isFreshSignedStepUpTimestamp,
+  parseSsoStepUpTimestampSource,
+} from "./step-up-sso";
 
 export type StepUpExecutor = Parameters<
   Parameters<typeof db.transaction>[0]
@@ -1458,12 +1461,10 @@ async function revalidateSsoStepUpProofRecord(
     return false;
   const authTime = new Date(evidence.authTime);
   const callbackReceivedAt = new Date(evidence.callbackReceivedAt);
-  const timestampSource =
-    evidence.timestampSource === undefined
-      ? "auth_time"
-      : evidence.timestampSource;
-  if (timestampSource !== "auth_time" && timestampSource !== "iat")
-    return false;
+  const timestampSource = parseSsoStepUpTimestampSource(
+    evidence.timestampSource,
+  );
+  if (!timestampSource) return false;
   if (
     Number.isNaN(authTime.getTime()) ||
     Number.isNaN(callbackReceivedAt.getTime()) ||

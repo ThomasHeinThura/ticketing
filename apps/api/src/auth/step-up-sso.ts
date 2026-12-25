@@ -66,6 +66,18 @@ export function isFreshSignedIssuedAt(input: {
   );
 }
 
+/**
+ * Parses stored step-up timestamp provenance. Missing legacy values default strictly to
+ * `"auth_time"`; any unexpected value fails closed.
+ */
+export function parseSsoStepUpTimestampSource(
+  value: unknown,
+): SsoStepUpTimestampSource | null {
+  if (value === undefined || value === "auth_time") return "auth_time";
+  if (value === "iat") return "iat";
+  return null;
+}
+
 /** Single shared freshness check across callback, issuance, and consumption. */
 export function isFreshSignedStepUpTimestamp(input: {
   timestamp: Date;
@@ -80,11 +92,14 @@ export function isFreshSignedStepUpTimestamp(input: {
       callbackReceivedAt: input.callbackReceivedAt,
     });
   }
-  return isFreshSignedIssuedAt({
-    issuedAt: input.timestamp,
-    challengeCreatedAt: input.challengeCreatedAt,
-    callbackReceivedAt: input.callbackReceivedAt,
-  });
+  if (input.source === "iat") {
+    return isFreshSignedIssuedAt({
+      issuedAt: input.timestamp,
+      challengeCreatedAt: input.challengeCreatedAt,
+      callbackReceivedAt: input.callbackReceivedAt,
+    });
+  }
+  return false;
 }
 
 /**
