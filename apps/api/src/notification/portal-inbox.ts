@@ -291,6 +291,7 @@ async function readPortalInbox(
   // Targets resolved while admitting are the ones serialized: a second lookup after the
   // transaction could drop a row the count and cursor already include.
   const targets = new Map<string, PortalNotificationTarget>();
+  let attemptTx: unknown = null;
   const result = await listVisibleNotificationInbox({
     userId: identity.userId,
     credentialCanReadTask: true,
@@ -302,6 +303,10 @@ async function readPortalInbox(
     // request the customer may still read) is neither listed nor counted either, so the bell
     // and the list always agree.
     admit: async (rows, tx, phase) => {
+      if (tx !== attemptTx) {
+        attemptTx = tx;
+        targets.clear();
+      }
       const found = await listablePortalTargets(
         rows,
         identity.personId,
