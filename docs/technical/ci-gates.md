@@ -167,8 +167,10 @@ it requires `source_sha` to be reachable from `main` and every required status c
 live `main` ruleset to have a successful run on that commit (or on the merged branch head for
 checks that only run on pull requests); a missing, pending, skipped or failed check stops the
 release. Known fail-closed limits: dispatch a merge commit (a squash or rebase commit has no
-merged branch head to fall back to); an old cancelled suite on the branch head keeps blocking even after a re-run
-(it stays a separate suite), so release from a later eligible `main` commit instead; a ruleset context without a
+merged branch head to fall back to); a cancelled suite is ignored only when another suite of the same check succeeded; a cancelled
+`CI - full` run still blocks, because its `integration - Postgres 18` and
+`e2e - protected-route redirect` jobs run under `always()` and report `failure`, so release from
+a later eligible `main` commit instead; a ruleset context without a
 pinned app accepts a same-named run from any installed app, so pin the app when that matters.
 Main-push Edge artifacts remain CI outputs, not acceptance. Existing required
 job/context names are unchanged.
