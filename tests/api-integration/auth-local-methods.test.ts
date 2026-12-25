@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { BUILT_IN_ROLES } from "@taskdesk/permissions";
 import { and, eq, inArray } from "drizzle-orm";
@@ -1122,38 +1122,10 @@ describe("GET/PUT /api/instance/auth/local-methods (S6)", () => {
     ).toHaveLength(0);
 
     // Customer portal does not expose authenticator enrollment; reject it at every step-up route.
-    const deniedChallenge = await portalCsrfRequest(
-      app,
-      "/api/me/step-up/challenges",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          kind: "operation",
-          operation: "authenticator_enrollment",
-        }),
-      },
-      sessionCookie,
-    );
-    expect(deniedChallenge.status).toBe(403);
-    const deniedProve = await portalCsrfRequest(
-      app,
-      "/api/me/step-up",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          kind: "operation",
-          operation: "authenticator_enrollment",
-          challengeId: randomUUID(),
-          nonce: "A".repeat(43),
-          method: "email_otp",
-          code: "123456",
-        }),
-      },
-      sessionCookie,
-    );
-    expect(deniedProve.status).toBe(403);
+    const enrollmentNonce = Buffer.alloc(32, 7).toString("base64url");
+    const enrollmentNonceHash = createHash("sha256")
+      .update(Buffer.from(enrollmentNonce, "base64url"))
+      .digest();
     const [customerPerson] = await db
       .select({ id: schema.personTable.id })
       .from(schema.personTable)
@@ -1174,10 +1146,26 @@ describe("GET/PUT /api/instance/auth/local-methods (S6)", () => {
       routeKey: "POST /api/auth/two-factor/enable",
       expectedVersion: 1,
       bodyHash: Buffer.alloc(32, 2),
-      challengeNonceHash: Buffer.alloc(32, 1),
+      challengeNonceHash: enrollmentNonceHash,
       challengeExpiresAt: new Date(Date.now() + 5 * 60_000),
       state: "challenge",
     });
+    const deniedChallenge = await portalCsrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "authenticator_enrollment",
+        }),
+      },
+      sessionCookie,
+    );
+    expect(deniedChallenge.status).toBe(403);
+    expect(await deniedChallenge.text()).toBe("Forbidden");
+    mailbox.otp = null;
     const deniedSend = await portalCsrfRequest(
       app,
       "/api/me/step-up/email-otp/send",
@@ -1186,12 +1174,33 @@ describe("GET/PUT /api/instance/auth/local-methods (S6)", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           challengeId: enrollmentChallengeId,
-          nonce: "A".repeat(43),
+          nonce: enrollmentNonce,
         }),
       },
       sessionCookie,
     );
     expect(deniedSend.status).toBe(403);
+    expect(await deniedSend.text()).toBe("step_up_unavailable");
+    expect(mailbox.otp).toBeNull();
+    const deniedProve = await portalCsrfRequest(
+      app,
+      "/api/me/step-up",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "authenticator_enrollment",
+          challengeId: enrollmentChallengeId,
+          nonce: enrollmentNonce,
+          method: "email_otp",
+          code: "123456",
+        }),
+      },
+      sessionCookie,
+    );
+    expect(deniedProve.status).toBe(403);
+    expect(await deniedProve.text()).toBe("Forbidden");
 
     const challengeResponse = await portalCsrfRequest(
       app,
