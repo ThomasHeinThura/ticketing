@@ -295,7 +295,7 @@ describe("versioned release requires every required check before build/publicati
   it("fails closed when a cancelled suite accompanies a failed or in-progress suite even if another succeeded", () => {
     const f = fixture();
     const suite = (id, s) => ({ check_suite: { id }, ...at(s) });
-    for (const bad of ["failure", null]) {
+    for (const bad of ["failure", "timed_out", null]) {
       setRuns(f, f.merge, [
         ["static", "success"],
         ["build", "cancelled", suite(10, 1)],
@@ -309,6 +309,37 @@ describe("versioned release requires every required check before build/publicati
       const r = check(f);
       assert.notEqual(r.status, 0, `bad=${String(bad)}: ${output(r)}`);
       assert.match(output(r), /::error::Required check 'build'/);
+    }
+  });
+  it("fails closed when a rerun within one suite ends in cancelled after an earlier success", () => {
+    const f = fixture();
+    const suite = (s) => ({ check_suite: { id: 10 }, ...at(s) });
+    setRuns(f, f.merge, [
+      ["static", "success"],
+      ["build", "success", suite(1)],
+      ["build", "cancelled", suite(2)],
+    ]);
+    const r = check(f);
+    assert.notEqual(r.status, 0, output(r));
+    assert.match(output(r), /::error::Required check 'build'/);
+  });
+  it("accepts cancelled plus succeeding suites on the equal-tree parent when the source is skipped or missing", () => {
+    const f = fixture();
+    const suite = (id, s) => ({ check_suite: { id }, ...at(s) });
+    setRuns(f, f.head, [
+      ["build", "cancelled", suite(10, 1)],
+      ["build", "success", suite(20, 2)],
+    ]);
+    for (const mergeRuns of [
+      [["static", "success"]],
+      [
+        ["static", "success"],
+        ["build", "skipped"],
+      ],
+    ]) {
+      setRuns(f, f.merge, mergeRuns);
+      const r = check(f);
+      assert.equal(r.status, 0, output(r));
     }
   });
   it("lets a rerun within one suite replace its earlier failure", () => {
