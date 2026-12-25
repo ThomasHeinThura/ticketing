@@ -4,7 +4,7 @@
  */
 import { and, eq, like, sql } from "drizzle-orm";
 import { Client } from "pg";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { invalidateFeatureFlagCache } from "../../apps/api/src/feature-flag/enforce";
 import {
@@ -12,7 +12,14 @@ import {
   patchProjectFeatures,
   patchWorkspaceFeatures,
 } from "../../apps/api/src/feature-flag/repository";
-import { ensureGeneralRequestTypes } from "../../apps/api/src/intake/general-request-type.repository";
+import {
+  loadOrganisationProfileForDeletion,
+  patchOrganisationProfile,
+} from "../../apps/api/src/instance/organisation-lifecycle";
+import {
+  ensureGeneralRequestTypes,
+  ensureGeneralRequestTypesAfterCommit,
+} from "../../apps/api/src/intake/general-request-type.repository";
 import createProjectCtrl from "../../apps/api/src/project/controllers/create-project";
 import restoreProjectCtrl from "../../apps/api/src/project/controllers/restore-project";
 import unarchiveProjectCtrl from "../../apps/api/src/project/controllers/unarchive-project";
@@ -23,6 +30,7 @@ import { addServiceRequestType, generalTypeOf } from "./helpers/free-form";
 import { seedIntake } from "./helpers/intake-http";
 import {
   backendPid,
+  settlePromise,
   waitForBackendBlockedBy,
 } from "./helpers/postgres-lock-wait";
 import { projectKey } from "./helpers/project-key";
@@ -489,6 +497,115 @@ describe("ensureGeneralRequestTypes", () => {
       await Promise.all([holder.end(), observer.end()]);
     }
     expect(await typesOf(a.t.workspaceId)).toHaveLength(1);
+  });
+
+  it("does not deadlock with a concurrent organisation project-defaults edit", async () => {
+    const a = await seedIntake("defaults-race");
+    await addServiceRequestType(a);
+    // Project defaults may only name an internal organisation's workspace.
+    const [internal] = await db
+      .select({ id: schema.organisationTable.id })
+      .from(schema.organisationTable)
+      .where(eq(schema.organisationTable.isInternal, true));
+    await db
+      .update(schema.workspaceTable)
+      .set({ organisationId: internal?.id })
+      .where(eq(schema.workspaceTable.id, a.t.workspaceId));
+    await db
+      .insert(schema.requestTypeGroupOrderTable)
+      .values({ workspaceId: a.t.workspaceId, orderedGroups: [] })
+      .onConflictDoNothing();
+    const [calendar] = await db
+      .insert(schema.serviceCalendarTable)
+      .values({
+        workspaceId: a.t.workspaceId,
+        name: "Hours",
+        timezone: "UTC",
+        windows: [],
+        holidays: [],
+      })
+      .returning({ id: schema.serviceCalendarTable.id });
+    const current = await db.transaction((tx) =>
+      loadOrganisationProfileForDeletion(tx, a.customer.orgId),
+    );
+    const connectionString = process.env.TASKDESK_DATABASE_URL;
+    const holder = new Client({ connectionString });
+    const observer = new Client({ connectionString });
+    await Promise.all([holder.connect(), observer.connect()]);
+    try {
+      // Park the seeder between its workspace lock and the organisation assignment.
+      await holder.query("BEGIN");
+      await holder.query(
+        "SELECT 1 FROM request_type_group_order WHERE workspace_id = $1 FOR UPDATE",
+        [a.t.workspaceId],
+      );
+      const holderPid = await backendPid(holder);
+      const seeding = settlePromise(run());
+      const seederPid = await waitForBackendBlockedBy(observer, holderPid);
+      const edit = settlePromise(
+        patchOrganisationProfile({
+          id: a.customer.orgId,
+          body: {
+            projectDefaults: [
+              {
+                workspaceId: a.t.workspaceId,
+                serviceCalendarId: calendar?.id ?? null,
+                slaPolicyId: null,
+              },
+            ],
+            expectedProfileEtag: current?.profile.profileEtag ?? "",
+          },
+          actor: {
+            kind: "admin",
+            userId: a.t.requester.user.id,
+            actorType: "person",
+            apiKeyId: null,
+          },
+          actorId: a.t.requester.user.id,
+          traceId: "defaults-race",
+        }),
+      );
+      await waitForBackendBlockedBy(observer, seederPid);
+      await holder.query("COMMIT");
+      expect(await seeding).toMatchObject({ status: "fulfilled" });
+      expect(await edit).toMatchObject({
+        status: "fulfilled",
+        value: { kind: "updated" },
+      });
+    } finally {
+      await Promise.all([holder.end(), observer.end()]);
+    }
+    expect(await typesOf(a.t.workspaceId)).toHaveLength(1);
+  });
+
+  it("seeds the remaining workspaces when one workspace fails", async () => {
+    const seeds = [await seedIntake("fail-a"), await seedIntake("fail-b")];
+    for (const seed of seeds) await addServiceRequestType(seed);
+    // Seeding walks workspaces in id order, so fail the first one.
+    const [failing, healthy] = seeds.map((seed) => seed.t.workspaceId).sort();
+    await db.execute(
+      sql.raw(`
+        CREATE FUNCTION fail_general_seed() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.workspace_id = '${failing}' THEN RAISE EXCEPTION 'seed failure'; END IF;
+          RETURN NEW;
+        END $$;
+        CREATE TRIGGER fail_general_seed BEFORE INSERT ON request_type
+          FOR EACH ROW EXECUTE FUNCTION fail_general_seed();
+      `),
+    );
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await ensureGeneralRequestTypesAfterCommit();
+      expect(log).toHaveBeenCalledWith(
+        `General request type seeding failed for workspace ${failing}`,
+      );
+    } finally {
+      log.mockRestore();
+      await db.execute(sql.raw("DROP FUNCTION fail_general_seed() CASCADE"));
+    }
+    expect(await typesOf(failing ?? "")).toHaveLength(0);
+    expect(await typesOf(healthy ?? "")).toHaveLength(1);
   });
 
   it("seeds General when a customer project is unarchived", async () => {

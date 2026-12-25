@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceTimelineResponse } from "@/fetchers/work-item/get-workspace-timeline";
+import { HttpError } from "@/lib/http-error";
 import WorkspaceTimeline, {
   getWorkspaceTimelineBarPosition,
 } from "./workspace-timeline";
@@ -198,7 +199,11 @@ describe("workspace timeline", () => {
   it("never requests more than 36 months at the end of a month", () => {
     vi.useFakeTimers({ now: new Date(2026, 7, 31, 12) });
     render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
-    expect(state.queryKey.slice(2)).toEqual(["2025-02-28", "2028-02-28"]);
+    expect(state.queryKey.slice(2)).toEqual([
+      "2025-02-28",
+      "2028-02-28",
+      "UTC",
+    ]);
   });
   it("says when the milestone list was capped", () => {
     state.query = query([{ ...page([item]), milestonesTruncated: true }]);
@@ -252,6 +257,49 @@ describe("workspace timeline", () => {
     expect(
       screen.getByRole("button", { name: "workItems:list.loadMore" }),
     ).toBeInTheDocument();
+  });
+  it("reloads from the first page when the next-page cursor is refused", () => {
+    const fetchNextPage = vi.fn();
+    const refetch = vi.fn();
+    state.query = query([page([item], "next")], {
+      hasNextPage: true,
+      isError: true,
+      isFetchNextPageError: true,
+      error: new HttpError(400, "cursor"),
+      fetchNextPage,
+      refetch,
+    });
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    );
+    expect(refetch).toHaveBeenCalled();
+    expect(fetchNextPage).not.toHaveBeenCalled();
+  });
+  it("draws both days when the projected due day precedes the start day", () => {
+    // Start 2 January, due 1 January in Los Angeles; each window edge and the middle.
+    for (const [from, to] of [
+      ["2025-12-31", "2026-01-01"],
+      ["2026-01-02", "2026-01-03"],
+      ["2025-12-31", "2026-01-03"],
+    ]) {
+      expect(
+        getWorkspaceTimelineBarPosition(
+          "2026-01-02T00:00:00.000Z",
+          "2026-01-02T01:00:00.000Z",
+          from as string,
+          to as string,
+          "America/Los_Angeles",
+        ),
+      ).toEqual(
+        getWorkspaceTimelineBarPosition(
+          "2026-01-01",
+          "2026-01-02",
+          from as string,
+          to as string,
+        ),
+      );
+    }
   });
   it("deduplicates items and milestones across pages and loads more", () => {
     const fetchNextPage = vi.fn();

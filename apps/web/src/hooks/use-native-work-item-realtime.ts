@@ -209,12 +209,34 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       Math.floor(Math.random() * INVALIDATION_JITTER_MS);
     const pendingInvalidations = new Map<string, readonly unknown[]>();
 
-    function flushInvalidations(refetchType: "active" | "none" = "active") {
+    const rereading = new Set<string>();
+
+    function markStale(queryKey: readonly unknown[]) {
+      void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+    }
+
+    function scheduleFlush() {
+      // Keep a scheduled flush: restarting it would let steady events postpone it forever.
+      invalidationTimer ??= setTimeout(flushInvalidations, invalidationDelay);
+    }
+
+    function flushInvalidations() {
       invalidationTimer = null;
-      const queryKeys = [...pendingInvalidations.values()];
-      pendingInvalidations.clear();
-      for (const queryKey of queryKeys) {
-        void queryClient.invalidateQueries({ queryKey, refetchType });
+      for (const [id, queryKey] of pendingInvalidations) {
+        // A running reread finishes first: cancelling it under steady events would leave the
+        // screen stale. The key stays pending for one trailing pass.
+        if (rereading.has(id)) continue;
+        pendingInvalidations.delete(id);
+        rereading.add(id);
+        void queryClient
+          .invalidateQueries({ queryKey, refetchType: "active" })
+          .finally(() => {
+            rereading.delete(id);
+            if (!pendingInvalidations.has(id)) return;
+            // After cleanup the landed read is marked stale again instead of reread.
+            if (isDisposed) markStale(queryKey);
+            else scheduleFlush();
+          });
       }
     }
 
@@ -224,8 +246,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     ) {
       if (isDisposed || socketRef.current !== sourceSocket) return;
       pendingInvalidations.set(JSON.stringify(queryKey), queryKey);
-      // Keep a scheduled flush: restarting it would let steady events postpone it forever.
-      invalidationTimer ??= setTimeout(flushInvalidations, invalidationDelay);
+      scheduleFlush();
     }
 
     function setStatus(nextStatus: WorkItemRealtimeStatus) {
@@ -557,7 +578,8 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       stopPing();
       if (invalidationTimer) clearTimeout(invalidationTimer);
       invalidationTimer = null;
-      flushInvalidations("none");
+      // No final reread: what is still pending is only marked stale.
+      for (const queryKey of pendingInvalidations.values()) markStale(queryKey);
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
       retryTimerRef.current = null;
       if (socketRef.current === socket) socketRef.current = null;

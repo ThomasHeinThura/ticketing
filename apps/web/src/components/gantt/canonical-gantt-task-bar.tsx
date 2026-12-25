@@ -10,7 +10,7 @@ import {
 import updateWorkItem from "@/fetchers/work-item/update-work-item";
 import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
-import { dayMoved, validateScheduleMove } from "@/lib/work-item-date";
+import { dayMoved, isoToDay, validateScheduleMove } from "@/lib/work-item-date";
 
 export function CanonicalGanttTaskBar(
   props: ComponentProps<typeof GanttTaskBar> & { workspaceId: string },
@@ -50,15 +50,22 @@ export function CanonicalGanttTaskBar(
       ]);
     },
   });
+  // A due day can project before the start day (a short timed range in a zone behind UTC).
+  // The bar is drawn earliest day first, so its left edge is then the due date.
+  const startDay = isoToDay(task.startDate);
+  const dueDay = isoToDay(task.dueDate, timeZone);
+  const endpointsSwapped = Boolean(startDay && dueDay && startDay > dueDay);
   return (
     <GanttTaskBar
       {...props}
+      endpointsSwapped={endpointsSwapped}
       canEditDates={
         !permission.isCheckingPermissions &&
         permission.canUpdateTasks() &&
         !save.isPending
       }
-      onDatesChange={async (start, end) => {
+      onDatesChange={async (left, right) => {
+        const [start, end] = endpointsSwapped ? [right, left] : [left, right];
         const startMoved = dayMoved(
           start,
           task.startDate ?? task.dueDate,

@@ -99,6 +99,7 @@ function renderCanonical(
   onOpenTask = vi.fn(),
   overrides: Record<string, unknown> = {},
   rangeStart?: Date,
+  pixelsPerDay = PIXELS_PER_DAY,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
@@ -112,7 +113,7 @@ function renderCanonical(
       workspaceId="workspace-1"
       task={{ ...task, ...overrides }}
       timeline={timeline}
-      pixelsPerDay={PIXELS_PER_DAY}
+      pixelsPerDay={pixelsPerDay}
       onOpenTask={onOpenTask}
     />,
     { wrapper },
@@ -233,6 +234,56 @@ describe("Gantt bar drag and edge resize (VW-29)", () => {
       startDate: "2026-10-08T09:30:00.000Z",
     });
   });
+
+  // Start 2 January, due 1 January in Los Angeles: a valid UTC range drawn 1-2 January.
+  it.each([
+    [
+      "the whole bar",
+      /Plan the rollout/,
+      1,
+      {
+        startDate: "2026-01-03T00:00:00.000Z",
+        dueDate: "2026-01-03T01:00:00.000Z",
+      },
+    ],
+    [
+      "the left edge (due)",
+      enUS.tasksExtra.gantt.resizeDue,
+      1,
+      { dueDate: "2026-01-03T01:00:00.000Z" },
+    ],
+    [
+      "the right edge (start)",
+      enUS.tasksExtra.gantt.resizeStart,
+      -1,
+      { startDate: "2026-01-01T00:00:00.000Z" },
+    ],
+  ])(
+    "keeps each endpoint's identity when the projected days invert: %s",
+    async (_name, label, days, fields) => {
+      instance.timeZone = "America/Los_Angeles";
+      renderCanonical(
+        vi.fn(),
+        {
+          startDate: "2026-01-02T00:00:00.000Z",
+          dueDate: "2026-01-02T01:00:00.000Z",
+          scheduleStart: new Date(2026, 0, 1),
+          scheduleEnd: new Date(2026, 0, 2),
+        },
+        new Date(2025, 11, 1),
+        // Wide enough for a two-day bar to carry its resize handles.
+        44,
+      );
+      drag(screen.getByRole("button", { name: label }), days * 44);
+
+      await vi.waitFor(() => expect(updateWorkItem).toHaveBeenCalledTimes(1));
+      expect(updateWorkItem).toHaveBeenCalledWith({
+        key: "TD-1",
+        version: 3,
+        ...fields,
+      });
+    },
+  );
 
   it("never lets the start edge pass the due date", async () => {
     renderCanonical();

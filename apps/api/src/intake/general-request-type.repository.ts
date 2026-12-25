@@ -115,6 +115,20 @@ export async function ensureGeneralRequestTypes(
   const result = { created: [] as string[], skipped: [] as string[] };
   const workspaceIds = [...organisationsByWorkspace.keys()];
   if (workspaceIds.length === 0) return result;
+  // Organisation before workspace, as profile edits and identity writers lock. Left to the
+  // assignment's foreign key it would come after the workspace and deadlock against them.
+  await tx
+    .select({ id: schema.organisationTable.id })
+    .from(schema.organisationTable)
+    .where(
+      inArray(schema.organisationTable.id, [
+        ...new Set(
+          [...organisationsByWorkspace.values()].flatMap((ids) => [...ids]),
+        ),
+      ]),
+    )
+    .orderBy(asc(schema.organisationTable.id))
+    .for("key share");
   const workspaces = await tx
     .select({
       id: schema.workspaceTable.id,
@@ -371,9 +385,9 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
-/** Boot entry: its own transaction, so a failure leaves no half-seeded workspace. */
+/** Boot entry: seeds each workspace in its own transaction, like the request paths. */
 export function seedGeneralRequestTypes() {
-  return db.transaction((tx) => ensureGeneralRequestTypes(tx));
+  return ensureGeneralRequestTypesAfterCommit();
 }
 
 /**
@@ -392,11 +406,21 @@ export async function ensureGeneralRequestTypesAfterCommit(
             .selectDistinct({ id: schema.projectTable.workspaceId })
             .from(schema.projectTable)
             .where(isNotNull(schema.projectTable.organisationId))
+            .orderBy(asc(schema.projectTable.workspaceId))
         ).map((row) => row.id);
-    for (const id of workspaceIds)
-      await retryDatabaseDeadlock(() =>
-        db.transaction((tx) => ensureGeneralRequestTypes(tx, id)),
-      );
+    for (const id of workspaceIds) {
+      try {
+        await retryDatabaseDeadlock(() =>
+          db.transaction((tx) => ensureGeneralRequestTypes(tx, id)),
+        );
+      } catch {
+        logDatabaseFailure();
+        // The structured log carries no identifiers; the operator needs to know which one.
+        console.error(
+          `General request type seeding failed for workspace ${id}`,
+        );
+      }
+    }
   } catch {
     logDatabaseFailure();
   }
