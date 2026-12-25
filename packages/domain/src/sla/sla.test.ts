@@ -590,6 +590,185 @@ describe("computeSlaState", () => {
   });
 });
 
+describe("resolved pause continuity (SLA-9, SLA-11)", () => {
+  const p = policy(CALENDAR_24X7, 100);
+  const at = (minutes: number) =>
+    new Date(Date.UTC(2026, 8, 14, 9) + minutes * 60_000);
+  const resolved = (
+    metric: SlaPause["metric"],
+    from: number,
+    to: number | null,
+  ): SlaPause => ({
+    metric,
+    startedAt: at(from),
+    endedAt: to === null ? null : at(to),
+    reason: "resolved",
+  });
+  const resolution = (overrides: Partial<SlaWorkItemFacts>, now: number) =>
+    computeMetricState(p, facts(overrides), "resolution", at(now));
+  const firstResponse = (overrides: Partial<SlaWorkItemFacts>, now: number) =>
+    computeMetricState(p, facts(overrides), "first_response", at(now));
+
+  it.each([
+    ["met", 40, 100],
+    ["missed", 130, 100],
+  ] as const)(
+    "a %s item keeps its due instant while the resolved pause is open",
+    (state, resolvedAfter, due) => {
+      for (const pauseStart of [resolvedAfter, resolvedAfter + 1 / 60_000]) {
+        const s = resolution(
+          {
+            resolvedAt: at(resolvedAfter),
+            pauses: [resolved("resolution", pauseStart, null)],
+          },
+          5000,
+        );
+        expect(s.state).toBe(state);
+        expect(s.consumedMinutes).toBe(resolvedAfter);
+        expect(s.dueAt).toEqual(at(due));
+      }
+    },
+  );
+
+  it("a pause starting at the stop instant consumes and defers nothing", () => {
+    const pauses = [resolved("resolution", 30, null)];
+    expect(coveredMinutesMinusPauses(p, at(0), at(30), pauses)).toBe(30);
+    expect(resolution({ resolvedAt: at(30), pauses }, 500).dueAt).toEqual(
+      at(100),
+    );
+  });
+
+  it("one reopen excludes the completed interval instead of restarting", () => {
+    const s = resolution({ pauses: [resolved("resolution", 40, 1040)] }, 1050);
+    expect(s.consumedMinutes).toBe(50);
+    expect(s.state).toBe("ok");
+    expect(s.dueAt).toEqual(at(1100));
+  });
+
+  it("several cycles exclude every closed interval, open and resolved again", () => {
+    const cycles = [
+      resolved("resolution", 20, 220),
+      resolved("resolution", 250, 550),
+    ];
+    const open = resolution({ pauses: cycles }, 580);
+    expect(open.consumedMinutes).toBe(80);
+    expect(open.state).toBe("at_risk");
+    expect(open.dueAt).toEqual(at(600));
+    const again = resolution(
+      {
+        resolvedAt: at(590),
+        pauses: [...cycles, resolved("resolution", 590, null)],
+      },
+      9000,
+    );
+    expect(again.state).toBe("met");
+    expect(again.consumedMinutes).toBe(90);
+    expect(again.dueAt).toEqual(at(600));
+  });
+
+  it("first_response with a response already made stays stopped across a reopen", () => {
+    const overrides = {
+      firstResponseAt: at(10),
+      pauses: [resolved("first_response", 40, 400)],
+    };
+    const s = firstResponse(overrides, 500);
+    expect(s.state).toBe("met");
+    expect(s.consumedMinutes).toBe(10);
+    expect(s.dueAt).toEqual(at(60));
+  });
+
+  it("first_response with no response yet resumes and excludes the completed interval", () => {
+    const completed = firstResponse(
+      {
+        resolvedAt: at(30),
+        pauses: [resolved("first_response", 30, null)],
+      },
+      900,
+    );
+    expect(completed.consumedMinutes).toBe(30);
+    expect(completed.dueAt).toBeNull();
+    const reopened = firstResponse(
+      { pauses: [resolved("first_response", 30, 530)] },
+      540,
+    );
+    expect(reopened.consumedMinutes).toBe(40);
+    expect(reopened.dueAt).toEqual(at(560));
+  });
+
+  it("a first response posted on a completed item still reports a due instant", () => {
+    const s = firstResponse(
+      {
+        firstResponseAt: at(200),
+        resolvedAt: at(30),
+        pauses: [resolved("first_response", 30, null)],
+      },
+      900,
+    );
+    expect(s.state).toBe("met");
+    expect(s.consumedMinutes).toBe(30);
+    expect(s.dueAt).toEqual(at(230));
+  });
+
+  it.each(["resolved", "waiting_customer"] as const)(
+    "keeps an already reached deadline during an open %s pause",
+    (reason) => {
+      for (const [start, expected] of [
+        [30, null],
+        [70, at(60)],
+      ] as const) {
+        const pause = { ...resolved("first_response", start, null), reason };
+        const result = firstResponse({ pauses: [pause] }, 200);
+        expect(result.dueAt).toEqual(expected);
+      }
+    },
+  );
+
+  it("preserves a late first response deadline after reopening", () => {
+    const firstResponsePolicy = policy(CALENDAR_24X7, 100, {
+      goals: [
+        {
+          metric: "first_response",
+          workItemTypeId: null,
+          priority: null,
+          targetMinutes: 100,
+        },
+      ],
+    });
+    for (const end of [null, 5000]) {
+      const result = computeMetricState(
+        firstResponsePolicy,
+        facts({
+          firstResponseAt: at(200),
+          pauses: [resolved("first_response", 30, end)],
+        }),
+        "first_response",
+        at(5000),
+      );
+      expect(result.dueAt).toEqual(at(270));
+    }
+  });
+
+  it("preserves a late response deadline across multiple completed cycles", () => {
+    const prior = [
+      resolved("first_response", 20, 100),
+      resolved("first_response", 110, 140),
+    ];
+    for (const pauses of [
+      [...prior, resolved("first_response", 150, null)],
+      [...prior, resolved("first_response", 150, 400)],
+      [
+        ...prior,
+        resolved("first_response", 150, 400),
+        resolved("first_response", 500, null),
+      ],
+    ]) {
+      expect(
+        firstResponse({ firstResponseAt: at(200), pauses }, 600).dueAt,
+      ).toEqual(at(220));
+    }
+  });
+});
+
 // sla.md § Testing demands "12×5" alongside 8×5 and 24×7 — added with the scan slice.
 describe("12×5 calendar (Mon–Fri 08:00–20:00 Europe/London)", () => {
   const CALENDAR_12X5: ServiceCalendar = {
@@ -672,5 +851,90 @@ describe("calendar work is memoized per zone-day", () => {
     } finally {
       formatToParts.mockRestore();
     }
+  });
+});
+
+describe("exact-target arithmetic across touching pauses", () => {
+  const min = 60_000;
+  const edge = 120 * min + 45;
+  const start = Date.parse("2026-12-26T00:00:00Z");
+  const at = (ms: number) => new Date(start + ms);
+  const pause = (
+    from: Date,
+    to: Date | null,
+    reason: SlaPause["reason"] = "waiting_customer",
+  ): SlaPause => ({
+    metric: "resolution",
+    startedAt: from,
+    endedAt: to,
+    reason,
+  });
+  const measure = (
+    pauses: SlaPause[],
+    now: Date,
+    overrides: Partial<SlaWorkItemFacts> = {},
+    p: SlaPolicy = policy(CALENDAR_24X7, 60),
+  ) => {
+    const { state, consumedMinutes, dueAt } = computeMetricState(
+      p,
+      facts({ startedAt: at(0), pauses, ...overrides }),
+      "resolution",
+      now,
+    );
+    return { state, consumedMinutes, dueAt };
+  };
+  const exact = { state: "at_risk", consumedMinutes: 60, dueAt: at(60 * min) };
+
+  it("judges one pause and the same pause split in two identically", () => {
+    const now = at(240 * min + 7);
+    for (const pauses of [
+      [pause(at(60 * min), null)],
+      [pause(at(60 * min), at(edge)), pause(at(edge), null)],
+      [pause(at(60 * min), at(edge), "resolved"), pause(at(edge), null)],
+      // Overlapping rows count once.
+      [pause(at(60 * min), at(edge)), pause(at(90 * min), null, "resolved")],
+    ]) {
+      expect(measure(pauses, now)).toEqual(exact);
+    }
+  });
+
+  it("stays met at exactly the target behind two touching pauses", () => {
+    const stop = at(240 * min + 7);
+    const pauses = [
+      pause(at(60 * min), at(edge)),
+      pause(at(edge), stop, "resolved"),
+    ];
+    expect(measure(pauses, stop, { resolvedAt: stop })).toEqual({
+      ...exact,
+      state: "met",
+    });
+  });
+
+  it("holds across a DST change on an 8x5 calendar", () => {
+    const startedAt = new Date("2026-10-23T08:00:00Z"); // Fri 09:00 BST
+    const from = new Date("2026-10-23T10:00:00Z");
+    const boundary = new Date("2026-10-26T10:00:00.045Z"); // Mon, GMT
+    const now = new Date("2026-10-28T12:00:00.007Z");
+    const p = policy(CALENDAR_8X5, 120);
+    const one = measure([pause(from, null)], now, { startedAt }, p);
+    expect(one).toEqual({
+      state: "at_risk",
+      consumedMinutes: 120,
+      dueAt: from,
+    });
+    expect(
+      measure(
+        [pause(from, boundary, "resolved"), pause(boundary, null)],
+        now,
+        { startedAt },
+        p,
+      ),
+    ).toEqual(one);
+  });
+
+  it("is at risk at exactly a threshold that percentage rounding undershoots", () => {
+    const p = policy(CALENDAR_24X7, 100, { atRiskThresholdPct: 57 });
+    expect(measure([], at(57 * min), {}, p).state).toBe("at_risk");
+    expect(measure([], at(57 * min - 1), {}, p).state).toBe("ok");
   });
 });

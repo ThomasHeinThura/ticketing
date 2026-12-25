@@ -1752,7 +1752,10 @@ const transitionWorkItemRoute = createRoute({
     "`field_required` (no custom-field/satellite value store yet) and " +
     "`change_risk_at_most` (no change-risk column yet) always fail closed (blocked), " +
     "never fabricated as satisfied. `pause_sla`/`resume_sla` apply the automatic " +
-    "`waiting_customer` lifecycle; manual and resolved-pause continuity remain held. " +
+    "`waiting_customer` lifecycle. Entering a `completed`-group state opens a " +
+    "`resolved` SLA pause and leaving it closes that pause. An authored `pause_sla` " +
+    "into a completed state is skipped; these automatic pauses apply prospectively, " +
+    "without backfilling older completions. Manual pauses remain held. " +
     "`set_field` is held for this release; a previously stored transition containing it " +
     "is refused with 422 before any work-item mutation. `set_assignee`'s `'default'` " +
     "always resolves to no assignee (no project/type default-assignee column yet).",

@@ -121,6 +121,40 @@ describe("WorkItemSla", () => {
     expect(screen.getAllByTestId("work-item-sla-paused")).toHaveLength(1);
   });
 
+  it("does not call a completed item paused for its open resolved pause (SLA-13)", () => {
+    mocks.query = {
+      isLoading: false,
+      isError: false,
+      data: {
+        key: "HELP-7",
+        pauses: ["first_response", "resolution"].map((metric) => ({
+          metric,
+          startedAt: "2026-09-15T08:00:00.000Z",
+          endedAt: null,
+          reason: "resolved",
+        })),
+        metrics: [
+          {
+            metric: "first_response",
+            state: "ok",
+            dueAt: null,
+            consumedPct: 10,
+            remainingMinutes: 100,
+          },
+          {
+            metric: "resolution",
+            state: "met",
+            dueAt: "2026-09-16T00:00:00.000Z",
+            consumedPct: 40,
+            remainingMinutes: 60,
+          },
+        ],
+      },
+    };
+    render(<WorkItemSla workItemKey="HELP-7" />);
+    expect(screen.queryByTestId("work-item-sla-paused")).toBeNull();
+  });
+
   it("shows the calendar name and a positional at-risk marker on the track (SLA-13, SLA-19)", () => {
     mocks.query = {
       isLoading: false,

@@ -10,7 +10,6 @@ import {
   slaGoalTable,
   slaPolicyTable,
   slaPolicyVersionTable,
-  workItemTable,
   workItemTypeTable,
 } from "../database/schema";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
@@ -37,38 +36,6 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type PolicyRow = typeof slaPolicyTable.$inferSelect;
 type PolicyVersionRow = typeof slaPolicyVersionTable.$inferSelect;
 type PolicyGoalRow = typeof slaGoalTable.$inferSelect;
-
-/**
- * The columns the work-item SLA read evaluates. Lives with the SLA repository because
- * `work-item/repository.ts` (the database-read centralisation) is not part of this slice.
- */
-export async function getWorkItemSlaSourceQuery(
-  executor: Pick<typeof db, "select">,
-  key: string,
-  workspaceId: string,
-) {
-  return await executor
-    .select({
-      id: workItemTable.id,
-      key: workItemTable.key,
-      workspaceId: workItemTable.workspaceId,
-      typeId: workItemTable.typeId,
-      priority: workItemTable.priority,
-      slaStartedAt: workItemTable.slaStartedAt,
-      slaPolicyVersionId: workItemTable.slaPolicyVersionId,
-      firstResponseAt: workItemTable.firstResponseAt,
-      resolvedAt: workItemTable.resolvedAt,
-      createdAt: workItemTable.createdAt,
-    })
-    .from(workItemTable)
-    .where(
-      and(
-        eq(workItemTable.key, key),
-        eq(workItemTable.workspaceId, workspaceId),
-      ),
-    )
-    .limit(1);
-}
 
 /** SLA-19: the pinned version's at-risk threshold and its calendar's name, for the detail display. */
 export async function getSlaPresentationForVersion(

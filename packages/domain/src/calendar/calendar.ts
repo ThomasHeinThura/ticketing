@@ -528,6 +528,15 @@ export function coveredMinutesBetween(
   from: Date,
   to: Date,
 ): number {
+  return coveredMillisecondsBetween(calendar, from, to) / 60_000;
+}
+
+/** The same cover in whole milliseconds, for callers that add up several stretches. */
+export function coveredMillisecondsBetween(
+  calendar: ServiceCalendar,
+  from: Date,
+  to: Date,
+): number {
   if (to.getTime() <= from.getTime()) {
     return 0;
   }
@@ -551,11 +560,10 @@ export function coveredMinutesBetween(
         cursor,
         windows,
       )) {
-        total +=
-          Math.max(
-            0,
-            Math.min(toMs, interval.endMs) - Math.max(fromMs, interval.startMs),
-          ) / 60_000;
+        total += Math.max(
+          0,
+          Math.min(toMs, interval.endMs) - Math.max(fromMs, interval.startMs),
+        );
       }
     }
 

@@ -15,9 +15,13 @@ import {
   getCalendarForEvaluation,
   getPinnedVersionForEvaluation,
   getPolicyWorkspace,
-  getWorkItemSlaSourceQuery,
   listGoalsForEvaluation,
 } from "../../apps/api/src/sla-policy/repository";
+import {
+  readPortalSlaFacts,
+  readRowSlaFacts,
+  readStaffSlaFacts,
+} from "../../apps/api/src/work-item/sla-facts.repository";
 import { resetTestDatabase } from "./helpers/database";
 
 /**
@@ -73,10 +77,7 @@ describe("repository functions return awaited results (#580)", () => {
       "lockTaskLabelCopies",
       () => lockTaskLabelCopies(db, missing, "missing", []),
     ],
-    [
-      "getWorkItemSlaSourceQuery",
-      () => getWorkItemSlaSourceQuery(db, "NOPE-1", missing),
-    ],
+    ["readRowSlaFacts", () => readRowSlaFacts(db, [missing])],
   ])("%s returns a native promise of an array", async (_name, call) => {
     const pending = call();
     expect(pending).toBeInstanceOf(Promise);
@@ -84,6 +85,8 @@ describe("repository functions return awaited results (#580)", () => {
   });
 
   it.each([
+    ["readStaffSlaFacts", () => readStaffSlaFacts(db, "NOPE-1", missing)],
+    ["readPortalSlaFacts", () => readPortalSlaFacts(db, missing, missing)],
     [
       "findTaskLabelByName",
       () => findTaskLabelByName(db, identity, missing, "missing"),

@@ -82,6 +82,11 @@ import {
   lockProjectShareForTransition,
 } from "../repository";
 import { cancelPendingScheduledTransitions } from "../scheduled-transition-cancel";
+import {
+  closeResolvedSlaPauses,
+  openResolvedSlaPauses,
+  openWaitingCustomerSlaPauses,
+} from "../sla-resolved-pause.repository";
 import { plainTextNoteDocument } from "../transition-note-document";
 import {
   loadWorkflowTransitionContext,
@@ -409,9 +414,10 @@ export function compareEdgeRestrictiveness(
  * lock first, so a decision or withdrawal cannot race the gate between its read and the
  * state write. `requires_cab` evaluates the same policy against CAB approvals only.
  *
- * `pause_sla`/`resume_sla` implement only SLA-10/11's automatic
- * `waiting_customer` lifecycle. Manual pauses and `resolved` pause continuity remain
- * unavailable under the current owner hold; they are not inferred from state groups.
+ * `pause_sla`/`resume_sla` implement SLA-10/11's automatic `waiting_customer` lifecycle.
+ * Entering a `completed`-group state opens a `resolved` pause per metric and leaving it
+ * closes them (WF-17/WF-18, SLA-9), only from the transition onwards: no backfill. Manual
+ * pauses remain unavailable.
  * `set_field` is held because its field namespace and value rules have not been defined.
  * A stored edge containing it is refused individually; supported sibling edges in a
  * historical mixed version remain usable.
@@ -1032,15 +1038,10 @@ export async function transitionWorkItem(
         updateValues.assigneeId = assigneeIdPatch;
       }
       if (resolvedAtPatch !== undefined) {
-        if (resolvedAtPatch !== null) {
-          const clock = await tx.execute<{ now: string }>(
-            sql`SELECT clock_timestamp()::text AS now`,
-          );
-          const row = clock.rows[0];
-          if (!row) throw new Error("Database clock unavailable");
-          resolvedAtPatch = new Date(row.now);
-        }
-        updateValues.resolvedAt = resolvedAtPatch;
+        // Stamped in SQL: a JavaScript `Date` would drop microseconds before the pause handoff.
+        updateValues.resolvedAt =
+          resolvedAtPatch &&
+          (sql`(clock_timestamp() AT TIME ZONE 'UTC')` as unknown as Date);
       }
 
       const [updated] = await tx
@@ -1111,25 +1112,33 @@ export async function transitionWorkItem(
           );
       }
 
+      // WF-17 / WF-18 / SLA-9. Before the authored effects, so a reopening edge's `pause_sla`
+      // can open. `resolvedAtPatch` is null only on a reopen.
+      let reopenHandoffs: Map<string, string> | undefined;
+      if (resolvedAtPatch === null)
+        reopenHandoffs = await closeResolvedSlaPauses(
+          tx,
+          ctx.workItem.id,
+          waitingCustomerEffects.includes("pause"),
+        );
+      else if (resolvedAtPatch && updated.resolvedAt)
+        updated.resolvedAt =
+          (await openResolvedSlaPauses(tx, ctx.workItem.id)) ??
+          updated.resolvedAt;
+
       for (const effect of waitingCustomerEffects) {
+        // The `resolved` pause already holds a completed item's clocks.
+        if (effect === "pause" && toGroup === "completed") continue;
         if (effect === "pause") {
-          const startedAt = sql`clock_timestamp()`;
-          await tx.insert(slaPauseTable).values([
-            {
-              workItemId: ctx.workItem.id,
-              metric: "first_response",
-              startedAt,
-              reason: "waiting_customer",
-            },
-            {
-              workItemId: ctx.workItem.id,
-              metric: "resolution",
-              startedAt,
-              reason: "waiting_customer",
-            },
-          ]);
+          await openWaitingCustomerSlaPauses(
+            tx,
+            ctx.workItem.id,
+            reopenHandoffs,
+          );
+          reopenHandoffs = undefined;
         } else {
-          const endedAt = sql`clock_timestamp()`;
+          // A reopen can start this pause a microsecond ahead of the clock.
+          const endedAt = sql`GREATEST(clock_timestamp(), ${slaPauseTable.startedAt})`;
           await tx
             .update(slaPauseTable)
             .set({ endedAt })
