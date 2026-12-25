@@ -1,9 +1,7 @@
-import type { SlaMetric } from "@taskdesk/domain";
-import { and, asc, eq, isNull } from "drizzle-orm";
-import db, { schema } from "../database";
-import { slaPauseTable } from "../database/migration-schema";
+import db from "../database";
 import { projectFeatureEnabled } from "../feature-flag/enforce";
 import { evaluatePinnedWorkItemSla } from "../sla-policy/evaluation";
+import { readPortalSlaFacts } from "../work-item/sla-facts.repository";
 
 /**
  * SLA-21: the customer-safe SLA projection on a requester's own work item. Exactly three
@@ -38,42 +36,12 @@ export async function loadPortalSla(
   requesterId: string,
   now: Date = new Date(),
 ): Promise<PortalSla | null> {
-  const [item] = await db
-    .select({
-      workspaceId: schema.workItemTable.workspaceId,
-      projectId: schema.workItemTable.projectId,
-      typeId: schema.workItemTable.typeId,
-      priority: schema.workItemTable.priority,
-      slaStartedAt: schema.workItemTable.slaStartedAt,
-      slaPolicyVersionId: schema.workItemTable.slaPolicyVersionId,
-      firstResponseAt: schema.workItemTable.firstResponseAt,
-      resolvedAt: schema.workItemTable.resolvedAt,
-      createdAt: schema.workItemTable.createdAt,
-    })
-    .from(schema.workItemTable)
-    .where(
-      and(
-        eq(schema.workItemTable.id, workItemId),
-        eq(schema.workItemTable.requesterId, requesterId),
-        isNull(schema.workItemTable.deletedAt),
-      ),
-    )
-    .limit(1);
+  const item = await readPortalSlaFacts(db, workItemId, requesterId);
   if (!item?.slaPolicyVersionId) return null;
   // P4R1-M2 / P4R2-M2: the customer sees no SLA while `feature.sla` is off for the project.
   if (!(await projectFeatureEnabled("feature.sla", item.projectId)))
     return null;
   try {
-    const pauses = await db
-      .select({
-        metric: slaPauseTable.metric,
-        startedAt: slaPauseTable.startedAt,
-        endedAt: slaPauseTable.endedAt,
-        reason: slaPauseTable.reason,
-      })
-      .from(slaPauseTable)
-      .where(eq(slaPauseTable.workItemId, workItemId))
-      .orderBy(asc(slaPauseTable.startedAt));
     const metrics = await evaluatePinnedWorkItemSla({
       policyVersionId: item.slaPolicyVersionId,
       workspaceId: item.workspaceId,
@@ -83,10 +51,7 @@ export async function loadPortalSla(
         startedAt: item.slaStartedAt ?? item.createdAt,
         firstResponseAt: item.firstResponseAt,
         resolvedAt: item.resolvedAt,
-        pauses: pauses.map((pause) => ({
-          ...pause,
-          metric: pause.metric as SlaMetric,
-        })),
+        pauses: item.pauses,
       },
       now,
     });

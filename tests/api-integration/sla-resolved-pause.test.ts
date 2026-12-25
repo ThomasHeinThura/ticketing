@@ -8,14 +8,18 @@ import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { slaPauseTable } from "../../apps/api/src/database/migration-schema";
 import { loadPortalSla } from "../../apps/api/src/intake/portal-sla";
+import { liveFactRows } from "../../apps/api/src/report/snapshot-facts";
 import { runReminderScanSteps } from "../../apps/api/src/scheduler/reminder-scan";
 import { scanWorkItemSla } from "../../apps/api/src/scheduler/sla-scan";
+import { evaluateStoredWorkItemSla } from "../../apps/api/src/sla-policy/evaluation";
 import { getWorkItemSla } from "../../apps/api/src/work-item/controllers/get-work-item-sla";
 import {
   SlaPauseConflictError,
   transitionWorkItem,
 } from "../../apps/api/src/work-item/controllers/transition-work-item";
 import { loadWorkItemRowSla } from "../../apps/api/src/work-item/row-sla";
+import { readStaffSlaFacts } from "../../apps/api/src/work-item/sla-facts.repository";
+import { openResolvedSlaPauses } from "../../apps/api/src/work-item/sla-resolved-pause.repository";
 import { resetTestDatabase } from "./helpers/database";
 import { requireRow } from "./helpers/fixtures";
 import { ago, slaFixture } from "./helpers/sla-fixture";
@@ -304,6 +308,7 @@ describe("resolved SLA pause continuity", () => {
         reason: "manual",
       },
     ]);
+    const events = await db.select().from(schema.outboxTable);
     await expect(f.move("done")).rejects.toBeInstanceOf(SlaPauseConflictError);
     expect(await f.row()).toMatchObject({
       stateId: f.item.stateId,
@@ -315,6 +320,7 @@ describe("resolved SLA pause continuity", () => {
       ]);
     }
     expect(await f.cache()).toEqual({});
+    expect(await db.select().from(schema.outboxTable)).toEqual(events);
   });
 
   it("reopening an item closed without resolved pauses writes nothing to sla_pause", async () => {
@@ -345,8 +351,188 @@ describe("resolved SLA pause continuity", () => {
         ["resolved", false],
         ["waiting_customer", true],
       ]);
+      expect(rows[0]?.endedAt).toEqual(rows[1]?.startedAt);
     }
+    const exact = await db.execute<{ touching: boolean }>(sql`
+      SELECT bool_and(r.ended_at = w.started_at) AS touching
+      FROM sla_pause r JOIN sla_pause w
+        ON w.work_item_id = r.work_item_id AND w.metric = r.metric
+      WHERE r.work_item_id = ${f.item.id} AND r.reason = 'resolved'
+        AND w.reason = 'waiting_customer'
+    `);
+    expect(exact.rows[0]?.touching).toBe(true);
     expect((await f.sla()).consumedMinutes).toBeCloseTo(20, 0);
+  });
+
+  it("hands off a same-instant waiting pause without charging the completed interval", async () => {
+    const f = await fixture(100);
+    const stop = ago(10);
+    await db.transaction(async (tx) => {
+      await tx
+        .update(schema.workItemTable)
+        .set({
+          resolvedAt: stop,
+          slaStartedAt: new Date(stop.getTime() - 100 * 60_000),
+        })
+        .where(eq(schema.workItemTable.id, f.item.id));
+      await tx.insert(slaPauseTable).values(
+        (["first_response", "resolution"] as const).map((metric) => ({
+          workItemId: f.item.id,
+          metric,
+          startedAt: stop,
+          reason: "waiting_customer",
+        })),
+      );
+      await openResolvedSlaPauses(tx, f.item.id);
+      const rows = await tx
+        .select()
+        .from(slaPauseTable)
+        .where(eq(slaPauseTable.workItemId, f.item.id))
+        .orderBy(asc(slaPauseTable.startedAt));
+      for (const metric of ["first_response", "resolution"]) {
+        const pauses = rows.filter((row) => row.metric === metric);
+        expect(pauses[0]?.endedAt).toEqual(pauses[1]?.startedAt);
+        expect(pauses[0]?.endedAt?.getTime()).toBe(stop.getTime() + 1);
+      }
+      const exact = await tx.execute<{ touching: boolean }>(sql`
+        SELECT bool_and(w.ended_at = r.started_at) AS touching
+        FROM sla_pause w JOIN sla_pause r
+          ON r.work_item_id = w.work_item_id AND r.metric = w.metric
+        WHERE w.work_item_id = ${f.item.id} AND w.reason = 'waiting_customer'
+          AND r.reason = 'resolved'
+      `);
+      expect(exact.rows[0]?.touching).toBe(true);
+      const { metrics } = await evaluateStoredWorkItemSla(tx, f.item.id, stop);
+      expect(
+        metrics.find((metric) => metric.metric === "resolution"),
+      ).toMatchObject({ state: "met", consumedMinutes: 100 });
+    });
+  });
+
+  it("completes an exact-target item with a microsecond collision without a gap", async () => {
+    const f = await fixture(100);
+    await f.move("waiting");
+    await db.execute(sql`
+      WITH instant AS MATERIALIZED (
+        SELECT date_trunc('milliseconds', clock_timestamp()) - interval '10 minutes'
+          + interval '123 microseconds' AS at
+      )
+      UPDATE sla_pause SET started_at = instant.at FROM instant
+      WHERE work_item_id = ${f.item.id}
+    `);
+    await db.execute(sql`
+      UPDATE work_item SET sla_started_at = (
+        SELECT started_at - interval '100 minutes' FROM sla_pause
+        WHERE work_item_id = ${f.item.id} AND metric = 'resolution'
+      ) WHERE id = ${f.item.id}
+    `);
+    await db.execute(sql`
+      CREATE FUNCTION item6_test_completion_clock() RETURNS trigger AS $$
+      BEGIN
+        SELECT started_at INTO NEW.resolved_at FROM sla_pause
+          WHERE work_item_id = NEW.id AND metric = 'resolution'
+            AND reason = 'waiting_customer' AND ended_at IS NULL;
+        RETURN NEW;
+      END
+      $$ LANGUAGE plpgsql
+    `);
+    try {
+      await db.execute(sql`
+        CREATE TRIGGER item6_test_completion_clock BEFORE UPDATE OF resolved_at ON work_item
+        FOR EACH ROW WHEN (OLD.resolved_at IS NULL AND NEW.resolved_at IS NOT NULL)
+        EXECUTE FUNCTION item6_test_completion_clock()
+      `);
+      await f.move("done");
+      const boundary = await db.execute<{ exact: boolean }>(sql`
+        SELECT bool_and(w.started_at = i.resolved_at
+          AND w.ended_at = r.started_at
+          AND r.started_at = w.started_at + interval '1 millisecond') AS exact
+        FROM sla_pause w JOIN sla_pause r
+          ON r.work_item_id = w.work_item_id AND r.metric = w.metric
+        JOIN work_item i ON i.id = w.work_item_id
+        WHERE w.work_item_id = ${f.item.id} AND w.reason = 'waiting_customer'
+          AND r.reason = 'resolved'
+      `);
+      expect(boundary.rows[0]?.exact).toBe(true);
+      expect((await f.cache()).resolution?.state).toBe("met");
+      expect((await f.sla()).consumedMinutes).toBe(100);
+    } finally {
+      await db.execute(
+        sql`DROP TRIGGER IF EXISTS item6_test_completion_clock ON work_item`,
+      );
+      await db.execute(sql`DROP FUNCTION item6_test_completion_clock()`);
+    }
+  });
+
+  it("retains a breached first-response deadline in the breach analysis facts after completion", async () => {
+    const f = await fixture(130);
+    await f.move("done");
+    const dueAt = (await f.cache()).first_response?.dueAt;
+    expect((await f.cache()).first_response).toMatchObject({
+      state: "breached",
+      dueAt: expect.any(Date),
+    });
+    const facts = await liveFactRows(
+      "sla_due_outcome",
+      f.owner.workspace.id,
+      new Date((dueAt as Date).getTime() - 1),
+      new Date((dueAt as Date).getTime() + 1),
+    );
+    expect(facts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          dimensions: expect.objectContaining({
+            metric: "first_response",
+            state: "breached",
+          }),
+          measures: expect.objectContaining({ count: 1 }),
+        }),
+      ]),
+    );
+  });
+
+  it("reads item facts and pauses from the same snapshot even across completion", async () => {
+    const f = await fixture(20);
+    await db
+      .update(schema.workItemTable)
+      .set({ firstResponseAt: ago(10) })
+      .where(eq(schema.workItemTable.id, f.item.id));
+    const stale = await f.row();
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`);
+      const before = await readStaffSlaFacts(
+        tx,
+        f.item.key,
+        f.owner.workspace.id,
+      );
+      await f.move("done");
+      const stillBefore = await readStaffSlaFacts(
+        tx,
+        f.item.key,
+        f.owner.workspace.id,
+      );
+      expect(before?.resolvedAt).toBeNull();
+      expect(stillBefore?.resolvedAt).toBeNull();
+      expect(stillBefore?.pauses).toEqual([]);
+    });
+    const after = await readStaffSlaFacts(db, f.item.key, f.owner.workspace.id);
+    expect(after?.resolvedAt).not.toBeNull();
+    expect(
+      after?.pauses.filter((pause) => pause.reason === "resolved"),
+    ).toHaveLength(2);
+    expect((await loadWorkItemRowSla(db, [stale])).get(f.item.id)?.state).toBe(
+      "met",
+    );
+  });
+
+  it("serializes reopening against an SLA scan without a stale settled cache", async () => {
+    const f = await fixture(20);
+    await f.move("done");
+    await Promise.all([f.move("open"), scanWorkItemSla(f.item.id)]);
+    expect((await f.row()).resolvedAt).toBeNull();
+    expect(["ok", undefined]).toContain((await f.cache()).resolution?.state);
+    await scanWorkItemSla(f.item.id);
+    expect((await f.cache()).resolution?.state).toBe("ok");
   });
 
   it("starts the resolved pause past a row at a later start, keeping ended_at valid", async () => {

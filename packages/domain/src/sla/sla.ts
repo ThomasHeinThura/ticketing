@@ -266,8 +266,6 @@ export function computeMetricState(
   }
 
   const metricPauses = facts.pauses.filter((p) => p.metric === metric);
-  const hasOpenPause = metricPauses.some((p) => p.endedAt === null);
-
   // The stop fact: when did this metric's clock stop? (`SLA-7`/`SLA-8`)
   const stopAt =
     metric === "first_response" ? facts.firstResponseAt : facts.resolvedAt;
@@ -293,7 +291,8 @@ export function computeMetricState(
         metricPauses
           .filter((p) => p.startedAt.getTime() < stopAt.getTime())
           .map((p) =>
-            p.reason === "resolved" && p.endedAt === null
+            p.reason === "resolved" &&
+            (p.endedAt === null || p.endedAt.getTime() > stopAt.getTime())
               ? { ...p, endedAt: stopAt }
               : p,
           ),
@@ -305,9 +304,8 @@ export function computeMetricState(
     };
   }
 
-  // Open metric: consume up to `now`. An open pause freezes the clock — the
-  // consumed value stops advancing and the due instant is deferred (`SLA-13`'s
-  // "Paused" display is the UI's job; here the state simply stops advancing).
+  // Open metric: an open pause freezes consumption; an already reached due
+  // instant remains known (`SLA-13`'s "Paused" display is the UI's job).
   const consumed = coveredMinutesMinusPauses(
     policy,
     facts.startedAt,
@@ -317,9 +315,7 @@ export function computeMetricState(
   return {
     metric,
     state: stateForConsumedPct(pct(consumed, goal.targetMinutes), policy),
-    dueAt: hasOpenPause
-      ? null
-      : dueAtFor(policy, facts.startedAt, goal.targetMinutes, metricPauses),
+    dueAt: dueAtFor(policy, facts.startedAt, goal.targetMinutes, metricPauses),
     targetMinutes: goal.targetMinutes,
     consumedMinutes: consumed,
     consumedPct: pct(consumed, goal.targetMinutes),

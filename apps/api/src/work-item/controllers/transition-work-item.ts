@@ -85,6 +85,7 @@ import { cancelPendingScheduledTransitions } from "../scheduled-transition-cance
 import {
   closeResolvedSlaPauses,
   openResolvedSlaPauses,
+  openWaitingCustomerSlaPauses,
 } from "../sla-resolved-pause.repository";
 import { plainTextNoteDocument } from "../transition-note-document";
 import {
@@ -1118,30 +1119,26 @@ export async function transitionWorkItem(
 
       // WF-17 / WF-18 / SLA-9. Before the authored effects, so a reopening edge's `pause_sla`
       // can open. `resolvedAtPatch` is null only on a reopen.
+      let reopenHandoffs: Map<string, string> | undefined;
       if (resolvedAtPatch === null)
-        await closeResolvedSlaPauses(tx, ctx.workItem.id);
+        reopenHandoffs = await closeResolvedSlaPauses(
+          tx,
+          ctx.workItem.id,
+          waitingCustomerEffects[0] === "pause",
+        );
       else if (resolvedAtPatch && updated.resolvedAt)
-        await openResolvedSlaPauses(tx, ctx.workItem.id, updated.resolvedAt);
+        await openResolvedSlaPauses(tx, ctx.workItem.id);
 
       for (const effect of waitingCustomerEffects) {
         // The `resolved` pause already holds a completed item's clocks.
         if (effect === "pause" && toGroup === "completed") continue;
         if (effect === "pause") {
-          const startedAt = sql`clock_timestamp()`;
-          await tx.insert(slaPauseTable).values([
-            {
-              workItemId: ctx.workItem.id,
-              metric: "first_response",
-              startedAt,
-              reason: "waiting_customer",
-            },
-            {
-              workItemId: ctx.workItem.id,
-              metric: "resolution",
-              startedAt,
-              reason: "waiting_customer",
-            },
-          ]);
+          await openWaitingCustomerSlaPauses(
+            tx,
+            ctx.workItem.id,
+            reopenHandoffs,
+          );
+          reopenHandoffs = undefined;
         } else {
           const endedAt = sql`clock_timestamp()`;
           await tx

@@ -166,11 +166,13 @@ the **only** place lifecycle side-effects are defined; `sla.md` and `assignment.
 
 - `WF-17` Entering a `completed`-group state sets `resolved_at` and, in the same
   transaction, closes any open `waiting_customer` pause and opens one `sla_pause` row with
-  reason `resolved` for each metric, starting at `resolved_at`. An authored `pause_sla` on
-  an edge into a `completed`-group state opens nothing.
+  reason `resolved` for each metric. The handoff touches at `resolved_at` or, to avoid a
+  primary-key collision, at least 1 ms after the latest pause start for that metric. An
+  authored `pause_sla` on an edge into a `completed`-group state opens nothing.
 - `WF-18` Leaving a `completed`-group state clears `resolved_at` and closes the open
   `resolved` rows before any authored `pause_sla` runs. Nothing is backfilled: an item
-  completed without `resolved` rows has none to close and reopens unchanged.
+  completed without `resolved` rows has none to close and reopens unchanged. A legacy open
+  `waiting_customer` row is also left unchanged, pending Thomas's decision.
 - `WF-19` Effects available on any transition: `set_assignee { personId | 'default' }`,
   `clear_assignee`, `pause_sla`, `resume_sla` (an open `waiting_customer` pause), and
   `schedule_transition { after_minutes,
@@ -432,7 +434,8 @@ an event once, and for list filtering. It is never the answer to "what is the st
   across any number of reopens. A first response already made stays stopped; one not yet
   made resumes with the resolution clock. This applies only to completions recorded with
   `resolved` rows. Earlier closed items are not rewritten, and the time they were closed
-  still counts if they are reopened.
+  still counts if they are reopened, except where a legacy open `waiting_customer` pause
+  continues to freeze the clock.
 
 **Pausing**
 
@@ -446,8 +449,11 @@ an event once, and for list filtering. It is never the answer to "what is the st
   most one open row per `(work_item, metric)`. A transition that tries to open a pause
   while one is already open returns 409 and rolls back the full transition; the exception
   is completion, which ends an open automatic pause first (an open `manual` row still
-  returns 409). Leaving `completed` also drops the cached `resolution` state, so `sla-scan`
-  raises `sla.at_risk`/`sla.breached` again if the reopened item is in that state. Manual
+  returns 409). On reopen into `pause_sla`, the `resolved` and `waiting_customer` rows touch
+  at one primary-key-safe boundary per metric. Leaving `completed` drops the stale settled
+  `resolution` cache row; `sla-scan` raises `sla.at_risk`/`sla.breached` again if the
+  reopened item is in that state. The retained `first_response` cache does not re-alert
+  when it was already breached. Manual
   pause/resume is held for a later release; no manual route is available.
 - `SLA-12` Paused intervals are subtracted from covered time.
 - `SLA-13` The UI shows "Paused — waiting on customer since Tuesday" rather than a

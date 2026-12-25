@@ -708,6 +708,65 @@ describe("resolved pause continuity (SLA-9, SLA-11)", () => {
     expect(s.consumedMinutes).toBe(30);
     expect(s.dueAt).toEqual(at(230));
   });
+
+  it.each(["resolved", "waiting_customer"] as const)(
+    "keeps an already reached deadline during an open %s pause",
+    (reason) => {
+      for (const [start, expected] of [
+        [30, null],
+        [70, at(60)],
+      ] as const) {
+        const pause = { ...resolved("first_response", start, null), reason };
+        const result = firstResponse({ pauses: [pause] }, 200);
+        expect(result.dueAt).toEqual(expected);
+      }
+    },
+  );
+
+  it("preserves a late first response deadline after reopening", () => {
+    const firstResponsePolicy = policy(CALENDAR_24X7, 100, {
+      goals: [
+        {
+          metric: "first_response",
+          workItemTypeId: null,
+          priority: null,
+          targetMinutes: 100,
+        },
+      ],
+    });
+    for (const end of [null, 5000]) {
+      const result = computeMetricState(
+        firstResponsePolicy,
+        facts({
+          firstResponseAt: at(200),
+          pauses: [resolved("first_response", 30, end)],
+        }),
+        "first_response",
+        at(5000),
+      );
+      expect(result.dueAt).toEqual(at(270));
+    }
+  });
+
+  it("preserves a late response deadline across multiple completed cycles", () => {
+    const prior = [
+      resolved("first_response", 20, 100),
+      resolved("first_response", 110, 140),
+    ];
+    for (const pauses of [
+      [...prior, resolved("first_response", 150, null)],
+      [...prior, resolved("first_response", 150, 400)],
+      [
+        ...prior,
+        resolved("first_response", 150, 400),
+        resolved("first_response", 500, null),
+      ],
+    ]) {
+      expect(
+        firstResponse({ firstResponseAt: at(200), pauses }, 600).dueAt,
+      ).toEqual(at(220));
+    }
+  });
 });
 
 // sla.md § Testing demands "12×5" alongside 8×5 and 24×7 — added with the scan slice.
