@@ -21,6 +21,7 @@ import {
   enqueueSavedViewUpdatedEvent,
   findSavedViewById,
   lockSavedViewByIdInTransaction,
+  lockTeamLeadGrant,
   teamMemberInWorkspace,
   updateSavedView,
 } from "../repository";
@@ -53,6 +54,17 @@ async function updateView(
       }
 
       const grant = await assertCanEditView(view, personId, userId, apiKey, tx);
+      if (
+        grant === "team_lead" &&
+        (!view.sharedWithTeamId ||
+          !(await lockTeamLeadGrant(
+            tx,
+            view.workspaceId,
+            view.sharedWithTeamId,
+            userId,
+          )))
+      )
+        throw new HTTPException(403, { message: "Insufficient permissions" });
       await assertQueryReach?.(view, tx);
       if (input.query !== undefined)
         await assertQueryReach?.(

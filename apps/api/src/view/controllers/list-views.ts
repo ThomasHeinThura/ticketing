@@ -41,7 +41,7 @@ async function listViews(
     .map((savedView) => ({
       ...savedView,
       isPinned: pinnedIds.has(savedView.id),
-      canEdit: grantFor(savedView) !== null,
+      canEdit: !savedView.queuePairId && grantFor(savedView) !== null,
     }))
     .sort((left, right) => Number(right.isPinned) - Number(left.isPinned));
 }

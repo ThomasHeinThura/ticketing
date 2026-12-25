@@ -405,7 +405,13 @@ const view = apiRouter()
       userId,
       c.get("apiKey") as ApiKeyPermissionScope | undefined,
     );
-    return c.json({ ...response, canEdit: grantFor(response) !== null }, 200);
+    return c.json(
+      {
+        ...response,
+        canEdit: !response.queuePairId && grantFor(response) !== null,
+      },
+      200,
+    );
   })
   .openapi(updateViewRoute, async (c) => {
     const { id } = c.req.valid("param");

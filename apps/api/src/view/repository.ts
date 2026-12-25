@@ -108,6 +108,40 @@ export async function listLedTeamIds(
   return new Set(rows.map(({ teamId }) => teamId));
 }
 
+/** Recheck the specific grant under locks held until the view write commits. */
+export async function lockTeamLeadGrant(
+  tx: Transaction,
+  workspaceId: string,
+  teamId: string,
+  userId: string,
+): Promise<boolean> {
+  const [person] = await tx
+    .select({ active: personTable.active })
+    .from(personTable)
+    .where(eq(personTable.userId, userId))
+    .for("share");
+  if (!person?.active) return false;
+  const [team] = await tx
+    .select({ id: teamTable.id })
+    .from(teamTable)
+    .where(
+      and(eq(teamTable.id, teamId), eq(teamTable.workspaceId, workspaceId)),
+    )
+    .for("key share");
+  if (!team) return false;
+  const [member] = await tx
+    .select({ isLead: teamMemberTable.isLead })
+    .from(teamMemberTable)
+    .where(
+      and(
+        eq(teamMemberTable.teamId, teamId),
+        eq(teamMemberTable.userId, userId),
+      ),
+    )
+    .for("share");
+  return member?.isLead === true;
+}
+
 export type SavedViewEventActor = {
   personId: string;
   userId: string;

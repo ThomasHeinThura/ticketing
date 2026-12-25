@@ -182,12 +182,18 @@ async function validateUpdate(c: Context, value: unknown) {
   const view = await findSavedViewById(id);
   if (!view) throw new HTTPException(404, { message: "Saved view not found" });
 
+  const storedReceipt = receipt(value);
   const grant = await assertCanEditView(view, personId, userId, apiKey);
   await assertSavedViewQueryReach(c, view);
   if (input.query !== undefined)
     await assertSavedViewQueryReach(c, {
       workspaceId: view.workspaceId,
       query: input.query,
+    });
+  else
+    await assertSavedViewQueryReach(c, {
+      workspaceId: view.workspaceId,
+      query: storedReceipt.query,
     });
   if (view.queuePairId)
     throw new HTTPException(409, {
@@ -208,14 +214,28 @@ async function validateUpdate(c: Context, value: unknown) {
     nextVisibility,
     nextSharedWithTeamId,
   );
+  assertTeamLeadKeepsAudience(
+    grant,
+    view,
+    storedReceipt.visibility,
+    storedReceipt.sharedWithTeamId,
+  );
+  if (
+    storedReceipt.visibility === "team" &&
+    (!storedReceipt.sharedWithTeamId ||
+      !(await teamMemberInWorkspace(
+        storedReceipt.sharedWithTeamId,
+        userId,
+        view.workspaceId,
+      )))
+  )
+    throw new HTTPException(403, {
+      message: "Not a member of the team this view would be shared with",
+    });
   // `view` is the live, post-write row: comparing input against it cannot reconstruct whether
   // the original write WIDENED the audience, so the share/manage_settings authority is required
   // whenever the replayed request itself expresses the widening, exactly as in validateCreate.
-  // A team-lead grant was just held to the live audience, so it cannot have widened it.
-  if (
-    grant !== "team_lead" &&
-    (input.visibility === "team" || typeof input.sharedWithTeamId === "string")
-  )
+  if (input.visibility === "team" || typeof input.sharedWithTeamId === "string")
     await assertCanShareView(view.workspaceId, userId, apiKey);
   if (nextVisibility === "team") {
     if (!nextSharedWithTeamId) unavailableSavedViewReplay();
@@ -238,7 +258,7 @@ async function validateUpdate(c: Context, value: unknown) {
       capabilityCredential(apiKey),
     );
 
-  if (!updatedViewReceiptMatches(input, receipt(value), id, view))
+  if (!updatedViewReceiptMatches(input, storedReceipt, id, view))
     unavailableSavedViewReplay();
 }
 

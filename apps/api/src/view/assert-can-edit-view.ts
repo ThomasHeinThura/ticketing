@@ -1,6 +1,7 @@
 import type { Capability } from "@taskdesk/permissions";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
+import { enforcedPolicySources } from "../permissions/enforcement-config";
 import type { ApiKeyPermissionScope } from "../utils/require-api-key-permission-scope";
 import {
   assertCallerHasCapability,
@@ -44,8 +45,12 @@ export async function savedViewEditGrants(
   };
   const canManage = await holds("workspace:manage_settings");
   const canCreate = await holds("saved_view:create");
+  // Strict policy enforcement evaluates only the closed `OWNER_PREDICATES` DSL, so it refuses
+  // lead-only PATCH until `rbac.md` extends it. Gate the read/grant projection to match.
   const ledTeamIds =
-    canCreate && !apiKey
+    canCreate &&
+    !apiKey &&
+    !enforcedPolicySources.has("apps/api/src/view/policy.ts")
       ? await listLedTeamIds(workspaceId, userId, executor)
       : new Set<string>();
 

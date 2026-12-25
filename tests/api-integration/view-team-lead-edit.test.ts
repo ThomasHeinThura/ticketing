@@ -1,6 +1,6 @@
 // SV-17 / TM-3: a lead of the team a view is shared with may edit it, and nothing more.
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Read once at module load, so set it before any import: the last test proves the team-lead
@@ -12,10 +12,14 @@ vi.hoisted(() => {
 import db, { getDatabasePool, schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { policyShadowTallyTable } from "../../apps/api/src/permissions/shadow-schema";
+import { updateMember } from "../../apps/api/src/team/repository";
+import { savedViewEditGrants } from "../../apps/api/src/view/assert-can-edit-view";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
+  createProjectFixture,
   createWorkspaceMember,
+  grantProjectRole,
   prepareAuthenticatedApiFixture,
   requireRow,
 } from "./helpers/fixtures";
@@ -295,8 +299,6 @@ describe("API integration: team leads editing team-shared views (SV-17)", () => 
     const w = await world();
     const body = {
       name: "Before demotion",
-      visibility: "team",
-      sharedWithTeamId: w.teamId,
     };
     const headers = { "idempotency-key": randomUUID() };
     const first = await patch(w.lead, w.view.id, body, headers);
@@ -319,6 +321,214 @@ describe("API integration: team leads editing team-shared views (SV-17)", () => 
       403,
     );
     expect((await stored(w.view.id))?.name).toBe("Before demotion");
+  });
+
+  it("serializes an overlapping demotion before a lead edit", async () => {
+    const w = await world();
+    let release!: () => void;
+    let locked!: (pid: number) => void;
+    const ready = new Promise<number>((resolve) => {
+      locked = resolve;
+    });
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const blocker = db.transaction(async (tx) => {
+      await tx
+        .select()
+        .from(schema.teamTable)
+        .where(eq(schema.teamTable.id, w.teamId))
+        .for("update");
+      const pid = await tx.execute<{ pid: number }>(
+        sql`select pg_backend_pid() as pid`,
+      );
+      locked(requireRow(pid.rows, "backend pid").pid);
+      await hold;
+    });
+    await ready;
+    const waitForBlocked = async (count: number) =>
+      vi.waitFor(
+        async () => {
+          const result = await db.execute<{ count: string }>(sql`
+        select count(*)::text as count from pg_stat_activity
+          where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0
+      `);
+          expect(Number(result.rows[0]?.count ?? 0)).toBeGreaterThanOrEqual(
+            count,
+          );
+        },
+        { timeout: 10_000 },
+      );
+    let demotion: ReturnType<typeof updateMember> | undefined;
+    let edit: ReturnType<typeof patch> | undefined;
+    try {
+      demotion = updateMember(
+        w.teamId,
+        w.workspaceId,
+        w.lead.personId,
+        { isLead: false },
+        { userId: w.manager.user.id, actorType: "person" },
+      );
+      await waitForBlocked(1);
+      edit = patch(w.lead, w.view.id, { name: "Too late" });
+      await waitForBlocked(2);
+    } finally {
+      release();
+      await blocker;
+    }
+    expect(await demotion).toBe(true);
+    expect((await edit)?.status).toBe(403);
+    expect((await stored(w.view.id))?.name).toBe("Team queue");
+  });
+
+  it("does not replay a receipt from an earlier team audience", async () => {
+    const w = await world();
+    await db
+      .update(schema.teamMemberTable)
+      .set({ isLead: true })
+      .where(
+        and(
+          eq(schema.teamMemberTable.teamId, w.otherTeamId),
+          eq(schema.teamMemberTable.userId, w.lead.user.id),
+        ),
+      );
+    await db.insert(schema.teamMemberTable).values({
+      id: `tm-${randomUUID()}`,
+      teamId: w.otherTeamId,
+      userId: w.manager.user.id,
+      createdAt: new Date(),
+    });
+    await db.insert(schema.teamMemberTable).values({
+      id: `tm-${randomUUID()}`,
+      teamId: w.teamId,
+      userId: w.manager.user.id,
+      createdAt: new Date(),
+    });
+    const body = { name: "Before move" };
+    const headers = { "idempotency-key": randomUUID() };
+    const explicit = {
+      name: "Explicit",
+      visibility: "team",
+      sharedWithTeamId: w.teamId,
+    };
+    const explicitHeaders = { "idempotency-key": randomUUID() };
+    expect((await patch(w.lead, w.view.id, body, headers)).status).toBe(200);
+    expect((await patch(w.lead, w.view.id, body, headers)).status).toBe(200);
+    expect(
+      (await patch(w.shareLead, w.view.id, explicit, explicitHeaders)).status,
+    ).toBe(200);
+    await db
+      .update(schema.teamMemberTable)
+      .set({ isLead: true })
+      .where(
+        and(
+          eq(schema.teamMemberTable.teamId, w.otherTeamId),
+          eq(schema.teamMemberTable.userId, w.shareLead.user.id),
+        ),
+      );
+    expect(
+      (
+        await patch(w.manager, w.view.id, {
+          visibility: "team",
+          sharedWithTeamId: w.otherTeamId,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await patch(w.lead, w.view.id, body, headers)).status).toBe(403);
+    expect(
+      (await patch(w.shareLead, w.view.id, explicit, explicitHeaders)).status,
+    ).toBe(403);
+    await db
+      .update(schema.teamMemberTable)
+      .set({ isLead: false })
+      .where(
+        and(
+          eq(schema.teamMemberTable.teamId, w.teamId),
+          eq(schema.teamMemberTable.userId, w.lead.user.id),
+        ),
+      );
+    expect((await patch(w.lead, w.view.id, body, headers)).status).toBe(403);
+  });
+
+  it("does not replay a parked query after its project becomes unreachable", async () => {
+    const w = await world();
+    const project = await createProjectFixture({ workspaceId: w.workspaceId });
+    await grantProjectRole(w.lead.user.id, project.project.id, [
+      "project:read",
+    ]);
+    await db
+      .update(schema.savedViewTable)
+      .set({ query: { entity: "work_item", projectId: project.project.id } })
+      .where(eq(schema.savedViewTable.id, w.view.id));
+    const body = { name: "Project query" };
+    const headers = { "idempotency-key": randomUUID() };
+    expect((await patch(w.lead, w.view.id, body, headers)).status).toBe(200);
+    await db
+      .update(schema.savedViewTable)
+      .set({ query: { entity: "work_item" } })
+      .where(eq(schema.savedViewTable.id, w.view.id));
+    await db
+      .delete(schema.membershipTable)
+      .where(
+        and(
+          eq(schema.membershipTable.personId, w.lead.personId),
+          eq(schema.membershipTable.scope, "project"),
+          eq(schema.membershipTable.scopeId, project.project.id),
+        ),
+      );
+    expect((await patch(w.lead, w.view.id, body, headers)).status).toBe(404);
+  });
+
+  it("requires share authority to replay an explicit audience after a role demotion", async () => {
+    const w = await world();
+    await db
+      .update(schema.savedViewTable)
+      .set({ visibility: "workspace", sharedWithTeamId: null })
+      .where(eq(schema.savedViewTable.id, w.view.id));
+    await db.insert(schema.teamMemberTable).values({
+      id: `tm-${randomUUID()}`,
+      teamId: w.teamId,
+      userId: w.manager.user.id,
+      isLead: true,
+      createdAt: new Date(),
+    });
+    const body = {
+      name: "Shared",
+      visibility: "team",
+      sharedWithTeamId: w.teamId,
+    };
+    const headers = { "idempotency-key": randomUUID() };
+    expect((await patch(w.manager, w.view.id, body, headers)).status).toBe(200);
+    await db
+      .update(schema.workspaceUserTable)
+      .set({ role: "member" })
+      .where(
+        and(
+          eq(schema.workspaceUserTable.workspaceId, w.workspaceId),
+          eq(schema.workspaceUserTable.userId, w.manager.user.id),
+        ),
+      );
+    expect((await patch(w.manager, w.view.id, body, headers)).status).toBe(403);
+  });
+
+  it("denies an inactive lead and removes the edit flag", async () => {
+    const w = await world();
+    await db
+      .update(schema.personTable)
+      .set({ active: false })
+      .where(eq(schema.personTable.id, w.lead.personId));
+    const grantFor = await savedViewEditGrants(
+      w.workspaceId,
+      w.lead.personId,
+      w.lead.user.id,
+    );
+    expect(grantFor(w.view)).toBeNull();
+    expect((await as(w.lead).request(`/api/views/${w.view.id}`)).status).toBe(
+      403,
+    );
+    expect((await patch(w.lead, w.view.id, { name: "Inactive" })).status).toBe(
+      403,
+    );
   });
 
   it("reports canEdit on the list and on one view for each caller", async () => {
@@ -424,6 +634,13 @@ describe("API integration: team leads editing team-shared views (SV-17)", () => 
     });
     const response = await patch(w.lead, paired.id, { name: "Renamed" });
     expect(response.status, await response.clone().text()).toBe(409);
+    const one = await as(w.lead).request(`/api/views/${paired.id}`);
+    expect(await one.json()).toMatchObject({ canEdit: false });
+    expect(
+      (await canEditFlags(w.lead, w.workspaceId)).find(
+        (row) => row.id === paired.id,
+      )?.canEdit,
+    ).toBe(false);
   });
 
   // Owner PATCH/DELETE are left out: the shadow observer passes no row facts, so it already

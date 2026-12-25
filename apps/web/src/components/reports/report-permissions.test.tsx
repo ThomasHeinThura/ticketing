@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,6 +35,7 @@ const state = vi.hoisted(() => ({
   workspaceLoading: false,
   memberLoading: false,
   workspace: { id: "workspace-1" } as { id: string } | undefined,
+  identityError: false,
   features: [{ key: "feature.reports", enabled: true }] as Array<{
     key: string;
     enabled: boolean;
@@ -88,7 +96,10 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
   }),
 }));
 vi.mock("@/hooks/use-own-person-id", () => ({
-  useOwnPersonId: () => ({ data: "person-viewer" }),
+  useOwnPersonId: () => ({
+    data: state.identityError ? undefined : "person-viewer",
+    isError: state.identityError,
+  }),
 }));
 vi.mock("@/fetchers/feature-flags", () => ({
   getWorkspaceResolvedFeatures: async () => state.features,
@@ -145,7 +156,11 @@ vi.mock("@/hooks/queries/report", () => ({
   },
 }));
 
-import { getSavedView, updateSavedView } from "@/fetchers/saved-views";
+import {
+  createSavedView,
+  getSavedView,
+  updateSavedView,
+} from "@/fetchers/saved-views";
 import { HttpError } from "@/lib/http-error";
 import { DashboardView } from "./dashboard-view";
 import { ReportBuilder } from "./report-builder";
@@ -182,6 +197,10 @@ beforeEach(() => {
   state.workspaceLoading = false;
   state.memberLoading = false;
   state.workspace = { id: "workspace-1" };
+  state.identityError = false;
+  vi.mocked(getSavedView).mockReset();
+  vi.mocked(createSavedView).mockReset();
+  vi.mocked(updateSavedView).mockReset();
   state.features = [{ key: "feature.reports", enabled: true }];
   for (const fn of Object.values(calls)) fn.mockClear();
 });
@@ -356,6 +375,15 @@ describe("report builder save row (saved_view:create)", () => {
 
   it("does not offer opening a saved report for change to a viewer either", async () => {
     state.caps = VIEWER;
+    vi.mocked(getSavedView).mockResolvedValue({
+      id: "view-1",
+      workspaceId: "workspace-1",
+      canEdit: false,
+      name: "Report",
+      visibility: "private",
+      sharedWithTeamId: null,
+      query: { entity: "work_item" },
+    } as unknown as Awaited<ReturnType<typeof getSavedView>>);
     render(withClient(<ReportBuilder search={{ view: "view-1" }} />));
     expect(
       await screen.findByTestId("report-builder-read-only"),
@@ -452,6 +480,8 @@ describe("report builder audiences (saved_view:share)", () => {
     state.caps = MEMBER;
     vi.mocked(getSavedView).mockResolvedValue({
       id: "view-1",
+      workspaceId: "workspace-1",
+      canEdit: true,
       createdBy: "person-owner",
       name: "Team report",
       visibility: "team",
@@ -475,6 +505,98 @@ describe("report builder audiences (saved_view:share)", () => {
     expect(sent).toMatchObject({ id: "view-1", name: "Team report" });
     expect(sent).not.toHaveProperty("visibility");
     expect(sent).not.toHaveProperty("sharedWithTeamId");
+  });
+
+  it("does not offer Update when the loaded report is not editable", async () => {
+    state.caps = MEMBER;
+    vi.mocked(getSavedView).mockResolvedValue({
+      id: "view-1",
+      workspaceId: "workspace-1",
+      canEdit: false,
+      name: "Report",
+      visibility: "private",
+      sharedWithTeamId: null,
+      query: { entity: "work_item" },
+    } as unknown as Awaited<ReturnType<typeof getSavedView>>);
+    render(withClient(<ReportBuilder search={{ view: "view-1" }} />));
+    await screen.findByTestId("report-builder-read-only");
+    expect(
+      screen.queryByRole("button", { name: "reports:builder.update" }),
+    ).toBeNull();
+    expect(createSavedView).not.toHaveBeenCalled();
+  });
+
+  it("never creates when an edit URL cannot load its report", async () => {
+    state.caps = MEMBER;
+    vi.mocked(getSavedView).mockRejectedValue(new Error("unavailable"));
+    render(withClient(<ReportBuilder search={{ view: "view-1" }} />));
+    await screen.findByTestId("report-builder-load-error");
+    expect(
+      screen.queryByRole("button", { name: "reports:builder.update" }),
+    ).toBeNull();
+    expect(createSavedView).not.toHaveBeenCalled();
+  });
+
+  it("never offers save while an edit URL is loading", async () => {
+    state.caps = MEMBER;
+    vi.mocked(getSavedView).mockImplementation(() => new Promise(() => {}));
+    render(withClient(<ReportBuilder search={{ view: "view-1" }} />));
+    const name = await screen.findByLabelText("reports:builder.name");
+    fireEvent.change(name, { target: { value: "Draft" } });
+    expect(
+      screen.queryByRole("button", { name: "reports:builder.update" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "reports:builder.save" }),
+    ).toBeNull();
+    expect(createSavedView).not.toHaveBeenCalled();
+  });
+
+  it("does not apply active workspace manager rights to another workspace", async () => {
+    state.caps = { ...LEAD, manageWorkspaceSettings: true };
+    vi.mocked(getSavedView).mockResolvedValue({
+      id: "view-1",
+      workspaceId: "other-workspace",
+      canEdit: true,
+      createdBy: "person-owner",
+      name: "Report",
+      visibility: "team",
+      sharedWithTeamId: "team-1",
+      query: { entity: "work_item" },
+    } as unknown as Awaited<ReturnType<typeof getSavedView>>);
+    render(withClient(<ReportBuilder search={{ view: "view-1" }} />));
+    expect(
+      await screen.findByRole("button", { name: "reports:builder.update" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByTestId("report-builder-workspace-mismatch"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /reports:builder.visibility/ }),
+    ).toBeDisabled();
+    expect(calls.teamAudiences).not.toHaveBeenCalled();
+  });
+
+  it("explains an identity error and keeps the audience locked", async () => {
+    state.caps = MEMBER;
+    state.identityError = true;
+    vi.mocked(getSavedView).mockResolvedValue({
+      id: "view-1",
+      workspaceId: "workspace-1",
+      canEdit: true,
+      createdBy: "person-viewer",
+      name: "Report",
+      visibility: "private",
+      sharedWithTeamId: null,
+      query: { entity: "work_item" },
+    } as unknown as Awaited<ReturnType<typeof getSavedView>>);
+    render(withClient(<ReportBuilder search={{ view: "view-1" }} />));
+    expect(
+      await screen.findByTestId("report-builder-identity-error"),
+    ).toHaveTextContent("settings:accessDenied.loadErrorDescription");
+    expect(
+      screen.getByRole("button", { name: /reports:builder.visibility/ }),
+    ).toBeDisabled();
   });
 
   it("asks for team audiences only once a lead picks a team", async () => {

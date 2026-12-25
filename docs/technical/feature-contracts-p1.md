@@ -2032,6 +2032,8 @@ search validator, current viewer reach, and field permissions as direct work-ite
   the name, layout and query but never the visibility or the team (`403`). A lead may not delete
   another person's view. Demoting the lead ends the edit right at once, including for an
   idempotent replay. Paired intake-queue views are still edited through their queue (`409`).
+  If strict policy enforcement is enabled for `apps/api/src/view/policy.ts`, lead-only editing
+  fails closed (`canEdit: false`, `PATCH` `403`) until `rbac.md` extends `OWNER_PREDICATES`.
 - `SV-18` A workspace view requires `workspace:manage_settings` to create and appears in
   everyone's navigation.
 - `SV-19` Every view has a URL that fully encodes it, so it can be shared with someone who
