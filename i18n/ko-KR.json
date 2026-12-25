@@ -2691,6 +2691,10 @@
 				"title": "{{term_work_item_one}} 기한 초과",
 				"content": "{{taskTitle}}이(가) 마감일을 지났습니다"
 			},
+			"operator_anomaly": {
+				"title": "운영 이상 징후를 확인해야 합니다",
+				"content": "자세한 내용은 인스턴스 상태 페이지를 확인하세요."
+			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "연결된 앱이 로그아웃되었습니다",
 				"content": "\"{{clientName}}\"의 갱신 토큰이 두 번 사용되어 접근 권한이 취소되었습니다."
@@ -10688,6 +10692,14 @@
 		"rotateAllClose": "Close"
 	},
 	"godModeImports": {
+		"finish": {
+			"action": "Finish run",
+			"title": "Finish this import run?",
+			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
+			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"changed": "This run changed after you opened this dialog. Close it, review the run, then confirm again.",
+			"error": "The run could not be finished. Try again."
+		},
 		"title": "Imports",
 		"description": "Review persisted MCP import runs and start a run for a workspace project.",
 		"historyTitle": "Import run history",
@@ -10891,6 +10903,8 @@
 				"sourceType": "Record type"
 			},
 			"execute": {
+				"stalledTitle": "Import worker stopped",
+				"stalledDescription": "The worker is no longer active. Resume the import to continue from the last committed chunk.",
 				"approvalDescription": "This import writes a large number of records, so it needs your explicit approval first. Review the pending action, approve it, then start the import.",
 				"approvalTitle": "Approval required",
 				"approved": "Approved. You can start the import.",

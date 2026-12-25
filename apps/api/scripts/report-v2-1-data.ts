@@ -53,12 +53,14 @@ async function main() {
   const [
     { and, asc, eq, isNull, sql },
     { default: db, schema },
-    { importChunkTable },
-    { countPendingAttachmentLedgers, findUnresolvedFinishChunk },
+    {
+      countCommittedImportChunks,
+      countPendingAttachmentLedgers,
+      findUnresolvedFinishChunk,
+    },
   ] = await Promise.all([
     import("drizzle-orm"),
     import("../src/database"),
-    import("../src/database/schema-imports"),
     import("../src/imports/finish.repository"),
   ]);
   const report = await db.transaction(
@@ -76,18 +78,9 @@ async function main() {
         .orderBy(asc(schema.importRunTable.id));
       const importRuns = [];
       for (const run of runs) {
-        const [chunks] = await tx
-          .select({ committed: sql<number>`count(*)::int` })
-          .from(importChunkTable)
-          .where(
-            and(
-              eq(importChunkTable.importRunId, run.id),
-              eq(importChunkTable.state, "committed"),
-            ),
-          );
         const facts = {
           ...run,
-          committedChunks: chunks?.committed ?? 0,
+          committedChunks: await countCommittedImportChunks(tx, run.id),
           hasLiveChunk: Boolean(await findUnresolvedFinishChunk(tx, run.id)),
           pendingAttachments: await countPendingAttachmentLedgers(tx, run.id),
         };

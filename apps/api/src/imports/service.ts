@@ -22,6 +22,7 @@ import { idempotentWriteReservation } from "../middleware/idempotency";
 import { completeIdempotentWrite } from "../middleware/idempotency.repository";
 import { z } from "../openapi";
 import { lockPendingActionLifecycle } from "../pending-action/lifecycle-invalidation";
+import { JobExecutionReservationLostError } from "../scheduler/leader-lock";
 import { isUniqueViolation } from "../utils/is-unique-violation";
 import {
   type CreatedWorkItemTransactionResult,
@@ -54,6 +55,7 @@ import { loadImportCreateReplayRun } from "./create-replay.repository";
 import { engineAttachmentAuth } from "./engine/attachment-auth";
 import {
   completeRecordsImportRun,
+  countCommittedImportChunks,
   countPendingAttachmentLedgers,
   findDeferredImportProvenance,
   findUnresolvedFinishChunk,
@@ -756,7 +758,22 @@ export async function getImportRun(c: Context, runId: string) {
     } else {
       await requireImportWorkspaceRead(tx, actor, run.workspaceId);
     }
-    return safeRun(run);
+    if (run.pluginId !== "import.mcp" || run.state !== "running")
+      return safeRun(run);
+    const [liveChunk, pendingAttachments, committedChunks] = await Promise.all([
+      findUnresolvedFinishChunk(tx, run.id),
+      countPendingAttachmentLedgers(tx, run.id),
+      countCommittedImportChunks(tx, run.id),
+    ]);
+    return {
+      ...safeRun(run),
+      finishEligible:
+        !liveChunk &&
+        pendingAttachments === 0 &&
+        committedChunks > 0 &&
+        committedChunks === run.lastCommittedChunk + 1 &&
+        (await profileVersionStillMatches(tx, run)),
+    };
   });
 }
 
@@ -2755,7 +2772,8 @@ export async function drainImportAttachmentJobs(
       retry.push(...outcome.retry);
       for (const job of outcome.deferred)
         deferredKeys.add(importAttachmentJobKey(job));
-    } catch {
+    } catch (error) {
+      if (error instanceof JobExecutionReservationLostError) throw error;
       retry.push(...runJobs.map((job) => ({ job, loss: failed(job) })));
     }
   }
@@ -2777,9 +2795,11 @@ export async function drainImportAttachmentJobs(
     const keys = new Set(chunkJobs.map(importAttachmentJobKey));
     const chunkLosses = losses.filter((loss) => keys.has(lossKey(loss)));
     const first = chunkJobs[0];
+    if (!first) continue;
     // The loss index is written in the same transaction that settles the ledger, so a failed index
     // write leaves the jobs pending and a replay recovers them.
     await settleChunkAttachments(
+      first.runId,
       chunkRowId,
       chunkJobs.filter((job) => {
         const key = importAttachmentJobKey(job);
@@ -2787,18 +2807,16 @@ export async function drainImportAttachmentJobs(
       }),
       chunkLosses,
       retrying.filter((job) => job.chunkRowId === chunkRowId),
-      first
-        ? (tx, accepted) =>
-            insertImportLossRows(
-              tx,
-              {
-                workspaceId: first.workspaceId,
-                importRunId: first.runId,
-                importChunkId: chunkRowId,
-              },
-              accepted,
-            )
-        : undefined,
+      (tx, accepted) =>
+        insertImportLossRows(
+          tx,
+          {
+            workspaceId: first.workspaceId,
+            importRunId: first.runId,
+            importChunkId: chunkRowId,
+          },
+          accepted,
+        ),
     );
   }
   return {

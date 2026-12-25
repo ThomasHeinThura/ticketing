@@ -2704,6 +2704,10 @@
 				"contentWithTask": "Đã bắt đầu theo dõi thời gian trên công việc: {{taskTitle}}",
 				"contentWithoutTask": "Đã bắt đầu theo dõi thời gian trên một công việc"
 			},
+			"operator_anomaly": {
+				"title": "Một bất thường vận hành cần được xử lý",
+				"content": "Xem trang tình trạng phiên bản để biết chi tiết."
+			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "Một ứng dụng đã kết nối đã bị đăng xuất",
 				"content": "Mã làm mới của \"{{clientName}}\" đã được dùng hai lần nên quyền truy cập đã bị thu hồi."
@@ -10780,6 +10784,14 @@
 		"rotateAllClose": "Close"
 	},
 	"godModeImports": {
+		"finish": {
+			"action": "Finish run",
+			"title": "Finish this import run?",
+			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
+			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"changed": "This run changed after you opened this dialog. Close it, review the run, then confirm again.",
+			"error": "The run could not be finished. Try again."
+		},
 		"title": "Imports",
 		"description": "Review persisted MCP import runs and start a run for a workspace project.",
 		"historyTitle": "Import run history",
@@ -10983,6 +10995,8 @@
 				"sourceType": "Record type"
 			},
 			"execute": {
+				"stalledTitle": "Import worker stopped",
+				"stalledDescription": "The worker is no longer active. Resume the import to continue from the last committed chunk.",
 				"approvalDescription": "This import writes a large number of records, so it needs your explicit approval first. Review the pending action, approve it, then start the import.",
 				"approvalTitle": "Approval required",
 				"approved": "Approved. You can start the import.",
