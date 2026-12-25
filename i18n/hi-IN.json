@@ -2705,6 +2705,10 @@
 				"contentWithTask": "{{term_work_item_one}} पर समय ट्रैकिंग शुरू: {{taskTitle}}",
 				"contentWithoutTask": "एक {{term_work_item_one}} पर समय ट्रैकिंग शुरू"
 			},
+			"operator_anomaly": {
+				"title": "एक परिचालन विसंगति पर ध्यान देने की आवश्यकता है",
+				"content": "विवरण के लिए इंस्टेंस स्वास्थ्य पेज देखें।"
+			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "एक कनेक्टेड ऐप साइन आउट कर दिया गया",
 				"content": "\"{{clientName}}\" के रिफ्रेश टोकन का दो बार उपयोग हुआ, इसलिए उसकी पहुँच रद्द कर दी गई।"
@@ -10785,6 +10789,14 @@
 		"rotateAllClose": "Close"
 	},
 	"godModeImports": {
+		"finish": {
+			"action": "Finish run",
+			"title": "Finish this import run?",
+			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
+			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"changed": "This run changed after you opened this dialog. Close it, review the run, then confirm again.",
+			"error": "The run could not be finished. Try again."
+		},
 		"title": "Imports",
 		"description": "Review persisted MCP import runs and start a run for a workspace project.",
 		"historyTitle": "Import run history",
@@ -10988,6 +11000,8 @@
 				"sourceType": "Record type"
 			},
 			"execute": {
+				"stalledTitle": "Import worker stopped",
+				"stalledDescription": "The worker is no longer active. Resume the import to continue from the last committed chunk.",
 				"approvalDescription": "This import writes a large number of records, so it needs your explicit approval first. Review the pending action, approve it, then start the import.",
 				"approvalTitle": "Approval required",
 				"approved": "Approved. You can start the import.",

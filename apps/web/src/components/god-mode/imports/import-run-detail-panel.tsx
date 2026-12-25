@@ -1,9 +1,17 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
   AlertDescription,
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   AlertTitle,
   Badge,
+  Button,
   Card,
   CardContent,
   CardHeader,
@@ -23,9 +31,10 @@ import {
   TableRow,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  finishImportRun,
   getImportReport,
   getImportRun,
   type ImportRunState,
@@ -35,6 +44,7 @@ import { HttpError } from "@/lib/http-error";
 import type { Translate } from "@/lib/i18n/translate";
 import { ImportWizard } from "./wizard/import-wizard";
 import { useEngineRun } from "./wizard/use-engine-run";
+import { useIdempotencyKey } from "./wizard/use-idempotency-key";
 import { pluginLabelKey, type WizardStep } from "./wizard/wizard-model";
 
 function stateVariant(state: ImportRunState) {
@@ -118,6 +128,10 @@ function McpImportRunDetail({
   onWorkspaceResolved?: (workspaceId: string) => void;
 }) {
   const { t } = useTranslation("godModeImports");
+  const client = useQueryClient();
+  const key = useIdempotencyKey();
+  // The run version the operator is reviewing; null while the dialog is closed.
+  const [confirmVersion, setConfirmVersion] = useState<number | null>(null);
   const run = useQuery({
     queryKey: ["god-mode", "imports", "run", runId],
     queryFn: () => getImportRun(runId),
@@ -134,6 +148,23 @@ function McpImportRunDetail({
     enabled: Boolean(run.data),
     refetchInterval: run.data?.state === "running" ? 3000 : false,
     retry: false,
+  });
+  const finish = useMutation({
+    mutationFn: (version: number) =>
+      finishImportRun(runId, version, key.keyFor(`${version}`)),
+    onSuccess: () => {
+      key.reset();
+      setConfirmVersion(null);
+      void client.invalidateQueries({ queryKey: ["god-mode", "imports"] });
+      void client.invalidateQueries({ queryKey: ["instance", "health"] });
+    },
+    onError: (error) => {
+      if (error instanceof HttpError && error.status === 409) {
+        void client.invalidateQueries({
+          queryKey: ["god-mode", "imports", "run", runId],
+        });
+      }
+    },
   });
   const reportPlaceholder = useDelayedPending(report.isPending, {
     releaseNow: report.isSuccess && report.data.chunks.length === 0,
@@ -189,9 +220,68 @@ function McpImportRunDetail({
   });
   const reportMissing =
     report.error instanceof HttpError && report.error.status === 404;
+  const confirmationStale =
+    confirmVersion !== null &&
+    (current.version !== confirmVersion ||
+      !current.finishEligible ||
+      current.state !== "running");
 
   return (
     <div className="min-w-0 space-y-5">
+      {current.pluginId === "import.mcp" &&
+      current.state === "running" &&
+      current.finishEligible ? (
+        <Button
+          onClick={() => {
+            finish.reset();
+            setConfirmVersion(current.version);
+          }}
+        >
+          {t("finish.action")}
+        </Button>
+      ) : null}
+      <AlertDialog
+        open={confirmVersion !== null}
+        onOpenChange={(open) => {
+          if (!open && !finish.isPending) setConfirmVersion(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("finish.title")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("finish.description")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {finish.isError || (confirmationStale && !finish.isPending) ? (
+            <Alert variant="error">
+              <AlertDescription>
+                {confirmationStale
+                  ? t("finish.changed")
+                  : finish.error instanceof HttpError &&
+                      finish.error.status === 409
+                    ? t("finish.conflict")
+                    : t("finish.error")}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogClose
+              render={<Button variant="outline" disabled={finish.isPending} />}
+            >
+              {t("common:actions.cancel")}
+            </AlertDialogClose>
+            <Button
+              disabled={finish.isPending || confirmationStale}
+              onClick={() => {
+                if (confirmVersion !== null) finish.mutate(confirmVersion);
+              }}
+            >
+              {t("finish.action")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
           <div className="min-w-0 space-y-1">

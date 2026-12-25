@@ -43,6 +43,10 @@ export function getNotificationTitle(notification: Notification, t: Translate) {
         defaultValue: notification.title ?? notification.type,
       });
     switch (notification.type) {
+      case "operator_anomaly":
+        return t("notifications:events.operator_anomaly.title", {
+          defaultValue: notification.title ?? notification.type,
+        });
       case "task_created":
         return t("notifications:events.task_created.title", {
           ...eventData,
@@ -117,6 +121,10 @@ export function getNotificationContent(
         defaultValue: notification.content ?? "",
       });
     switch (notification.type) {
+      case "operator_anomaly":
+        return t("notifications:events.operator_anomaly.content", {
+          defaultValue: notification.content ?? "",
+        });
       case "task_created":
         return t("notifications:events.task_created.content", {
           ...eventData,
@@ -281,6 +289,14 @@ export function useNotificationClick() {
             projectKey: eventData.projectKey,
           }),
         });
+        return;
+      }
+
+      if (
+        notification.type === "operator_anomaly" &&
+        notification.resourceType === "instance"
+      ) {
+        void navigate({ href: routes.godModeHealth.build() });
         return;
       }
 

@@ -756,6 +756,7 @@ async function readableNativeRows(
         row.resourceId === "singleton" &&
         canReadInstanceAlerts(identity) &&
         (row.type === "audit_write_failed" ||
+          row.type === "operator_anomaly" ||
           (row.type === "security_alert" &&
             (row.eventKind === "instance_admin_granted" ||
               row.eventKind === "mcp_oauth_refresh_reuse")))
@@ -857,6 +858,7 @@ async function selectCandidatePage(
         selfScoped,
         ne(notificationTable.resourceType, "instance"),
         ne(notificationTable.type, "audit_write_failed"),
+        ne(notificationTable.type, "operator_anomaly"),
       )
     : selfScoped;
   const cursorFilter = cursorPredicate(cursor);

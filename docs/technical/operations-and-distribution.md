@@ -686,6 +686,29 @@ previous rollback digest pin. Canonical local SIT uses `scripts/deploy.sh local`
 `deploy/compose.testing.yml`. Remote deployment requires Thomas's approval and the
 backup and verification steps in the release procedure.
 
+Pause active engine imports before upgrading to the 60-second import lease: a run interrupted by
+that upgrade keeps its old 1-hour lease, and Resume stays hidden until it expires.
+
+<a id="held-email-backlog"></a>
+#### Held historical email
+
+An upgrade can hold pre-cutoff immediate email. Review and dismiss it inside the running app
+container. Keep the manifest in a private directory: a file directly in `/tmp`, a symlinked path,
+or a group- or world-writable file or directory is refused. `/tmp` is writable on Compose, Helm
+and the read-only local testing stack, and a restart clears it (run the dry run again):
+
+```bash
+mkdir -m 700 /tmp/held-email
+node apps/api/dist/held-email-backlog.js --dry-run --out /tmp/held-email/manifest.json
+node apps/api/dist/held-email-backlog.js --dismiss --manifest /tmp/held-email/manifest.json \
+  --actor-email <instance-admin-email> --reason "<why>"
+```
+
+The dry run writes nothing to the database. Dismissal is permanent, needs an active, unsuspended
+staff instance administrator as actor, and records every delivery ID in `bulk.performed` audit
+rows. From source, use `pnpm --filter @taskdesk/api held-email-backlog`. The local testing image
+copies a prebuilt `dist`, so bundle the CLI with the `Dockerfile` esbuild step before building it.
+
 On shutdown, readiness returns 503 immediately. Scheduler polling and cron registrations
 stop synchronously; scheduled runs and an active manual dispatch share a maximum
 10-second drain before database/process teardown. Manual draining includes history,
