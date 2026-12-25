@@ -16,17 +16,23 @@ describe("staff Page document links", () => {
   ])("blocks %s", (url) => {
     expect(isStaffPageDocumentUrl(url, origin)).toBe(true);
   });
-  it("allows the same path on an external origin", () => {
-    expect(
-      isStaffPageDocumentUrl(
-        "https://other.example.test/agent/projects/help/pages/page",
-        origin,
-      ),
-    ).toBe(false);
+  it.each([
+    "http://agent.example.test/agent/projects/help/pages/page",
+    "https://agent.example.test./agent/projects/help/pages/page",
+    "http://AGENT.example.test.:80/agent/projects/help/pages/page",
+    "https://agent.example.test/agent/projects/help/r%E9sum%E9",
+    "https://[not-a-host/agent",
+  ])("blocks the agent host spelled %s", (url) => {
+    expect(isStaffPageDocumentUrl(url, origin)).toBe(true);
   });
-  it("fails closed for malformed paths even on an external origin", () => {
-    expect(
-      isStaffPageDocumentUrl("https://other.example.test/%zz", origin),
-    ).toBe(true);
+  it.each([
+    "https://other.example.test/agent/projects/help/pages/page",
+    "https://files.example.org/r%E9sum%E9.pdf",
+    "https://files.example.org/100%/x.pdf",
+    "https://other.example.test/%zz",
+    "https://agent.example.test:8443/agent/projects/help/pages/page",
+    "https://agent.example.test/agent/projects/help/documents",
+  ])("allows %s", (url) => {
+    expect(isStaffPageDocumentUrl(url, origin)).toBe(false);
   });
 });

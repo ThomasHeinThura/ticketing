@@ -69,7 +69,10 @@ export function portalReachableItemSql(
   )`;
 }
 
-/** Whether at least one active customer can reach the item through a portal case. */
+/**
+ * Whether at least one active customer can reach the item through a portal case. Archived work
+ * drops out of the direct branch only: a submission still shows its linked item and replies.
+ */
 export async function canAnyCustomerReadWorkItem(
   executor: Executor,
   workItemId: string,
@@ -88,12 +91,12 @@ export async function canAnyCustomerReadWorkItem(
     readable: boolean;
   }>(sql`SELECT EXISTS (
     SELECT 1 FROM work_item wi
-    JOIN project pr ON pr.id = wi.project_id AND pr.deleted_at IS NULL AND pr.archived_at IS NULL
+    JOIN project pr ON pr.id = wi.project_id AND pr.deleted_at IS NULL
     JOIN organisation org ON org.id = pr.organisation_id AND org.active AND org.deleted_at IS NULL AND org.portal_access
     JOIN person p ON p.organisation_id = org.id AND p.side = 'customer' AND p.active
     JOIN "user" u ON u.id = p.user_id AND u.banned IS NOT TRUE
     JOIN customer_project_access cpa ON cpa.project_id = pr.id AND cpa.person_id = p.id
-    WHERE wi.id = ${workItemId} AND wi.deleted_at IS NULL AND wi.archived_at IS NULL AND ${portalOn}
+    WHERE wi.id = ${workItemId} AND wi.deleted_at IS NULL AND ${portalOn}
     AND (SELECT count(*) FROM membership m WHERE m.person_id = p.id AND m.scope = 'organisation') = 1
     AND EXISTS (
       SELECT 1 FROM membership m JOIN role r ON r.id = m.role_id

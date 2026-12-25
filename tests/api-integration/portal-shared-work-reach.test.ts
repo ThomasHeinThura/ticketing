@@ -698,6 +698,58 @@ describe("portal reach of shared work items", () => {
     expect(await reads()).toEqual({ listed: true, status: 200 });
   });
 
+  it.each(["item", "project"] as const)(
+    "agrees with the submission page on accepted linked work when the %s is archived",
+    async (archived) => {
+      const s = await seed();
+      const item = await workItem(s.contoso, "Archived linked work", {
+        requesterId: s.alice.person.id,
+        customerVisibility: "private",
+      });
+      await db.insert(schema.commentTable).values({
+        workspaceId: s.contoso.workspaceId,
+        workItemId: item.id,
+        authorId: s.contoso.requesterPerson.id,
+        actorType: "person",
+        body: doc("REPLY-ON-ARCHIVED-WORK"),
+        visibility: "public",
+      });
+      const submission = await submissionFor(s.contoso, s.alice, item.id);
+      await db
+        .update(schema.submissionTable)
+        .set({ state: "accepted" })
+        .where(eq(schema.submissionTable.id, submission.id));
+      if (archived === "item")
+        await db
+          .update(schema.workItemTable)
+          .set({ archivedAt: new Date() })
+          .where(eq(schema.workItemTable.id, item.id));
+      else
+        await db
+          .update(schema.projectTable)
+          .set({ archivedAt: new Date() })
+          .where(eq(schema.projectTable.id, s.contoso.project.id));
+      const path = `/api/portal/submissions/SUB-${submission.number}`;
+
+      const page = await portalRequest(s.contoso, s.alice, path);
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain("REPLY-ON-ARCHIVED-WORK");
+      const reply = await portalRequest(
+        s.contoso,
+        s.alice,
+        `${path}/messages`,
+        { method: "POST", body: { body: "Customer answer" } },
+      );
+      expect(reply.status, await reply.clone().text()).toBe(200);
+      expect(await canAnyCustomerReadWorkItem(db, item.id)).toBe(true);
+      // Without the submission, archived work is out of customer reach.
+      await db
+        .delete(schema.submissionTable)
+        .where(eq(schema.submissionTable.id, submission.id));
+      expect(await canAnyCustomerReadWorkItem(db, item.id)).toBe(false);
+    },
+  );
+
   it("feature.customer_portal off returns 404", async () => {
     const s = await seed();
     await setFlag(s.contoso.workspaceId, "feature.customer_portal", false);

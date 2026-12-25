@@ -930,4 +930,49 @@ describe("DocumentsPage writes", () => {
       }),
     ).toBeNull();
   });
+
+  // The dialog and the badge use the API's own classifier, so they cannot disagree with it.
+  it.each([
+    ["/AGENT/projects/HELP/PAGES/pg1", true],
+    ["/agent/projects/HELP//pages/pg1", true],
+    ["/agent/projects/HELP/x%2f..%2fpages/pg1", true],
+    ["/agent/projects/HELP/pages/%zz", true],
+    [
+      `https://localhost.:${window.location.port}/agent/projects/HELP/pages/pg1`,
+      true,
+    ],
+    ["https://files.example.org/r%E9sum%E9.pdf", false],
+    ["https://files.example.org/100%/x.pdf", false],
+  ])("treats %s as a page link: %s", async (path, isPage) => {
+    const url = path.startsWith("/")
+      ? `${window.location.origin}${path}`
+      : path;
+    mocks.listDocumentLinks.mockResolvedValue([
+      { ...sow, title: "Runbook", url, kind: "other" },
+    ]);
+    renderWith(<DocumentsPage projectKey="HELP" />);
+    // A stored flag on a Page link does not reach the portal, so the badge does not claim it.
+    expect(
+      await screen.findByText(
+        isPage ? "documents.staffOnly" : "documents.customerVisible",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: 'common.actionsFor {"name":"Runbook"}',
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "common.edit" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).queryByTestId("document-staff-only-note") !== null,
+    ).toBe(isPage);
+    expect(
+      within(dialog).queryByRole("switch", {
+        name: "documents.fieldCustomerVisible",
+      }) === null,
+    ).toBe(isPage);
+  });
 });

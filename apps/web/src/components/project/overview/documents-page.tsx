@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { isStaffPageUrl } from "@taskdesk/domain/staff-page-url";
 import {
   Alert,
   AlertAction,
@@ -232,6 +233,8 @@ function DocumentRow({
   const { t } = useTranslation("projectOverview");
   // The type badge adds nothing when the title already says it ("Statement of work").
   const kindLabel = t(`documents.kinds.${link.kind}`);
+  // The portal drops Page links, so an older flag on one does not reach the customer.
+  const shared = link.customerVisible && !isProjectPageLink(link.url);
   return (
     <li
       className="flex items-start gap-3 py-3"
@@ -266,10 +269,8 @@ function DocumentRow({
           {link.url}
         </span>
       </div>
-      <Badge variant={link.customerVisible ? "info" : "outline"}>
-        {link.customerVisible
-          ? t("documents.customerVisible")
-          : t("documents.staffOnly")}
+      <Badge variant={shared ? "info" : "outline"}>
+        {shared ? t("documents.customerVisible") : t("documents.staffOnly")}
       </Badge>
       {canUpdate ? (
         <Menu>
@@ -302,21 +303,8 @@ function DocumentRow({
 }
 
 /** True when `value` links to a Page on this agent host, which a customer cannot open. */
-export function isProjectPageLink(value: string): boolean {
-  try {
-    const url = new URL(value.trim(), window.location.origin);
-    const path = decodeURIComponent(url.pathname);
-    return (
-      url.origin === window.location.origin &&
-      (/^\/agent\/projects\/[^/]+\/pages(?:\/.*)?$/u.test(path) ||
-        /^\/dashboard\/workspace\/[^/]+\/project\/[^/]+\/pages(?:\/.*)?$/u.test(
-          path,
-        ))
-    );
-  } catch {
-    return false;
-  }
-}
+const isProjectPageLink = (value: string) =>
+  isStaffPageUrl(value.trim(), window.location.origin);
 
 /**
  * Adds or edits one Documents entry. `existing` edits it; `initial` prefills a new entry.
@@ -350,7 +338,7 @@ export function DocumentLinkDialog({
   );
   const [problem, setProblem] = useState<string | null>(null);
   const urlValid = /^https?:\/\/\S+$/iu.test(url.trim());
-  const pageLink = isProjectPageLink(url);
+  const pageLink = urlValid && isProjectPageLink(url);
   const kindOptions = DOCUMENT_KINDS.map((value) => ({
     value,
     label: t(`documents.kinds.${value}`),

@@ -1,9 +1,10 @@
-import { isPastDue } from "@taskdesk/domain";
+import { isPastDue, type JsonValue } from "@taskdesk/domain";
 import {
   and,
   asc,
   eq,
   gte,
+  inArray,
   isNotNull,
   isNull,
   lte,
@@ -13,16 +14,20 @@ import {
 import db from "../database";
 import type { Executor } from "../database/executor";
 import { executorOrDefault } from "../database/executor";
+import { slaPauseTable } from "../database/migration-schema";
 import {
   columnTable,
   personTable,
   projectTable,
+  serviceCalendarTable,
+  slaPolicyVersionTable,
   stateTable,
   stateTemplateTable,
   taskReminderSentTable,
   taskTable,
   userNotificationPreferenceTable,
   workItemReminderSentTable,
+  workItemSlaCacheTable,
   workItemTable,
 } from "../database/schema";
 import { dbNowUtc } from "../utils/db-time";
@@ -631,4 +636,90 @@ export async function rearmNewlyOverdueTasksForTimezoneChange(
       ],
     });
   return newlyOverdue.length;
+}
+
+/**
+ * The live facts one SLA scan pass compares the open items against: the database clock, then
+ * the items, their pauses, cached states and service calendars.
+ */
+export async function readSlaScanSnapshot(itemIds: readonly string[]) {
+  const clock = await db.execute<{ now: string }>(
+    sql`SELECT clock_timestamp()::text AS now`,
+  );
+  if (!clock.rows[0]) throw new Error("Database clock unavailable");
+  const ids = [...itemIds];
+  const [items, pauses, cached] = await Promise.all([
+    db
+      .select({
+        id: workItemTable.id,
+        workspaceId: workItemTable.workspaceId,
+        typeId: workItemTable.typeId,
+        priority: workItemTable.priority,
+        slaPolicyVersionId: workItemTable.slaPolicyVersionId,
+        slaStartedAt: workItemTable.slaStartedAt,
+        createdAt: workItemTable.createdAt,
+        firstResponseAt: workItemTable.firstResponseAt,
+        resolvedAt: workItemTable.resolvedAt,
+      })
+      .from(workItemTable)
+      .where(
+        and(
+          inArray(workItemTable.id, ids),
+          isNull(workItemTable.resolvedAt),
+          isNull(workItemTable.archivedAt),
+          isNull(workItemTable.deletedAt),
+          isNotNull(workItemTable.slaPolicyVersionId),
+        ),
+      )
+      .orderBy(asc(workItemTable.id)),
+    db
+      .select()
+      .from(slaPauseTable)
+      .where(inArray(slaPauseTable.workItemId, ids))
+      .orderBy(asc(slaPauseTable.startedAt)),
+    db
+      .select()
+      .from(workItemSlaCacheTable)
+      .where(inArray(workItemSlaCacheTable.workItemId, ids)),
+  ]);
+  const versionIds = [
+    ...new Set(
+      items.flatMap((item) =>
+        item.slaPolicyVersionId ? [item.slaPolicyVersionId] : [],
+      ),
+    ),
+  ];
+  const calendars = versionIds.length
+    ? await db
+        .selectDistinct({
+          id: serviceCalendarTable.id,
+          workspaceId: serviceCalendarTable.workspaceId,
+          timezone: serviceCalendarTable.timezone,
+          windows: serviceCalendarTable.windows,
+          holidays: serviceCalendarTable.holidays,
+        })
+        .from(serviceCalendarTable)
+        .innerJoin(
+          slaPolicyVersionTable,
+          and(
+            eq(slaPolicyVersionTable.calendarId, serviceCalendarTable.id),
+            eq(
+              slaPolicyVersionTable.workspaceId,
+              serviceCalendarTable.workspaceId,
+            ),
+          ),
+        )
+        .where(inArray(slaPolicyVersionTable.id, versionIds))
+    : [];
+  return {
+    now: new Date(clock.rows[0].now),
+    items,
+    pauses,
+    cached,
+    calendars: calendars.map((calendar) => ({
+      ...calendar,
+      windows: calendar.windows as JsonValue,
+      holidays: calendar.holidays as JsonValue,
+    })),
+  };
 }

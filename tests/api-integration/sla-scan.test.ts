@@ -4,6 +4,8 @@ import { Client } from "pg";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { getDatabase, schema } from "../../apps/api/src/database";
 import { slaPauseTable } from "../../apps/api/src/database/migration-schema";
+import { projectsWithFeatureEnabled } from "../../apps/api/src/feature-flag/enforce";
+import { runScheduledJobWithHistory } from "../../apps/api/src/instance/jobs/runtime";
 import { resolveRequestIdentity } from "../../apps/api/src/permissions/resolve-request-identity";
 import {
   scanSla,
@@ -19,6 +21,17 @@ import {
   grantWorkItemProjectAccess,
   requireRow,
 } from "./helpers/fixtures";
+
+vi.mock("../../apps/api/src/feature-flag/enforce", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../../apps/api/src/feature-flag/enforce")
+    >();
+  return {
+    ...actual,
+    projectsWithFeatureEnabled: vi.fn(actual.projectsWithFeatureEnabled),
+  };
+});
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
 async function fixture(elapsed = 85) {
@@ -194,8 +207,106 @@ async function complete(f: Awaited<ReturnType<typeof fixture>>) {
   );
 }
 
+/** Another project of the same workspace, able to hold copies of the fixture item. */
+async function siblingProject(f: Awaited<ReturnType<typeof fixture>>) {
+  const { project } = await createProjectFixture({
+    workspaceId: f.owner.workspace.id,
+  });
+  const open = requireRow(
+    await db
+      .select()
+      .from(schema.stateTable)
+      .where(eq(schema.stateTable.id, f.item.stateId)),
+    "fixture state",
+  );
+  const state = requireRow(
+    await db
+      .insert(schema.stateTable)
+      .values({
+        projectId: project.id,
+        stateTemplateId: open.stateTemplateId,
+        isDefault: true,
+      })
+      .returning(),
+    "sibling state",
+  );
+  return { projectId: project.id, slug: project.slug, stateId: state.id };
+}
+async function copyItem(
+  f: Awaited<ReturnType<typeof fixture>>,
+  values: Partial<typeof schema.workItemTable.$inferInsert>,
+) {
+  return requireRow(
+    await db
+      .insert(schema.workItemTable)
+      .values({
+        workspaceId: f.item.workspaceId,
+        projectId: f.item.projectId,
+        typeId: f.item.typeId,
+        stateId: f.item.stateId,
+        number: 2,
+        key: `${f.project.slug}-2`,
+        title: "Copied SLA",
+        priority: f.item.priority,
+        slaPolicyVersionId: f.item.slaPolicyVersionId,
+        slaStartedAt: f.item.slaStartedAt,
+        ...values,
+      })
+      .returning(),
+    "item copy",
+  );
+}
+/** Sorts after every generated id, so the scan reaches it after the fixture item. */
+const LATER_ID = `${"z".repeat(24)}-later`;
+async function waitForLocks(raw: Client, count: number) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    await raw.query("SELECT pg_stat_clear_snapshot()");
+    const status = await raw.query(
+      "SELECT count(*)::integer AS blocked FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock'",
+    );
+    if (status.rows[0].blocked >= count) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  throw new Error("Expected PostgreSQL lock wait did not occur");
+}
+/** Runs `scanSla()` while another session holds `itemId`, calling `meanwhile` during the wait. */
+async function scanDuringLockWait(
+  itemId: string,
+  meanwhile: (raw: Client) => Promise<void>,
+) {
+  const raw = new Client({
+    connectionString: process.env.TASKDESK_DATABASE_URL,
+  });
+  await raw.connect();
+  let scan: ReturnType<typeof scanSla> | undefined;
+  try {
+    await raw.query("BEGIN");
+    await raw.query("SELECT id FROM work_item WHERE id = $1 FOR UPDATE", [
+      itemId,
+    ]);
+    scan = scanSla();
+    await waitForLocks(raw, 1);
+    await meanwhile(raw);
+    await raw.query("COMMIT");
+    return await scan;
+  } finally {
+    await raw.query("ROLLBACK");
+    await Promise.allSettled(scan ? [scan] : []);
+    await raw.end();
+  }
+}
+async function eventsFor(itemId: string) {
+  return (await events()).filter(
+    (event) =>
+      (event.payload as { payload: { workItemId: string } }).payload
+        .workItemId === itemId,
+  );
+}
+
 describe("persisted SLA scan and completion", () => {
   beforeEach(async () => resetTestDatabase());
+  // A 2,001-item smoke of the scheduled path over 10 projects. The retained load target
+  // (100,000 items in 60 s on suitable hardware) is a separate benchmark, not run here.
   it("skips locks for unchanged items and handles a realistic batch within the schedule", async () => {
     const f = await fixture(20);
     await scanWorkItemSla(f.item.id);
@@ -204,22 +315,35 @@ describe("persisted SLA scan and completion", () => {
       .from(schema.workItemSlaCacheTable)
       .where(eq(schema.workItemSlaCacheTable.workItemId, f.item.id));
     const transitioning: string[] = [];
+    const projects = [
+      {
+        projectId: f.item.projectId,
+        slug: f.project.slug,
+        stateId: f.item.stateId,
+      },
+    ];
+    while (projects.length < 10) projects.push(await siblingProject(f));
     for (let offset = 0; offset < 2000; offset += 250) {
       const items = await db
         .insert(schema.workItemTable)
         .values(
-          Array.from({ length: 250 }, (_, i) => ({
-            workspaceId: f.item.workspaceId,
-            projectId: f.item.projectId,
-            typeId: f.item.typeId,
-            stateId: f.item.stateId,
-            number: offset + i + 2,
-            key: `${f.project.slug}-${offset + i + 2}`,
-            title: "Batch SLA",
-            priority: f.item.priority,
-            slaPolicyVersionId: f.item.slaPolicyVersionId,
-            slaStartedAt: f.item.slaStartedAt,
-          })),
+          Array.from({ length: 250 }, (_, i) => {
+            const { projectId, slug, stateId } = projects[
+              i % projects.length
+            ] as (typeof projects)[number];
+            return {
+              workspaceId: f.item.workspaceId,
+              projectId,
+              typeId: f.item.typeId,
+              stateId,
+              number: offset + i + 2,
+              key: `${slug}-${offset + i + 2}`,
+              title: "Batch SLA",
+              priority: f.item.priority,
+              slaPolicyVersionId: f.item.slaPolicyVersionId,
+              slaStartedAt: f.item.slaStartedAt,
+            };
+          }),
         )
         .returning({ id: schema.workItemTable.id });
       if (offset === 0)
@@ -239,7 +363,7 @@ describe("persisted SLA scan and completion", () => {
     const transaction = vi.spyOn(getDatabase(), "transaction");
     try {
       const started = performance.now();
-      const result = await scanSla();
+      const result = await runScheduledJobWithHistory("sla-scan", scanSla);
       const elapsedMs = performance.now() - started;
       process.stdout.write(
         `SLA cadence: 2001 unchanged items in ${elapsedMs.toFixed(2)} ms\n`,
@@ -256,7 +380,7 @@ describe("persisted SLA scan and completion", () => {
         .set({ slaStartedAt: ago(130) })
         .where(inArray(schema.workItemTable.id, transitioning));
       const transitionStarted = performance.now();
-      const changed = await scanSla();
+      const changed = await runScheduledJobWithHistory("sla-scan", scanSla);
       const transitionElapsedMs = performance.now() - transitionStarted;
       process.stdout.write(
         `SLA cadence: 1996 unchanged and 5 transitioning items in ${transitionElapsedMs.toFixed(2)} ms\n`,
@@ -496,22 +620,11 @@ describe("persisted SLA scan and completion", () => {
     );
     const completion = complete(f);
     let scan: Promise<number> | undefined;
-    const waitForLocks = async (count: number) => {
-      for (let attempt = 0; attempt < 200; attempt++) {
-        await raw.query("SELECT pg_stat_clear_snapshot()");
-        const status = await raw.query(
-          "SELECT count(*)::integer AS blocked FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock'",
-        );
-        if (status.rows[0].blocked >= count) return;
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }
-      throw new Error("Expected PostgreSQL lock wait did not occur");
-    };
     try {
       // The real transition owns the item and waits inside its outcome write.
-      await waitForLocks(1);
+      await waitForLocks(raw, 1);
       scan = scanWorkItemSla(f.item.id);
-      await waitForLocks(2);
+      await waitForLocks(raw, 2);
       await raw.query("COMMIT");
       await completion;
       expect(await scan).toBe(0);
@@ -527,6 +640,94 @@ describe("persisted SLA scan and completion", () => {
     }
   });
 
+  it("judges a skipped item again when its calendar changes during a lock wait", async () => {
+    const f = await fixture(85);
+    const windows = requireRow(
+      await db.select().from(schema.serviceCalendarTable),
+      "calendar",
+    ).windows;
+    await db.update(schema.serviceCalendarTable).set({ windows: {} });
+    const later = await copyItem(f, { id: LATER_ID });
+    expect(await scanWorkItemSla(later.id)).toBe(0);
+
+    const result = await scanDuringLockWait(f.item.id, async () => {
+      await db.update(schema.serviceCalendarTable).set({ windows });
+    });
+
+    expect(result).toEqual({ scanned: 2, emitted: 4, degraded: false });
+    expect((await eventsFor(later.id)).map((event) => event.kind)).toEqual([
+      "sla.at_risk",
+      "sla.at_risk",
+    ]);
+  });
+  it("judges a skipped item again when its deadline passes during a lock wait", async () => {
+    const f = await fixture(10);
+    // The at-risk boundary (75 of 100 minutes) is a few seconds ahead on the database clock.
+    const clock = await db.execute<{ now: string }>(
+      sql`SELECT clock_timestamp()::text AS now`,
+    );
+    const databaseNow = new Date(clock.rows[0]?.now ?? "").getTime();
+    const later = await copyItem(f, {
+      id: LATER_ID,
+      slaStartedAt: new Date(databaseNow - 75 * 60_000 + 5_000),
+    });
+    expect(await scanWorkItemSla(later.id)).toBe(0);
+    const boundaryPassed = async (raw: Client) =>
+      (
+        await raw.query(
+          "SELECT clock_timestamp() AT TIME ZONE 'UTC' > sla_started_at + interval '75 minutes 1 second' AS passed FROM work_item WHERE id = $1",
+          [later.id],
+        )
+      ).rows[0].passed as boolean;
+
+    const result = await scanDuringLockWait(f.item.id, async (raw) => {
+      expect(await boundaryPassed(raw)).toBe(false);
+      while (!(await boundaryPassed(raw)))
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    expect(result).toEqual({ scanned: 2, emitted: 2, degraded: false });
+    expect((await eventsFor(later.id)).map((event) => event.kind)).toEqual([
+      "sla.at_risk",
+      "sla.at_risk",
+    ]);
+  });
+  it("resolves feature.sla once for all the projects in a page", async () => {
+    const f = await fixture(85);
+    const on = await siblingProject(f);
+    const off = await siblingProject(f);
+    await db.insert(schema.projectFeatureFlagTable).values({
+      projectId: off.projectId,
+      featureKey: "feature.sla",
+      enabled: false,
+    });
+    const enabledItem = await copyItem(f, {
+      projectId: on.projectId,
+      stateId: on.stateId,
+      key: `${on.slug}-2`,
+    });
+    const disabledItem = await copyItem(f, {
+      projectId: off.projectId,
+      stateId: off.stateId,
+      key: `${off.slug}-2`,
+    });
+    vi.mocked(projectsWithFeatureEnabled).mockClear();
+
+    expect(await scanSla()).toEqual({
+      scanned: 3,
+      emitted: 4,
+      degraded: false,
+    });
+
+    expect(projectsWithFeatureEnabled).toHaveBeenCalledOnce();
+    expect(
+      [
+        ...(vi.mocked(projectsWithFeatureEnabled).mock.calls[0]?.[1] ?? []),
+      ].sort(),
+    ).toEqual([f.item.projectId, on.projectId, off.projectId].sort());
+    expect(await eventsFor(enabledItem.id)).toHaveLength(2);
+    expect(await eventsFor(disabledItem.id)).toHaveLength(0);
+  });
   it("reloads live calendar updates even when policyCache is shared across items", async () => {
     const f = await fixture(85);
     const policyCache: SlaEvaluationPolicyCache = new Map();
