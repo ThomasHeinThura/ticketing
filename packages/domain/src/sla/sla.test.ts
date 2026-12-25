@@ -590,6 +590,126 @@ describe("computeSlaState", () => {
   });
 });
 
+describe("resolved pause continuity (SLA-9, SLA-11)", () => {
+  const p = policy(CALENDAR_24X7, 100);
+  const at = (minutes: number) =>
+    new Date(Date.UTC(2026, 8, 14, 9) + minutes * 60_000);
+  const resolved = (
+    metric: SlaPause["metric"],
+    from: number,
+    to: number | null,
+  ): SlaPause => ({
+    metric,
+    startedAt: at(from),
+    endedAt: to === null ? null : at(to),
+    reason: "resolved",
+  });
+  const resolution = (overrides: Partial<SlaWorkItemFacts>, now: number) =>
+    computeMetricState(p, facts(overrides), "resolution", at(now));
+  const firstResponse = (overrides: Partial<SlaWorkItemFacts>, now: number) =>
+    computeMetricState(p, facts(overrides), "first_response", at(now));
+
+  it.each([
+    ["met", 40, 100],
+    ["missed", 130, 100],
+  ] as const)(
+    "a %s item keeps its due instant while the resolved pause is open",
+    (state, resolvedAfter, due) => {
+      for (const pauseStart of [resolvedAfter, resolvedAfter + 1 / 60_000]) {
+        const s = resolution(
+          {
+            resolvedAt: at(resolvedAfter),
+            pauses: [resolved("resolution", pauseStart, null)],
+          },
+          5000,
+        );
+        expect(s.state).toBe(state);
+        expect(s.consumedMinutes).toBe(resolvedAfter);
+        expect(s.dueAt).toEqual(at(due));
+      }
+    },
+  );
+
+  it("a pause starting at the stop instant consumes and defers nothing", () => {
+    const pauses = [resolved("resolution", 30, null)];
+    expect(coveredMinutesMinusPauses(p, at(0), at(30), pauses)).toBe(30);
+    expect(resolution({ resolvedAt: at(30), pauses }, 500).dueAt).toEqual(
+      at(100),
+    );
+  });
+
+  it("one reopen excludes the completed interval instead of restarting", () => {
+    const s = resolution({ pauses: [resolved("resolution", 40, 1040)] }, 1050);
+    expect(s.consumedMinutes).toBe(50);
+    expect(s.state).toBe("ok");
+    expect(s.dueAt).toEqual(at(1100));
+  });
+
+  it("several cycles exclude every closed interval, open and resolved again", () => {
+    const cycles = [
+      resolved("resolution", 20, 220),
+      resolved("resolution", 250, 550),
+    ];
+    const open = resolution({ pauses: cycles }, 580);
+    expect(open.consumedMinutes).toBe(80);
+    expect(open.state).toBe("at_risk");
+    expect(open.dueAt).toEqual(at(600));
+    const again = resolution(
+      {
+        resolvedAt: at(590),
+        pauses: [...cycles, resolved("resolution", 590, null)],
+      },
+      9000,
+    );
+    expect(again.state).toBe("met");
+    expect(again.consumedMinutes).toBe(90);
+    expect(again.dueAt).toEqual(at(600));
+  });
+
+  it("first_response with a response already made stays stopped across a reopen", () => {
+    const overrides = {
+      firstResponseAt: at(10),
+      pauses: [resolved("first_response", 40, 400)],
+    };
+    const s = firstResponse(overrides, 500);
+    expect(s.state).toBe("met");
+    expect(s.consumedMinutes).toBe(10);
+    expect(s.dueAt).toEqual(at(60));
+  });
+
+  it("first_response with no response yet resumes and excludes the completed interval", () => {
+    const completed = firstResponse(
+      {
+        resolvedAt: at(30),
+        pauses: [resolved("first_response", 30, null)],
+      },
+      900,
+    );
+    expect(completed.consumedMinutes).toBe(30);
+    expect(completed.dueAt).toBeNull();
+    const reopened = firstResponse(
+      { pauses: [resolved("first_response", 30, 530)] },
+      540,
+    );
+    expect(reopened.consumedMinutes).toBe(40);
+    expect(reopened.dueAt).toEqual(at(560));
+  });
+
+  it("a first response posted on a completed item still reports a due instant", () => {
+    const s = firstResponse(
+      {
+        firstResponseAt: at(200),
+        resolvedAt: at(30),
+        pauses: [resolved("first_response", 30, null)],
+      },
+      900,
+    );
+    expect(s.state).toBe("met");
+    expect(s.consumedMinutes).toBe(30);
+    expect(s.dueAt).toEqual(at(230));
+  });
+});
+
 // sla.md § Testing demands "12×5" alongside 8×5 and 24×7 — added with the scan slice.
 describe("12×5 calendar (Mon–Fri 08:00–20:00 Europe/London)", () => {
   const CALENDAR_12X5: ServiceCalendar = {

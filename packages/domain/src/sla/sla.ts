@@ -284,11 +284,19 @@ export function computeMetricState(
     return {
       metric,
       state: met ? "met" : "missed",
+      // A pause that began once this clock had stopped cannot move its due instant, and the
+      // open `resolved` pause of a completed item must not erase it (`SLA-9`).
       dueAt: dueAtFor(
         policy,
         facts.startedAt,
         goal.targetMinutes,
-        metricPauses,
+        metricPauses
+          .filter((p) => p.startedAt.getTime() < stopAt.getTime())
+          .map((p) =>
+            p.reason === "resolved" && p.endedAt === null
+              ? { ...p, endedAt: stopAt }
+              : p,
+          ),
       ),
       targetMinutes: goal.targetMinutes,
       consumedMinutes: consumedAtStop,

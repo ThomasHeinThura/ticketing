@@ -164,10 +164,13 @@ Jira has this and charges for it. Plane and kaneo do not have it at all.
 **Effects** — a closed vocabulary, stored as `workflow_transition.effects jsonb`. This is
 the **only** place lifecycle side-effects are defined; `sla.md` and `assignment.md` cite it.
 
-- `WF-17` Entering a `completed`-group state sets `resolved_at`. Writing an `sla_pause`
-  row with reason `resolved` for every metric is held for a later release.
-- `WF-18` Leaving a `completed`-group state clears `resolved_at`. Closing a `resolved`
-  `sla_pause` row and continuing its interval is held for a later release.
+- `WF-17` Entering a `completed`-group state sets `resolved_at` and, in the same
+  transaction, closes any open `waiting_customer` pause and opens one `sla_pause` row with
+  reason `resolved` for each metric, starting at `resolved_at`. An authored `pause_sla` on
+  an edge into a `completed`-group state opens nothing.
+- `WF-18` Leaving a `completed`-group state clears `resolved_at` and closes the open
+  `resolved` rows before any authored `pause_sla` runs. Nothing is backfilled: an item
+  completed without `resolved` rows has none to close and reopens unchanged.
 - `WF-19` Effects available on any transition: `set_assignee { personId | 'default' }`,
   `clear_assignee`, `pause_sla`, `resume_sla` (an open `waiting_customer` pause), and
   `schedule_transition { after_minutes,
@@ -424,10 +427,12 @@ an event once, and for list filtering. It is never the answer to "what is the st
   side; **(b)** internal comments — including a workflow transition's note (`WF-12`) —
   never count, in any case: only **public** comments stop the clock.)*
 - `SLA-8` `resolution` stops when the work item enters a state in the `completed` group.
-- `SLA-9` The intended reopen rule is to continue the resolution clock from the amount
-  consumed before completion, not restart it. The resolved-pause continuity needed to
-  realize that rule is held under `SLA-11` and `WF-18`; this release does not guarantee or
-  claim correct resolution metrics for reopened items.
+- `SLA-9` Reopening continues the resolution clock from the amount consumed before
+  completion, not from zero: every `resolved` interval (`WF-17`/`WF-18`) is left out,
+  across any number of reopens. A first response already made stays stopped; one not yet
+  made resumes with the resolution clock. This applies only to completions recorded with
+  `resolved` rows. Earlier closed items are not rewritten, and the time they were closed
+  still counts if they are reopened.
 
 **Pausing**
 
@@ -436,16 +441,18 @@ an event once, and for list filtering. It is never the answer to "what is the st
   `resume_sla` — the vocabulary in [workflows.md](feature-contracts-p2.md#workflows) `WF-19`. A policy declares
   goals and thresholds only. *(Corrected 2026-09-05: the first draft put the pausing-state
   list on the policy, which cannot reference states and duplicated the workflow's effects.)*
-- `SLA-11` The currently implemented automatic workflow effects open one `sla_pause` row
-  with reason `waiting_customer` per metric and close only matching open
-  `waiting_customer` rows. At most one open row per `(work_item, metric)`. A transition
-  that tries to open a pause while one is already open returns 409 and rolls back the full
-  transition. Manual pause/resume and `resolved`-pause continuity on completion/reopen are
-  held for a later release; no manual route is available and these effects are not inferred
-  from state-group changes.
+- `SLA-11` Automatic pauses have reason `waiting_customer` (`pause_sla`/`resume_sla`
+  close only matching open rows) or `resolved` (`WF-17`/`WF-18`), one row per metric. At
+  most one open row per `(work_item, metric)`. A transition that tries to open a pause
+  while one is already open returns 409 and rolls back the full transition; the exception
+  is completion, which ends an open automatic pause first (an open `manual` row still
+  returns 409). Leaving `completed` also drops the cached `resolution` state, so `sla-scan`
+  raises `sla.at_risk`/`sla.breached` again if the reopened item is in that state. Manual
+  pause/resume is held for a later release; no manual route is available.
 - `SLA-12` Paused intervals are subtracted from covered time.
 - `SLA-13` The UI shows "Paused — waiting on customer since Tuesday" rather than a
-  frozen countdown with no explanation.
+  frozen countdown with no explanation. A `resolved` pause is not shown as "Paused"; the
+  item is complete.
 
 **Events**
 
@@ -512,9 +519,8 @@ POST  /api/sla-policies/{id}/publish           sla_policy:manage
 GET   /api/work-items/{key}/sla                work_item:read
 ```
 
-Manual pause and resume routes are unavailable while the D1 pause-continuity decision is on
-owner hold. Automatic workflow pause/resume effects remain available under SLA-10 and
-SLA-11.
+Manual pause and resume routes are unavailable while manual pauses are on owner hold.
+Automatic workflow pause/resume effects remain available under SLA-10 and SLA-11.
 
 <a id="sla-selected-policy-authoring-contract"></a>
 #### Selected policy-authoring contract

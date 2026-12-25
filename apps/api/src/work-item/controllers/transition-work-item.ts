@@ -82,6 +82,10 @@ import {
   lockProjectShareForTransition,
 } from "../repository";
 import { cancelPendingScheduledTransitions } from "../scheduled-transition-cancel";
+import {
+  closeResolvedSlaPauses,
+  openResolvedSlaPauses,
+} from "../sla-resolved-pause.repository";
 import { plainTextNoteDocument } from "../transition-note-document";
 import {
   loadWorkflowTransitionContext,
@@ -409,9 +413,10 @@ export function compareEdgeRestrictiveness(
  * lock first, so a decision or withdrawal cannot race the gate between its read and the
  * state write. `requires_cab` evaluates the same policy against CAB approvals only.
  *
- * `pause_sla`/`resume_sla` implement only SLA-10/11's automatic
- * `waiting_customer` lifecycle. Manual pauses and `resolved` pause continuity remain
- * unavailable under the current owner hold; they are not inferred from state groups.
+ * `pause_sla`/`resume_sla` implement SLA-10/11's automatic `waiting_customer` lifecycle.
+ * Entering a `completed`-group state opens a `resolved` pause per metric and leaving it
+ * closes them (WF-17/WF-18, SLA-9), only from the transition onwards: no backfill. Manual
+ * pauses remain unavailable.
  * `set_field` is held because its field namespace and value rules have not been defined.
  * A stored edge containing it is refused individually; supported sibling edges in a
  * historical mixed version remain usable.
@@ -1111,7 +1116,16 @@ export async function transitionWorkItem(
           );
       }
 
+      // WF-17 / WF-18 / SLA-9. Before the authored effects, so a reopening edge's `pause_sla`
+      // can open. `resolvedAtPatch` is null only on a reopen.
+      if (resolvedAtPatch === null)
+        await closeResolvedSlaPauses(tx, ctx.workItem.id);
+      else if (resolvedAtPatch && updated.resolvedAt)
+        await openResolvedSlaPauses(tx, ctx.workItem.id, updated.resolvedAt);
+
       for (const effect of waitingCustomerEffects) {
+        // The `resolved` pause already holds a completed item's clocks.
+        if (effect === "pause" && toGroup === "completed") continue;
         if (effect === "pause") {
           const startedAt = sql`clock_timestamp()`;
           await tx.insert(slaPauseTable).values([
