@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
+import { invalidateFeatureFlagCache } from "../../apps/api/src/feature-flag/enforce";
 import { createApp } from "../../apps/api/src/index";
 import { withConfiguredAgentAuthority } from "./helpers/agent-authority";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
@@ -118,6 +119,17 @@ function request(app: App, key: string, path: string, init: RequestInit = {}) {
     headers,
   });
   return app.request(configured.input, configured.init);
+}
+
+async function setImportFeature(enabled: boolean) {
+  await db
+    .insert(schema.instanceFeatureFlagTable)
+    .values({ featureKey: "feature.import", enabled })
+    .onConflictDoUpdate({
+      target: schema.instanceFeatureFlagTable.featureKey,
+      set: { enabled },
+    });
+  invalidateFeatureFlagCache();
 }
 
 function idempotentJson(method: string, body: unknown, key = randomUUID()) {
@@ -239,6 +251,7 @@ async function pendingActionToken(app: App, pendingActionId: string) {
 
 beforeEach(async () => {
   await resetTestDatabase();
+  invalidateFeatureFlagCache();
   await enableSecurityConfirmation();
   await enableSecurityConfirmation();
 });
@@ -262,6 +275,123 @@ describe("MCP import API contract", () => {
     );
     expect(response.status).toBe(404);
     expect(await db.select().from(schema.importRunTable)).toHaveLength(0);
+  });
+
+  it("feature.import off blocks create, preview, commit and finish writes while reads remain available", async () => {
+    const { workspace, project, type, fullKey } = await fixture();
+    const { app } = createApp();
+    const run = await createRun(
+      app,
+      fullKey.key,
+      workspace.id,
+      project.id,
+      "feature-off-source",
+    );
+    const chunk = await preview(
+      app,
+      fullKey.key,
+      run.id,
+      type.id,
+      1,
+      "feature-off-ready",
+    );
+    const beforeRuns = await db.select().from(schema.importRunTable);
+    const beforeChunks = await db.select().from(schema.importChunkTable);
+    const beforeItems = await db.select().from(schema.workItemTable);
+    const beforeLinks = await db.select().from(schema.importRecordLinkTable);
+    const beforeImportSideEffectAudits = (
+      await db.select().from(schema.auditLogTable)
+    ).filter((row) => row.action !== "mcp.request");
+
+    await setImportFeature(false);
+    const refusedCreate = await request(
+      app,
+      fullKey.key,
+      "/api/imports",
+      idempotentJson("POST", {
+        workspaceId: workspace.id,
+        projectId: project.id,
+        pluginId: "import.mcp",
+        sourceRef: "refused-while-off",
+      }),
+    );
+    expect(refusedCreate.status).toBe(409);
+    expect(await refusedCreate.text()).toContain("Imports are turned off");
+
+    const refusedDryRun = await request(
+      app,
+      fullKey.key,
+      `/api/imports/${run.id}/dry-run`,
+      idempotentJson("POST", {
+        chunkId: "refused-while-off",
+        expectedVersion: chunk.preview.runVersion,
+        records: makeRecords(type.id, 1, "refused-while-off"),
+      }),
+    );
+    expect(refusedDryRun.status).toBe(409);
+    expect(await refusedDryRun.text()).toContain("Imports are turned off");
+
+    const refusedRecords = await request(
+      app,
+      fullKey.key,
+      `/api/imports/${run.id}/records`,
+      idempotentJson("POST", {
+        ...chunk.body,
+        previewDigest: chunk.preview.previewDigest,
+      }),
+    );
+    expect(refusedRecords.status).toBe(409);
+    expect(await refusedRecords.text()).toContain("Imports are turned off");
+
+    const refusedFinish = await request(
+      app,
+      fullKey.key,
+      `/api/imports/${run.id}/finish`,
+      idempotentJson("POST", {
+        expectedVersion: chunk.preview.runVersion,
+      }),
+    );
+    expect(refusedFinish.status).toBe(409);
+    expect(await refusedFinish.text()).toContain("Imports are turned off");
+
+    const list = await request(
+      app,
+      fullKey.key,
+      `/api/imports?workspaceId=${workspace.id}&projectId=${project.id}`,
+    );
+    const detail = await request(app, fullKey.key, `/api/imports/${run.id}`);
+    const report = await request(
+      app,
+      fullKey.key,
+      `/api/imports/${run.id}/report`,
+    );
+    expect(list.status).toBe(200);
+    expect(detail.status).toBe(200);
+    expect(report.status).toBe(200);
+
+    expect(await db.select().from(schema.importRunTable)).toEqual(beforeRuns);
+    expect(await db.select().from(schema.importChunkTable)).toEqual(
+      beforeChunks,
+    );
+    expect(await db.select().from(schema.workItemTable)).toEqual(beforeItems);
+    expect(await db.select().from(schema.importRecordLinkTable)).toEqual(
+      beforeLinks,
+    );
+    expect(
+      (await db.select().from(schema.auditLogTable)).filter(
+        (row) => row.action !== "mcp.request",
+      ),
+    ).toEqual(beforeImportSideEffectAudits);
+
+    await setImportFeature(true);
+    const reenabled = await createRun(
+      app,
+      fullKey.key,
+      workspace.id,
+      project.id,
+      "feature-restored-source",
+    );
+    expect(reenabled.id).not.toBe(run.id);
   });
 
   it("creates idempotently, previews strictly, commits once, and exposes safe run reports", async () => {

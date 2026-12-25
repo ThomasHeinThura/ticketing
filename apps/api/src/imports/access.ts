@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { loadApiKeyKind } from "../api-key/repository";
 import { schema } from "../database";
 import type { Transaction } from "../database/executor";
+import { instanceFeatureEnabled } from "../feature-flag/enforce";
 import type { ResolveIdentityInput } from "../permissions/resolve-identity";
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { policyRegistry } from "../policy-registry";
@@ -178,6 +179,12 @@ export async function requireImportWorkspaceRead(
     throw new HTTPException(403, { message: "Insufficient permissions" });
 }
 
+/** Turning imports off stops every import write, a running import included, except these. */
+const ALLOWED_WHILE_IMPORTS_OFF = new Set([
+  "POST /api/imports/{id}/pause",
+  "POST /api/imports/{id}/reconciliation",
+]);
+
 /** Revalidate route-level instance-admin authority inside the mutation transaction. */
 export async function requireImportInstanceAdmin(
   tx: Transaction,
@@ -196,11 +203,16 @@ export async function requireImportInstanceAdmin(
     throw new HTTPException(403, { message: "Forbidden" });
   const identity = await resolveIdentity(await identityInput(actor, tx), tx);
   if (
-    !identity ||
-    identity.side !== "staff" ||
+    identity?.side !== "staff" ||
     !can(identity, "instance:admin", "instance", { instance: true })
   )
     throw new HTTPException(403, { message: "Forbidden" });
+  if (
+    routeKey.startsWith("POST ") &&
+    !ALLOWED_WHILE_IMPORTS_OFF.has(routeKey) &&
+    !(await instanceFeatureEnabled("feature.import", tx))
+  )
+    throw new HTTPException(409, { message: "Imports are turned off" });
   return identity;
 }
 

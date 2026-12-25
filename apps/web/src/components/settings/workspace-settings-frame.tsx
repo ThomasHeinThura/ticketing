@@ -100,7 +100,7 @@ export function WorkspaceSettingsFrame({ children }: { children: ReactNode }) {
       title: t("serviceCalendars:list.title"),
       url: "/dashboard/settings/workspace/calendars",
       icon: CalendarDays,
-      visible: access["feature.sla"],
+      visible: access["workspace.calendars"],
     },
     {
       title: t("slaPolicies:list.title"),

@@ -29,7 +29,7 @@ The router rule is built from `DOMAIN`, or from `TASKDESK_AGENT_HOST` and `TASKD
 
 ## deploy.sh stops early
 
-- No `cosign`: install it, or pass `--no-verify` knowing the image is unchecked.
+- No `cosign`: install it before deploying. Signature verification has no bypass.
 - Signature verification failed: nothing was pulled. Check the tag and digest.
 - Application port published: an overlay added a `ports:` entry for the `taskdesk` service. Remove it.
 - API never became ready: the script prints the last log lines. Read them first.
@@ -44,7 +44,7 @@ The portal is recognised by its exact host and port. If you serve it on a non-de
 
 ## An account is locked after failed sign-ins
 
-After 10 failed password, authenticator or backup-code attempts in 15 minutes for one email from one network address, sign-in answers "Too many requests" even with the right secret. A second limit of 100 failures in 15 minutes for that email across all addresses stops guessing from many places. Someone who only knows an email cannot lock the owner out from another address.
+After 10 failed password, authenticator or backup-code attempts in 15 minutes for one email from one network address, sign-in answers "Too many requests" even with the right secret. A second limit allows 100 attempts in 15 minutes for that email across all addresses, and it counts successful sign-ins too. Once either limit is reached, the right password is refused until the window ends.
 
 The lock clears by itself when the 15-minute window ends. There is no unlock button or command, and God Mode, Users, Sign out revokes sessions but does not reset the counters. To recover:
 
@@ -61,7 +61,7 @@ Changing `TASKDESK_AUTH_SECRET` invalidates all sessions. A rollback to an older
 
 ## Integrations stopped working after a restore
 
-The encryption key must match the one in use when the secrets were saved. Restore the original `TASKDESK_ENCRYPTION_KEY`. If it is lost, re-enter the secrets for each integration in God Mode.
+The encryption key must match the one in use when the secrets were saved. Restore the original `TASKDESK_ENCRYPTION_KEY`. If the backup was taken while a key rotation was running, also set `TASKDESK_ENCRYPTION_KEY_PREVIOUS` to the older key. If a key is lost, re-enter the secrets for each integration in God Mode.
 
 ## A feature is missing from the menu
 

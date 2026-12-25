@@ -169,6 +169,27 @@ async function mockBackend(page: Page) {
         }),
       );
     }
+    if (path.endsWith("/settings/inheritance")) {
+      const inherited = {
+        mode: "inherit",
+        overrideId: null,
+        effectiveId: null,
+        effectiveName: null,
+        source: "none",
+      };
+      return route.fulfill(
+        json({
+          projectId,
+          workspaceId,
+          projectVersion: 1,
+          workspaceVersion: 1,
+          slaPolicy: inherited,
+          serviceCalendar: inherited,
+        }),
+      );
+    }
+    if (path.endsWith("/api/service-calendars"))
+      return route.fulfill(json({ data: [], page: { nextCursor: null } }));
     return route.fulfill(json([]));
   });
 }

@@ -693,7 +693,9 @@ async function finalizeRun(
     paused = null;
     try {
       await options.beforeFinalizeRead?.();
-      await resumePendingImportAttachments(runId);
+      // Imports turned off with files still waiting: pause, so the run cannot complete without them.
+      if ((await resumePendingImportAttachments(runId)).deferred)
+        throw new EngineStop("authority_lost");
       await reconcileImportLossIndex(runId);
       await recheckAuthorityUnderSharedLock(runId);
       await options.beforeWriteTx?.("finalize");

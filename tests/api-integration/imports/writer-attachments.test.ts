@@ -611,13 +611,10 @@ describe("import writer: transient attachment failures (#896)", () => {
     app: ReturnType<typeof createApp>["app"],
     f: Awaited<ReturnType<typeof writerFixture>>,
     name: string,
+    files = [{ sourceId: "a", url: URL_OK, filename: "diagram.png" }],
   ) {
     const run = await createRun(app, f, name);
-    const records = [
-      attachmentRecord(f, "OV-1", [
-        { sourceId: "a", url: URL_OK, filename: "diagram.png" },
-      ]),
-    ];
+    const records = [attachmentRecord(f, "OV-1", files)];
     const preview = await previewChunk(app, f, run.id, "c1", records);
     await db.transaction((tx) =>
       commitImportChunk(tx, {
@@ -637,6 +634,70 @@ describe("import writer: transient attachment failures (#896)", () => {
     ); // the process dies here: nothing drained
     return { run, records, preview };
   }
+
+  it("copies nothing while imports are off and keeps the job for when they are on again", async () => {
+    const download = vi.fn(async () => ({
+      ok: true as const,
+      bytes: PNG,
+      contentType: "image/png",
+    }));
+    const f = await writerFixture();
+    const { app } = createApp();
+    setImportAttachmentDependencies({ download });
+    const { run } = await commitWithoutDrain(app, f, "att-imports-off");
+    const setImports = async (enabled: boolean) => {
+      await db
+        .insert(schema.instanceFeatureFlagTable)
+        .values({ featureKey: "feature.import", enabled })
+        .onConflictDoUpdate({
+          target: schema.instanceFeatureFlagTable.featureKey,
+          set: { enabled },
+        });
+    };
+    await setImports(false);
+    expect(await resumePendingImportAttachments(run.id)).toEqual({
+      written: 0,
+      losses: [],
+      deferred: true,
+    });
+    expect(download).not.toHaveBeenCalled();
+    expect(await listPendingImportAttachmentJobs(run.id)).toHaveLength(1);
+    expect(await db.select().from(schema.attachmentTable)).toHaveLength(0);
+
+    await setImports(true);
+    expect((await resumePendingImportAttachments(run.id)).written).toBe(1);
+    expect(await listPendingImportAttachmentJobs(run.id)).toHaveLength(0);
+  });
+
+  it("cleans up and defers the in-flight file when imports are turned off during a copy", async () => {
+    const f = await writerFixture();
+    const { app } = createApp();
+    const download = vi.fn(async () => {
+      await db
+        .insert(schema.instanceFeatureFlagTable)
+        .values({ featureKey: "feature.import", enabled: false })
+        .onConflictDoNothing();
+      return { ok: true as const, bytes: PNG, contentType: "image/png" };
+    });
+    const remove = vi.fn(async () => {});
+    setImportAttachmentDependencies({ download, remove });
+    const { run } = await commitWithoutDrain(app, f, "att-off-mid-copy", [
+      { sourceId: "a", url: URL_OK, filename: "first.png" },
+      { sourceId: "b", url: URL_OK, filename: "second.png" },
+    ]);
+    expect(await resumePendingImportAttachments(run.id)).toEqual({
+      written: 0,
+      losses: [],
+      deferred: true,
+    });
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(await db.select().from(schema.attachmentTable)).toHaveLength(0);
+    const waiting = await listPendingImportAttachmentJobs(run.id);
+    expect(waiting).toHaveLength(2);
+    // Waiting is not a failed attempt.
+    expect(waiting.every((job) => (job.attempts ?? 0) === 0)).toBe(true);
+  });
 
   it("counts a loss once when an overlapping replay settles a job another pass already settled", async () => {
     const download = vi.fn(async () => terminal);

@@ -22,9 +22,14 @@ import {
   portalRequest,
   request,
 } from "./helpers/approval-fixtures";
+import { mockAuthenticatedSession } from "./helpers/auth";
 import { createCustomerPrincipal } from "./helpers/customer-principal";
 import { resetTestDatabase } from "./helpers/database";
-import { createProjectFixture, requireRow } from "./helpers/fixtures";
+import {
+  createProjectFixture,
+  grantProjectRole,
+  requireRow,
+} from "./helpers/fixtures";
 import {
   type IntakeSeed,
   seedIntake,
@@ -528,6 +533,65 @@ describe("GET /api/portal/projects", () => {
 });
 
 describe("GET /api/portal/projects/{key}", () => {
+  it("shows only API-created milestones that opted into customer visibility, with audit only for the visible one", async () => {
+    const project = s.t.project;
+    await grantProjectRole(s.t.requester.user.id, project.id, [
+      "project:update",
+    ]);
+    mockAuthenticatedSession(s.t.requester.user);
+    const create = (body: {
+      name: string;
+      date: string;
+      customerVisible?: boolean;
+    }) =>
+      s.t.app.request(`/api/project/${project.id}/milestones`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const hiddenResponse = await create({
+      name: "Internal rehearsal",
+      date: "2026-01-10T00:00:00.000Z",
+    });
+    expect(hiddenResponse.status, await hiddenResponse.clone().text()).toBe(
+      200,
+    );
+    const hidden = (await hiddenResponse.json()) as {
+      id: string;
+      customerVisible: boolean;
+    };
+    expect(hidden.customerVisible).toBe(false);
+
+    const visibleResponse = await create({
+      name: "Customer launch",
+      date: "2026-02-01T00:00:00.000Z",
+      customerVisible: true,
+    });
+    expect(visibleResponse.status, await visibleResponse.clone().text()).toBe(
+      200,
+    );
+    const visible = (await visibleResponse.json()) as {
+      id: string;
+      customerVisible: boolean;
+    };
+    expect(visible.customerVisible).toBe(true);
+
+    const audits = await db
+      .select()
+      .from(schema.auditLogTable)
+      .where(eq(schema.auditLogTable.entityType, "milestone"));
+    expect(audits.map((row) => row.entityId)).toEqual([visible.id]);
+
+    const response = await detail(s.customer, contosoKey);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as ProjectDetail;
+    expect(body.milestones).toEqual([
+      expect.objectContaining({ id: visible.id, name: "Customer launch" }),
+    ]);
+    expect(body.milestones.some((row) => row.id === hidden.id)).toBe(false);
+  });
+
   it("hides a customer-hidden milestone and never lets it set the go-live date", async () => {
     const project = s.t.project;
     await db.insert(schema.milestoneTable).values([

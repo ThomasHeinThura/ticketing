@@ -232,7 +232,7 @@ For Compose with `scripts/deploy.sh`:
    ```
 
    These two names are only labels for Compose to substitute. The application does not read them. Skip both lines if you use an IAM role.
-2. Copy `deploy/compose.prod.yml` to a new file, for example `deploy/compose.prod-s3.yml`. Any name works. A path ending in `compose.sit.yml` or `compose.uat.yml` only adds the stricter signed-release checks (`--no-verify` and `--no-probe` are then refused).
+2. Copy `deploy/compose.prod.yml` to a new file, for example `deploy/compose.prod-s3.yml`. Any name works. A path ending in `compose.sit.yml` or `compose.uat.yml` also refuses `--no-probe`. Every deploy verifies the image signature with cosign. `--no-verify` was removed; there is no bypass. Install cosign if it is missing.
 3. In the copy, add this under the `taskdesk` service (merge it with an existing `environment:` block if there is one):
 
    ```yaml
@@ -259,7 +259,7 @@ For Compose with `scripts/deploy.sh`:
    ```sh
    scripts/deploy.sh rollback <digest> <tag> --overlay deploy/compose.prod-s3.yml [--profile s3]
    ```
-6. The container reads the variables only at start, and the content security policy origin is worked out at start too. After any change to an `S3_*` value, recreate the container with `up -d` using the same files, not a plain restart. Running `deploy.sh` again does this.
+6. The container reads the variables only at start, and the content security policy origin is worked out at start too. After any change to an `S3_*` value, rerun the verified `scripts/deploy.sh upgrade` command from step 5 with the same overlay and profile. Do not use raw Compose commands.
 7. Your copy no longer follows later changes to `deploy/compose.prod.yml`. After each release, compare the two files.
 
 For Helm, add the same names to `taskdesk.extraEnv` in `values.yaml`. It sits directly under `taskdesk:`, next to `env:`. It is a list of Kubernetes EnvVar entries. Use `valueFrom.secretKeyRef` for the two key values. You can also use `taskdesk.extraEnvFrom` with a `secretRef`. Several pods can share storage this way only when the attachment volume is off or shared. The chart refuses several pods that use a single-writer volume.
@@ -302,7 +302,7 @@ What a correct backup needs, from the [operations contract](https://github.com/T
 
 Until TaskDesk ships S3 backup tooling, use S3 only where you have built and tested a procedure that meets all three points, or where losing attachments is acceptable (a test or UAT install). For a v2.0 production deployment that needs reliable backups today, keep the default volume driver, which `scripts/backup-maintenance.sh` backs up and `scripts/restore.sh` restores.
 
-Keep `TASKDESK_ENCRYPTION_KEY` and `TASKDESK_AUTH_SECRET` somewhere safe in every case. A restore needs them, and they decrypt the saved draft credentials.
+Keep `TASKDESK_ENCRYPTION_KEY`, `TASKDESK_AUTH_SECRET` and, during a key rotation, `TASKDESK_ENCRYPTION_KEY_PREVIOUS` somewhere safe in every case. A restore needs them, and they decrypt the saved draft credentials.
 
 ## Check it works
 
@@ -346,7 +346,7 @@ Run these on UAT as an instance administrator unless a step says otherwise. Use 
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| God Mode shows Filesystem after you set the variables | The variables are not in the container. The shipped Compose files do not pass them. Or the container was restarted, not recreated. | Run `up -d` with your overlay (or `deploy.sh` with `--overlay`). Then check God Mode, Storage. To look at the container, use `docker compose -f compose.yml -f <overlay> exec taskdesk env \| grep -E '^(TASKDESK_STORAGE_DRIVER\|S3_(ENDPOINT\|BUCKET\|REGION\|FORCE_PATH_STYLE\|KEY_PREFIX))='`. Never print the whole environment. It holds the database URL and secrets. |
+| God Mode shows Filesystem after you set the variables | The variables are not in the container. The shipped Compose files do not pass them. Or the container was restarted, not recreated. | Rerun the verified `scripts/deploy.sh` command with the same overlay and profile. Then check God Mode, Storage. To look at the container, use `docker compose -f compose.yml -f <overlay> exec taskdesk env \| grep -E '^(TASKDESK_STORAGE_DRIVER\|S3_(ENDPOINT\|BUCKET\|REGION\|FORCE_PATH_STYLE\|KEY_PREFIX))='`. Never print the whole environment. It holds the database URL and secrets. |
 | "Configuration incomplete" | `TASKDESK_STORAGE_DRIVER=s3` but `S3_ENDPOINT` or `S3_BUCKET` is empty. | Set both. Recreate the container. |
 | Container exits with "Incomplete S3 credentials" | Only one of `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` is set. | Set both, or remove both to use an IAM role. |
 | Startup fails with Unknown TASKDESK_STORAGE_DRIVER | A typo. Only `filesystem` and `s3` work. | Correct the value. |

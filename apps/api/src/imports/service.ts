@@ -2712,7 +2712,13 @@ export async function insertImportLossRows(
 export async function drainImportAttachmentJobs(
   allJobs: readonly ImportAttachmentJob[],
   options: { attachmentAuth?: ImportAttachmentAuthForRun } = {},
-): Promise<{ written: number; losses: ImportLoss[]; retrying: number }> {
+): Promise<{
+  written: number;
+  losses: ImportLoss[];
+  retrying: number;
+  /** Files left pending because imports are off. */
+  deferred: number;
+}> {
   // A replayed job that already settled (it left the chunk's pending ledger) is skipped before any
   // download, so a success can never be re-reported as a failure.
   const ledger = await pendingAttachmentKeysByChunk([
@@ -2722,11 +2728,12 @@ export async function drainImportAttachmentJobs(
     const pending = ledger.get(job.chunkRowId);
     return pending === undefined || pending.has(importAttachmentJobKey(job));
   });
-  if (!jobs.length) return { written: 0, losses: [], retrying: 0 };
+  if (!jobs.length) return { written: 0, losses: [], retrying: 0, deferred: 0 };
   let written = 0;
   const losses: ImportLoss[] = [];
   // Transient failures: kept in the pending ledger for another pass until the attempt limit.
   const retry: { job: ImportAttachmentJob; loss: ImportLoss }[] = [];
+  const deferredKeys = new Set<string>();
   const failed = (job: ImportAttachmentJob): ImportLoss => ({
     code: "attachment_storage_unavailable",
     sourceType: job.sourceType,
@@ -2746,6 +2753,8 @@ export async function drainImportAttachmentJobs(
       written += outcome.written;
       losses.push(...outcome.losses);
       retry.push(...outcome.retry);
+      for (const job of outcome.deferred)
+        deferredKeys.add(importAttachmentJobKey(job));
     } catch {
       retry.push(...runJobs.map((job) => ({ job, loss: failed(job) })));
     }
@@ -2772,7 +2781,10 @@ export async function drainImportAttachmentJobs(
     // write leaves the jobs pending and a replay recovers them.
     await settleChunkAttachments(
       chunkRowId,
-      chunkJobs.filter((job) => !retryKeys.has(importAttachmentJobKey(job))),
+      chunkJobs.filter((job) => {
+        const key = importAttachmentJobKey(job);
+        return !retryKeys.has(key) && !deferredKeys.has(key);
+      }),
       chunkLosses,
       retrying.filter((job) => job.chunkRowId === chunkRowId),
       first
@@ -2789,7 +2801,12 @@ export async function drainImportAttachmentJobs(
         : undefined,
     );
   }
-  return { written, losses, retrying: retrying.length };
+  return {
+    written,
+    losses,
+    retrying: retrying.length,
+    deferred: deferredKeys.size,
+  };
 }
 
 /**
@@ -2810,9 +2827,10 @@ export async function resumePendingImportAttachments(
     const result = await drainImportAttachmentJobs(jobs, options);
     written += result.written;
     losses.push(...result.losses);
+    if (result.deferred) return { written, losses, deferred: true };
     if (!result.retrying) break;
   }
-  return { written, losses };
+  return { written, losses, deferred: false };
 }
 
 /**

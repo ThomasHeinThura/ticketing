@@ -224,7 +224,7 @@ describe("feature flag enforcement (P4R1-M2)", () => {
     expect((await api()).status).not.toBe(404);
   });
 
-  it("feature.sla off: policy and calendar routes, the SLA panel and badges are gone and no clock starts; on: they return", async () => {
+  it("feature.sla off: calendars and managed services remain available while SLA policies and clocks stay hidden", async () => {
     const w = await slaWorld();
     await setInstanceFlag("feature.sla", false);
 
@@ -235,11 +235,89 @@ describe("feature flag enforcement (P4R1-M2)", () => {
       { headers: { cookie: w.cookie } },
     );
     expect(policies.status).toBe(404);
+    const calendarBody = {
+      workspaceId: w.workspaceId,
+      name: "Calendar while SLA is off",
+      timezone: "UTC",
+      windows: { mon: [{ from: 540, to: 1020 }] },
+      holidays: [],
+    };
+    const createdCalendar = await csrfRequest(
+      w.app,
+      "/api/service-calendars",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: w.cookie },
+        body: JSON.stringify(calendarBody),
+      },
+      w.cookie,
+    );
+    expect(createdCalendar.status, await createdCalendar.clone().text()).toBe(
+      200,
+    );
+    const calendar = (await createdCalendar.json()) as {
+      id: string;
+      name: string;
+    };
+    expect(calendar.name).toBe(calendarBody.name);
     const calendars = await w.app.request(
       `/api/service-calendars?workspaceId=${w.workspaceId}`,
       { headers: { cookie: w.cookie } },
     );
-    expect(calendars.status).toBe(404);
+    expect(calendars.status).toBe(200);
+    expect(
+      ((await calendars.json()) as { data: { id: string }[] }).data.map(
+        (row) => row.id,
+      ),
+    ).toContain(calendar.id);
+    const updatedCalendar = await csrfRequest(
+      w.app,
+      `/api/service-calendars/${calendar.id}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: w.cookie },
+        body: JSON.stringify({ name: "Updated calendar while SLA is off" }),
+      },
+      w.cookie,
+    );
+    expect(updatedCalendar.status, await updatedCalendar.clone().text()).toBe(
+      200,
+    );
+    expect(await updatedCalendar.json()).toMatchObject({
+      id: calendar.id,
+      name: "Updated calendar while SLA is off",
+    });
+
+    const managedService = await csrfRequest(
+      w.app,
+      "/api/project",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: w.cookie,
+          "Idempotency-Key": randomUUID(),
+        },
+        body: JSON.stringify({
+          workspaceId: w.workspaceId,
+          name: "Managed service with a calendar",
+          icon: "Folder",
+          slug: "OFFCALMS",
+          kind: "managed_service",
+          supportLevel: "L1",
+          serviceCalendarId: calendar.id,
+        }),
+      },
+      w.cookie,
+    );
+    expect(managedService.status, await managedService.clone().text()).toBe(
+      200,
+    );
+    expect(await managedService.json()).toMatchObject({
+      kind: "managed_service",
+      supportLevel: "L1",
+      serviceCalendarId: calendar.id,
+    });
 
     await setInstanceFlag("feature.sla", true);
     const onItem = await w.createItem("Created while SLA is on");

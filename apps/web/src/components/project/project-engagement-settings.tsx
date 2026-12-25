@@ -505,8 +505,8 @@ function ProjectInheritanceSettings({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  // P4R2-M1: SLA policy and service calendar are `feature.sla` workspace settings; while the
-  // flag is off for the workspace this section is not offered (the lists would answer 404).
+  // P4R2-M1: the SLA policy is a `feature.sla` workspace setting (its list answers 404 while
+  // the flag is off). The service calendar is offered either way.
   const patchInheritance = useMutation({
     mutationFn: (body: Parameters<typeof patchProjectSettingsInheritance>[1]) =>
       patchProjectSettingsInheritance(projectId, body),
@@ -529,7 +529,7 @@ function ProjectInheritanceSettings({
   const query = useQuery({
     queryKey,
     queryFn: () => getProjectSettingsInheritance(projectId),
-    enabled: Boolean(projectId) && slaOn,
+    enabled: Boolean(projectId),
   });
   const slaQuery = useQuery({
     queryKey: ["sla-policies", workspaceId, "project-inheritance-options"],
@@ -545,7 +545,7 @@ function ProjectInheritanceSettings({
       (
         await listAllPages((cursor) => getServiceCalendars(workspaceId, cursor))
       ).flatMap((page) => page.data),
-    enabled: Boolean(workspaceId) && slaOn,
+    enabled: Boolean(workspaceId),
   });
   const [slaChoice, setSlaChoice] = useState(INHERIT);
   const [calendarChoice, setCalendarChoice] = useState(INHERIT);
@@ -576,7 +576,11 @@ function ProjectInheritanceSettings({
     setFailure(null);
   }, [baseVersions, current, versionKey]);
   useEffect(() => {
-    const errors = [query.error, slaQuery.error, calendarQuery.error];
+    const errors = [
+      query.error,
+      ...(slaOn ? [slaQuery.error] : []),
+      calendarQuery.error,
+    ];
     if (
       errors.some((error) => error instanceof HttpError && error.status === 403)
     ) {
@@ -588,6 +592,7 @@ function ProjectInheritanceSettings({
     query.error,
     slaQuery.error,
     calendarQuery.error,
+    slaOn,
     queryClient,
     workspaceId,
   ]);
@@ -595,13 +600,12 @@ function ProjectInheritanceSettings({
   const pendingInheritance =
     workspaceFeatures.isLoading ||
     query.isLoading ||
-    slaQuery.isLoading ||
+    (slaOn && slaQuery.isLoading) ||
     calendarQuery.isLoading;
   const inheritancePlaceholder = useDelayedPending(pendingInheritance);
-  if (!workspaceFeatures.isLoading && !slaOn) return null;
   if (
     !query.isError &&
-    !slaQuery.isError &&
+    !(slaOn && slaQuery.isError) &&
     !calendarQuery.isError &&
     (pendingInheritance || (inheritancePlaceholder && current))
   ) {
@@ -622,10 +626,17 @@ function ProjectInheritanceSettings({
       </LoadingStatus>
     );
   }
-  if (query.isError || !current || slaQuery.isError || calendarQuery.isError) {
-    const forbidden = [query.error, slaQuery.error, calendarQuery.error].some(
-      (error) => error instanceof HttpError && error.status === 403,
-    );
+  if (
+    query.isError ||
+    !current ||
+    (slaOn && slaQuery.isError) ||
+    calendarQuery.isError
+  ) {
+    const forbidden = [
+      query.error,
+      ...(slaOn ? [slaQuery.error] : []),
+      calendarQuery.error,
+    ].some((error) => error instanceof HttpError && error.status === 403);
     return (
       <Alert variant="error" role="alert">
         <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
@@ -641,7 +652,7 @@ function ProjectInheritanceSettings({
             onClick={() =>
               void Promise.all([
                 query.refetch(),
-                slaQuery.refetch(),
+                ...(slaOn ? [slaQuery.refetch()] : []),
                 calendarQuery.refetch(),
               ])
             }
@@ -686,12 +697,16 @@ function ProjectInheritanceSettings({
       ? t("settings:projectInheritance.none")
       : undefined;
   };
-  const isDirty =
+  // A choice made before `feature.sla` was turned off is no longer on screen, so it is not saved.
+  const slaDirty =
+    slaOn &&
     (slaChoice === INHERIT
       ? current.slaPolicy.mode !== "inherit"
       : current.slaPolicy.mode !== "override" ||
         (slaChoice === OVERRIDE_NONE ? null : slaChoice) !==
-          current.slaPolicy.overrideId) ||
+          current.slaPolicy.overrideId);
+  const isDirty =
+    slaDirty ||
     (calendarChoice === INHERIT
       ? current.serviceCalendar.mode !== "inherit"
       : current.serviceCalendar.mode !== "override" ||
@@ -706,10 +721,7 @@ function ProjectInheritanceSettings({
       const result = await patchInheritance.mutateAsync({
         expectedProjectVersion: current.projectVersion,
         expectedWorkspaceVersion: current.workspaceVersion,
-        ...(slaChoice !==
-        (current.slaPolicy.mode === "inherit"
-          ? INHERIT
-          : (current.slaPolicy.overrideId ?? OVERRIDE_NONE))
+        ...(slaDirty
           ? {
               slaPolicy:
                 slaChoice === INHERIT
@@ -827,14 +839,16 @@ function ProjectInheritanceSettings({
           {t("settings:projectInheritance.description")}
         </p>
       </div>
-      {selector(
-        "project-inherited-sla",
-        t("settings:projectInheritance.slaPolicy"),
-        slaChoice,
-        setSlaChoice,
-        current.slaPolicy.effectiveName,
-        slaItems,
-      )}
+      {slaOn
+        ? selector(
+            "project-inherited-sla",
+            t("settings:projectInheritance.slaPolicy"),
+            slaChoice,
+            setSlaChoice,
+            current.slaPolicy.effectiveName,
+            slaItems,
+          )
+        : null}
       {selector(
         "project-inherited-calendar",
         t("settings:projectInheritance.serviceCalendar"),
@@ -844,15 +858,19 @@ function ProjectInheritanceSettings({
         calendarItems,
       )}
       <div className="text-xs text-muted-foreground">
-        {t("settings:projectInheritance.effectiveSla", {
-          value:
-            current.slaPolicy.effectiveName ??
-            t("settings:projectInheritance.none"),
-          source: t(
-            `settings:projectInheritance.source.${current.slaPolicy.source}`,
-          ),
-        })}
-        <br />
+        {slaOn ? (
+          <>
+            {t("settings:projectInheritance.effectiveSla", {
+              value:
+                current.slaPolicy.effectiveName ??
+                t("settings:projectInheritance.none"),
+              source: t(
+                `settings:projectInheritance.source.${current.slaPolicy.source}`,
+              ),
+            })}
+            <br />
+          </>
+        ) : null}
         {t("settings:projectInheritance.effectiveCalendar", {
           value:
             current.serviceCalendar.effectiveName ??

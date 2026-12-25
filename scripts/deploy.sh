@@ -18,7 +18,6 @@
 #                       output under backups/ newer than 24 h is required)
 #   --restore-from <backup>  rollback only: restore this scripts/backup-maintenance.sh backup
 #                       (id under backups/ or a directory) before starting the older image
-#   --no-verify         skip the cosign signature check (loud, deliberate)
 #   --no-probe          skip the post-deploy API probe (CI only; never routine)
 #   --seed              run the clean-install demo seed (sit, uat only). Requires verified setup;
 #                       seed credentials stay private and existing accounts stay unchanged.
@@ -82,7 +81,6 @@ die()  { printf '%sxx%s %s\n'  "$RED"    "$OFF" "$*" >&2; exit 1; }
 
 MODE=""
 PROFILE_S3=0
-VERIFY=1
 HAVE_BACKUP=0
 PROBE=1
 SEED=0
@@ -150,7 +148,7 @@ while [ $# -gt 0 ]; do
     --profile=s3) PROFILE_S3=1; shift ;;
     --restore-from) [ $# -ge 2 ] && [ -n "$2" ] || die "--restore-from needs a backup id or directory"; RESTORE_FROM="$2"; shift 2 ;;
     --restore-from=*) RESTORE_FROM="${1#*=}"; [ -n "$RESTORE_FROM" ] || die "--restore-from needs a backup id or directory"; shift ;;
-    --no-verify) VERIFY=0; shift ;;
+    --no-verify) die "--no-verify was removed: every deployment verifies the image signature" ;;
     --i-have-a-backup) HAVE_BACKUP=1; shift ;;
     --no-probe) PROBE=0; shift ;;
     --seed) SEED=1; shift ;;
@@ -196,7 +194,6 @@ if [ "$OVERLAY_SET" -eq 1 ]; then
     die "Compose overlay '$OVERLAY' does not exist"
   fi
   if [[ ( "$SELECTED_OVERLAY" = *compose.sit.yml || "$SELECTED_OVERLAY" = *compose.uat.yml ) && ( "$MODE" = upgrade || "$MODE" = rollback ) ]]; then
-    [ "$VERIFY" -eq 1 ] || die "--no-verify is not allowed for signed SIT/UAT releases"
     [ "$PROBE" -eq 1 ] || die "--no-probe is not allowed for signed SIT/UAT releases"
   fi
 else
@@ -207,7 +204,6 @@ else
   case "$EFFECTIVE_ENV" in
     sit)
       if [[ "$MODE" = upgrade || "$MODE" = rollback ]]; then
-        [ "$VERIFY" -eq 1 ] || die "--no-verify is not allowed for signed SIT releases"
         [ "$PROBE" -eq 1 ] || die "--no-probe is not allowed for signed SIT releases"
       fi
       [ -f "$REPO_ROOT/deploy/compose.sit.yml" ] || die "SIT overlay deploy/compose.sit.yml is required for signed SIT releases"
@@ -215,7 +211,6 @@ else
       ;;
     uat)
       if [[ "$MODE" = upgrade || "$MODE" = rollback ]]; then
-        [ "$VERIFY" -eq 1 ] || die "--no-verify is not allowed for signed UAT releases"
         [ "$PROBE" -eq 1 ] || die "--no-probe is not allowed for signed UAT releases"
       fi
       [ -f "$REPO_ROOT/deploy/compose.uat.yml" ] || die "UAT overlay deploy/compose.uat.yml is required for signed UAT releases"
@@ -375,16 +370,8 @@ image_ref() {
 verify_signature() {
   local ref="$1"
   local tag="${TASKDESK_IMAGE_TAG:-v2.1.0}"
-  if [ "$VERIFY" -eq 0 ]; then
-    warn "SIGNATURE VERIFICATION SKIPPED (--no-verify). You are pulling an image"
-    warn "whose provenance has not been checked. This is the fallback for a host"
-    warn "that cannot reach the transparency log, and nothing else."
-    return 0
-  fi
   command -v cosign >/dev/null 2>&1 || die "cosign is not installed, and the signature check is the point.
-     Install it (https://docs.sigstore.dev/cosign/installation/) or, on a host that
-     cannot reach the transparency log, re-run with --no-verify and understand that
-     you are accepting an unverified image."
+     Install it: https://docs.sigstore.dev/cosign/installation/"
   say "verifying the cosign signature on $ref"
   cosign verify \
     --certificate-oidc-issuer "$COSIGN_ISSUER" \
@@ -413,6 +400,21 @@ resolve_and_verify_image() {
   TASKDESK_IMAGE_DIGEST="$digest"
   export TASKDESK_IMAGE_DIGEST
   verify_signature "${IMAGE_REPOSITORY}@${digest}"
+  # An overlay can name another image; what Compose will run must be what was verified.
+  local service found config
+  config="$(dc config)" || die "could not read the Compose configuration"
+  for service in migrate taskdesk; do
+    # Compose prints canonical YAML: services at two spaces, their keys at four.
+    found="$(printf '%s\n' "$config" | awk -v name="  $service:" '
+      /^[^ ]/ { in_services = ($0 == "services:"); in_service = 0 }
+      in_services && /^  [^ ]/ { in_service = ($0 == name) }
+      in_service && /^    build:/ { print "build" }
+      in_service && /^    image: / { print $2 }')"
+    case "$found" in
+      "${IMAGE_REPOSITORY}@${digest}" | "${IMAGE_REPOSITORY}:"*"@${digest}") ;;
+      *) die "the selected overlay does not run the verified ${IMAGE_REPOSITORY}@${digest} for ${service}. Nothing has changed." ;;
+    esac
+  done
 }
 
 # ---------------------------------------------------------------------------

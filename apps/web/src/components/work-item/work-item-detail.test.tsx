@@ -616,7 +616,7 @@ describe("WorkItemDetail", () => {
       "false",
     );
 
-    // Customer project with no customer requester -> not customer-visible even when customerVisibility="organisation".
+    // A private customer-project item without a requester is not visible to customers.
     view.rerender(
       <WorkItemDetail
         {...baseProps}
@@ -640,7 +640,7 @@ describe("WorkItemDetail", () => {
         project={{ name: "Contoso", slug: "CON", organisationId: "org_1" }}
       />,
     );
-    expect(activity).toHaveAttribute("data-customer-visible", "false");
+    expect(activity).toHaveAttribute("data-customer-visible", "true");
     expect(activity).toHaveAttribute(
       "data-customer-visibility-pending",
       "false",

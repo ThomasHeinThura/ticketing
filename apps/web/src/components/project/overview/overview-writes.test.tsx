@@ -243,7 +243,7 @@ afterEach(() => {
 });
 
 describe("MilestonesPanel writes", () => {
-  it("adds a milestone with the name and a midnight-UTC date", async () => {
+  it("adds a private milestone with the name and a midnight-UTC date by default", async () => {
     mocks.createMilestone.mockResolvedValue({ ...goLive, id: "m2" });
     renderWith(<MilestonesPanel projectId="p1" canUpdate />);
     fireEvent.click(
@@ -256,11 +256,32 @@ describe("MilestonesPanel writes", () => {
       expect(mocks.createMilestone).toHaveBeenCalledWith("p1", {
         name: "Hand-over",
         date: "2099-05-01T00:00:00.000Z",
-        customerVisible: true,
+        customerVisible: false,
       }),
     );
     await waitFor(() =>
       expect(mocks.toastSuccess).toHaveBeenCalledWith("milestones.saved"),
+    );
+  });
+
+  it("adds a customer-visible milestone when the switch is enabled", async () => {
+    mocks.createMilestone.mockResolvedValue({ ...goLive, id: "m2" });
+    renderWith(<MilestonesPanel projectId="p1" canUpdate />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "milestones.add" }),
+    );
+    type("milestones.name", "  Hand-over  ");
+    type("milestones.date", "2099-05-01");
+    fireEvent.click(
+      screen.getByRole("switch", { name: "milestones.customerVisible" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() =>
+      expect(mocks.createMilestone).toHaveBeenCalledWith("p1", {
+        name: "Hand-over",
+        date: "2099-05-01T00:00:00.000Z",
+        customerVisible: true,
+      }),
     );
   });
 

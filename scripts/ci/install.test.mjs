@@ -226,6 +226,14 @@ if [[ "\${FAKE_DOCKER_FULL:-0}" == 1 ]]; then
         if [[ "\${args[*]}" == "up -d --wait" || "\${args[*]}" == "up -d --wait taskdesk" ]]; then : > "$FAKE_DOCKER_LOG.started"; fi
         exit 0
         ;;
+      config)
+        # Same shape as real Compose: canonical YAML, dependencies included.
+        ref="\${TASKDESK_IMAGE:-ghcr.io/thomasheinthura/taskdesk}:\${TASKDESK_IMAGE_TAG:-v2.1.0}@\${TASKDESK_IMAGE_DIGEST:-}"
+        printf 'name: taskdesk\\nservices:\\n  helper:\\n    image: %s\\n  migrate:\\n    image: %s\\n  taskdesk:\\n%s    image: %s\\nnetworks:\\n  taskdesk:\\n    name: x\\n' "$ref" "\${FAKE_MIGRATE_IMAGE:-$ref}" "\${FAKE_BUILD:+    build:
+      context: .
+}" "\${FAKE_APP_IMAGE:-$ref}"
+        exit 0
+        ;;
       logs) printf 'setup url: https://ticket.example.test/setup\\n'; exit 0 ;;
       *) exit 0 ;;
     esac
@@ -488,6 +496,32 @@ test("production install derives the digest from the sha256 of the raw registry 
   assert.doesNotMatch(dockerLog, /imagetools inspect[^\n]*--format/);
   assert.doesNotMatch(dockerLog, /imagetools inspect ghcr[^\n]*$/m);
 });
+
+for (const [label, env, service] of [
+  [
+    "a different migrate image, even when a dependency uses the verified one",
+    { FAKE_MIGRATE_IMAGE: "registry.example.test/other/app:latest" },
+    "migrate",
+  ],
+  [
+    "a different application image",
+    {
+      FAKE_APP_IMAGE: `ghcr.io/thomasheinthura/taskdesk@sha256:${"0".repeat(64)}`,
+    },
+    "taskdesk",
+  ],
+  ["a local build of the application", { FAKE_BUILD: "1" }, "taskdesk"],
+]) {
+  test(`production install refuses an overlay with ${label}`, async (t) => {
+    const { result, read } = await productionRun(t, env);
+    assert.notEqual(result.status, 0);
+    assert.match(
+      result.stderr,
+      new RegExp(`does not run the verified .* for ${service}`),
+    );
+    assert.doesNotMatch(await read("docker.log"), / (pull|up|run)( |$)/m);
+  });
+}
 
 for (const [label, env, message] of [
   [
@@ -820,7 +854,7 @@ test("cosign rejection stops before creating or changing the install directory",
   assert.equal(await stat(f.path).catch(() => null), null);
 });
 
-test("checksum mismatch is rejected even when signatures are explicitly skipped", async (t) => {
+test("checksum mismatch is rejected even with a valid signature", async (t) => {
   const f = await fixture(t, { badChecksum: true });
   const result = run(
     f,
@@ -830,7 +864,6 @@ test("checksum mismatch is rejected even when signatures are explicitly skipped"
       "--dir",
       f.path,
       "--yes",
-      "--skip-verify",
       "--env",
       "production",
       "--domain",
@@ -961,13 +994,12 @@ test("a symbolic-link .env is rejected without replacing it or copying deploymen
   );
 });
 
-test("local installer rejects custom hosts and verification bypass without changing private configuration", async (t) => {
+test("local installer rejects custom hosts without changing private configuration", async (t) => {
   for (const args of [
     ["--domain", "dev.example.test"],
     ["--agent-host", "agent.example.test"],
     ["--portal-host", "portal.example.test"],
     ["--files-host", "files.example.test"],
-    ["--skip-verify"],
   ]) {
     const f = await fixture(t);
     const before = await readFile(f.sitEnv, "utf8");
@@ -984,6 +1016,42 @@ test("local installer rejects custom hosts and verification bypass without chang
     assert.equal(await stat(f.path).catch(() => null), null);
   }
 });
+
+for (const target of ["sit", "production"]) {
+  test(`installer rejects --skip-verify for ${target} before persistent effects`, async (t) => {
+    const f = await fixture(t);
+    const before = await readFile(f.sitEnv, "utf8");
+    const targetArgs =
+      target === "production"
+        ? ["--env", "production", "--domain", "example.test"]
+        : [];
+    const result = run(
+      f,
+      [
+        ...targetArgs,
+        "--version",
+        "1.2.3",
+        "--dir",
+        f.path,
+        "--yes",
+        "--skip-verify",
+      ],
+      target === "production" ? { FAKE_PRODUCTION_HOST: "1" } : {},
+    );
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /--skip-verify was removed/);
+    assert.equal(await readFile(f.sitEnv, "utf8"), before);
+    assert.equal(await stat(f.path).catch(() => null), null);
+    assert.equal(
+      await stat(path.join(f.temp, "cosign.log")).catch(() => null),
+      null,
+    );
+    assert.equal(
+      await stat(path.join(f.temp, "deploy.log")).catch(() => null),
+      null,
+    );
+  });
+}
 
 test("release workflow packages only versioned releases and signs checksum plus archive", async () => {
   const workflow = await readFile(
@@ -1270,8 +1338,8 @@ for (const target of ["production", "sit"]) {
 }
 
 for (const mode of ["upgrade", "rollback"]) {
-  for (const flag of ["--no-verify", "--no-probe"]) {
-    test(`${mode} SIT rejects ${flag} before persistent effects`, async (t) => {
+  for (const target of ["sit", "production"]) {
+    test(`${mode} rejects --no-verify for ${target} before persistent effects`, async (t) => {
       const f = await fixture(t, { realDeployment: true });
       f.path = path.join(f.temp, "source", "taskdesk-v1.2.3");
       const args =
@@ -1280,7 +1348,12 @@ for (const mode of ["upgrade", "rollback"]) {
           : [mode, "--i-have-a-backup"];
       const result = spawnSync(
         "bash",
-        [path.join(f.path, "scripts/deploy.sh"), ...args, "--target=sit", flag],
+        [
+          path.join(f.path, "scripts/deploy.sh"),
+          ...args,
+          `--target=${target}`,
+          "--no-verify",
+        ],
         {
           cwd: f.path,
           encoding: "utf8",
@@ -1288,13 +1361,43 @@ for (const mode of ["upgrade", "rollback"]) {
         },
       );
       assert.notEqual(result.status, 0);
-      assert.match(result.stderr, /not allowed for signed SIT releases/);
+      assert.match(result.stderr, /--no-verify was removed/);
       assert.equal(
         await stat(path.join(f.path, ".env")).catch(() => null),
         null,
       );
+      assert.equal(
+        await stat(path.join(f.temp, "docker.log")).catch(() => null),
+        null,
+      );
     });
   }
+
+  test(`${mode} SIT rejects --no-probe before persistent effects`, async (t) => {
+    const f = await fixture(t, { realDeployment: true });
+    f.path = path.join(f.temp, "source", "taskdesk-v1.2.3");
+    const args =
+      mode === "rollback"
+        ? [mode, `sha256:${"d".repeat(64)}`, "v1.2.2"]
+        : [mode, "--i-have-a-backup"];
+    const result = spawnSync(
+      "bash",
+      [
+        path.join(f.path, "scripts/deploy.sh"),
+        ...args,
+        "--target=sit",
+        "--no-probe",
+      ],
+      {
+        cwd: f.path,
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}` },
+      },
+    );
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /not allowed for signed SIT releases/);
+    assert.equal(await stat(path.join(f.path, ".env")).catch(() => null), null);
+  });
 }
 
 test("release target parsing rejects invalid values and non-release modes", async (t) => {

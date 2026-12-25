@@ -167,27 +167,24 @@ describe("feature flag administration (ST-1, ST-2, ST-4, ST-5)", () => {
     ).toHaveLength(0);
   });
 
-  it("the built-in lock on import holds until an instance row unlocks it", async () => {
+  it("import has no workspace value, even after the instance unlocks it", async () => {
     const { workspace, actor } = await world();
-    await expect(
+    const turnOffHere = () =>
       patchWorkspaceFeatures(
         workspace.id,
         [{ key: "feature.import", enabled: false }],
         actor,
-      ),
-    ).rejects.toMatchObject({ code: "feature_locked" });
+      );
+    await expect(turnOffHere()).rejects.toMatchObject({
+      code: "feature_instance_only",
+    });
     await patchInstanceFeatures(
       [{ key: "feature.import", locked: false }],
       actor,
     );
-    await patchWorkspaceFeatures(
-      workspace.id,
-      [{ key: "feature.import", enabled: false }],
-      actor,
-    );
-    expect(
-      row(await listWorkspaceFeatures(workspace.id), "feature.import"),
-    ).toMatchObject({ enabled: false, source: "workspace" });
+    await expect(turnOffHere()).rejects.toMatchObject({
+      code: "feature_instance_only",
+    });
   });
 
   it("answers a stale expectedVersion with a version conflict", async () => {
