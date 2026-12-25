@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { formatSubmissionReference } from "@taskdesk/domain";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
@@ -96,8 +97,57 @@ async function busyInbox() {
       .where(eq(schema.personTable.userId, user.id)),
     "person",
   );
-  await db.insert(schema.notificationTable).values(
-    Array.from({ length: NOTIFICATIONS }, (_, index) => {
+  const requestType = requireRow(
+    await db
+      .insert(schema.requestTypeTable)
+      .values({
+        workspaceId: workspace.id,
+        key: `inbox-speed-${randomUUID()}`,
+        name: "Speed check request",
+        group: "General",
+        workItemTypeId: type.id,
+        formSchema: { fields: [] },
+        published: true,
+        customerVisible: true,
+      })
+      .returning(),
+    "request type",
+  );
+  const requestTypeVersion = requireRow(
+    await db
+      .insert(schema.requestTypeVersionTable)
+      .values({
+        workspaceId: workspace.id,
+        requestTypeId: requestType.id,
+        number: 1,
+        formSchema: { fields: [] },
+        workItemTypeId: type.id,
+      })
+      .returning(),
+    "request type version",
+  );
+  const submission = requireRow(
+    await db
+      .insert(schema.submissionTable)
+      .values({
+        organisationId: workspace.organisationId,
+        requesterId: person.id,
+        requestTypeId: requestType.id,
+        requestTypeVersionId: requestTypeVersion.id,
+        formData: {},
+        state: "accepted",
+        submittedAt: new Date(),
+        customerVisibility: "organisation",
+      })
+      .returning({
+        id: schema.submissionTable.id,
+        number: schema.submissionTable.number,
+      }),
+    "submission",
+  );
+  const expectedSubmissionRef = formatSubmissionReference(submission.number);
+  await db.insert(schema.notificationTable).values([
+    ...Array.from({ length: NOTIFICATIONS - 1 }, (_, index) => {
       const { kind, resourceType } = requireRow(
         [KINDS[index % KINDS.length]],
         "notification kind",
@@ -116,17 +166,30 @@ async function busyInbox() {
         createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)),
       };
     }),
-  );
+    // Newest row on page 1 so submission-link enrichment is always exercised.
+    {
+      userId: user.id,
+      personId: person.id,
+      type: "submission_replied",
+      kind: "submission.replied",
+      eventData: { kind: "submission.replied" },
+      title: "Customer replied",
+      resourceType: "submission",
+      resourceId: submission.id,
+      isRead: false,
+      createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, NOTIFICATIONS)),
+    },
+  ]);
   // The planner only makes its real choices, JIT included, once it knows the table sizes.
   await db.execute(sql`ANALYZE`);
-  return user;
+  return { user, expectedSubmissionRef };
 }
 
 beforeEach(async () => resetTestDatabase());
 
 describe("notification inbox speed", () => {
   it("reads a busy inbox within the limit", async () => {
-    const user = await busyInbox();
+    const { user, expectedSubmissionRef } = await busyInbox();
     const read = async () => {
       const startedAt = performance.now();
       const page = await getNotificationInbox({
@@ -143,6 +206,14 @@ describe("notification inbox speed", () => {
     for (const { page } of runs) {
       expect(page.data).toHaveLength(25);
       expect(page.unreadCount).toBe(NOTIFICATIONS);
+      expect(
+        page.data.some(
+          (item) =>
+            item.resourceType === "submission" &&
+            (item.eventData as { submissionRef?: string } | null)
+              ?.submissionRef === expectedSubmissionRef,
+        ),
+      ).toBe(true);
     }
     // The middle of three, so one pause on a shared machine does not decide the result.
     const times = runs.map((run) => run.ms).sort((a, b) => a - b);

@@ -3945,3 +3945,5 @@ Three independent audits compared the recorded decisions with the code. Thomas a
 | Merging | Older notes gave standing approval | Thomas approves each merge. Earlier standing approvals have ended | Same reason |
 
 **Kept after review:** only instance administrators create workspaces; sign-up is by invitation; customers see only granted projects; roles are set per workspace; deletions wait for approval and can be restored for 30 days; imports send no notifications.
+
+**Accepted follow-ups (25 Dec 2026, `#1538`):** the public reply composer continues to follow requester/sharing (live portal-reach gating is on the roadmap); caller-driven records-API import runs stay `Running` while `feature.import` is off until re-enabled; service-calendar usage continues to return aggregate SLA reference counts behind the existing permission check to explain deletion guards; Plane discovery checks the import switch per project. High-risk and large PRs now require dual independent review by Codex Sol (`gpt-6.2-sol`, high) and Claude Opus (`claude-opus-5-6-high` via Devin, `claude-opus-5-5` fallback).
