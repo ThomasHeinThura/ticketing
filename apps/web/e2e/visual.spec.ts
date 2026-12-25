@@ -7181,6 +7181,23 @@ test("work-item detail screen @visual", async ({ page }) => {
 
 test("account security enrollment-ready screen @visual", async ({ page }) => {
   await installAuthenticatedFixture(page);
+  // An account with no password proves itself with a method it has before it adds one.
+  await page.route("**/api/me/security/factors*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        enabled: false,
+        required: false,
+        hasLocalPassword: false,
+        localPasswordEnabled: false,
+        passwordRequiredForEnrollment: false,
+        policyMode: "optional",
+        availableMethods: ["email_otp"],
+        stepUpRequired: true,
+      }),
+    }),
+  );
   await page.goto("/dashboard/settings/account/security");
   await expect(
     page.getByText("Set up an authenticator factor", { exact: true }),
