@@ -58,6 +58,7 @@ const run = z.object({
   version: z.number().int().positive(),
   nextCursor: z.string().nullable(),
   lastCommittedChunk: z.number().int().min(-1),
+  finishEligible: z.boolean().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });

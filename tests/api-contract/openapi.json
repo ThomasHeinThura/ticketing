@@ -100760,6 +100760,9 @@
                       "type": "integer",
                       "minimum": -1
                     },
+                    "finishEligible": {
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
@@ -101031,6 +101034,9 @@
                             "type": "integer",
                             "minimum": -1
                           },
+                          "finishEligible": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -101229,6 +101235,9 @@
                     "lastCommittedChunk": {
                       "type": "integer",
                       "minimum": -1
+                    },
+                    "finishEligible": {
+                      "type": "boolean"
                     },
                     "createdAt": {
                       "type": "string",
@@ -102595,6 +102604,9 @@
                       "type": "integer",
                       "minimum": -1
                     },
+                    "finishEligible": {
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
@@ -103502,6 +103514,14 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "properties": {
+                    "workerAlive": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "workerAlive"
+                  ],
                   "additionalProperties": {}
                 }
               }

@@ -85,6 +85,23 @@ afterEach(() => {
 });
 
 describe("legacy task notification (never opens an old task URL)", () => {
+  it("opens instance health from an operator anomaly", async () => {
+    mocks.notifications = [
+      {
+        ...base,
+        id: "anomaly",
+        type: "operator_anomaly",
+        resourceType: "instance",
+        resourceId: "singleton",
+        eventData: { rule: "stale_import" },
+      },
+    ];
+    const menu = await openMenu();
+    fireEvent.click(
+      within(menu).getByText("notifications:events.operator_anomaly.title"),
+    );
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/god-mode" });
+  });
   it("is recognised only for a task resource with no canonical work item key", () => {
     expect(isLegacyTaskNotification({ resourceType: "task" })).toBe(true);
     expect(

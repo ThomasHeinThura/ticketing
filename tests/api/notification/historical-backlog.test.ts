@@ -29,7 +29,7 @@ describe("historical immediate-email backlog suppression", () => {
     mocks.execute.mockResolvedValue({
       rows: [{ id: "delivery-1" }, { id: "delivery-2" }],
     });
-    mocks.appendAuditLog.mockResolvedValue({});
+    mocks.appendAuditLog.mockResolvedValue({ id: "audit-1" });
     mocks.transaction.mockImplementation(async (callback) =>
       callback({ execute: mocks.execute }),
     );
@@ -43,11 +43,24 @@ describe("historical immediate-email backlog suppression", () => {
       { ...input, cutoff: "2026-02-30T00:00:00Z" },
       { ...input, actorId: "" },
       { ...input, reason: "" },
+      { ...input, eventKind: "work_item.commented" },
     ])
       await expect(
         suppressHistoricalImmediateEmailBacklog(bad),
       ).rejects.toThrow(TypeError);
     expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("accepts a newly enabled parity event or all eligible event kinds", async () => {
+    await suppressHistoricalImmediateEmailBacklog({
+      ...input,
+      eventKind: "sla.breached",
+    });
+    await suppressHistoricalImmediateEmailBacklog({
+      ...input,
+      eventKind: null,
+    });
+    expect(mocks.transaction).toHaveBeenCalledTimes(2);
   });
 
   it("updates only manifest IDs through the verified pending non-digest predicate and audits them", async () => {
@@ -56,6 +69,8 @@ describe("historical immediate-email backlog suppression", () => {
     ).resolves.toEqual({
       suppressed: 2,
       deliveryIds: ["delivery-1", "delivery-2"],
+      auditId: "audit-1",
+      auditIds: ["audit-1"],
     });
     expect(mocks.transaction).toHaveBeenCalledOnce();
     expect(mocks.execute).toHaveBeenCalledOnce();

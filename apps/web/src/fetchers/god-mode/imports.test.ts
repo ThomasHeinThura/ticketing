@@ -14,6 +14,7 @@ import {
   createImportSource,
   discoverImportRun,
   executeImportRun,
+  finishImportRun,
   getImportDryRun,
   getImportLosses,
   getImportReport,
@@ -44,6 +45,16 @@ beforeEach(() => {
 });
 
 describe("God Mode imports fetchers", () => {
+  it("finishes a run with its version and idempotency key", async () => {
+    await finishImportRun("run-1", 4, "finish-key");
+    const request = lastCall();
+    expect(request.url.endsWith("/api/imports/run-1/finish")).toBe(true);
+    expect(request.init.method).toBe("POST");
+    expect(request.init.headers?.["Idempotency-Key"]).toBe("finish-key");
+    expect(JSON.parse(request.init.body ?? "null")).toEqual({
+      expectedVersion: 4,
+    });
+  });
   it("lists persisted run history with workspace and opaque page cursor", async () => {
     const page = { runs: [], nextCursor: "run-2" };
     mocks.apiFetch.mockResolvedValue(ok(page));

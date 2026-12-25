@@ -9,6 +9,7 @@ import {
   importSourceConnectionTable,
 } from "../../database/schema-imports";
 import { decryptSecret } from "../../notification-preferences/secrets";
+import { isJobLeaseLive } from "../../scheduler/repository";
 import type { ImportActor } from "../access";
 import type { AdapterConnection } from "./adapter";
 import type { MappingDocument, MappingEntry } from "./mapping";
@@ -19,6 +20,13 @@ export const CONNECTION = importSourceConnectionTable;
 export const MAPPING_PROFILE_NAME = "engine";
 /** Runs whose total writes exceed this need one run-level approval (D2). */
 export const RUN_APPROVAL_THRESHOLD = 50;
+
+export function engineWorkerAlive(
+  tx: Transaction,
+  runId: string,
+): Promise<boolean> {
+  return isJobLeaseLive(`import-run:${runId}`, tx);
+}
 
 export type EngineRun = typeof RUN.$inferSelect & {
   projectId: string;

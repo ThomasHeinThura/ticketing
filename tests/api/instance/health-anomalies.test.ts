@@ -118,6 +118,39 @@ function healthyState(now: number): FakeStoreState {
   };
 }
 
+it("renews an open incident on each sample without renewing after resolution", async () => {
+  const state = healthyState(Date.now());
+  state.immediate.pendingCount = 1;
+  const renew = vi.fn();
+  const events: OperatorAnomalyEventInput[] = [];
+  const monitor = createOperatorAnomalyMonitor({
+    store: fakeStore(state),
+    emit: (event) => events.push(event),
+    setGauge: () => {},
+    onSinkFailure: () => {},
+    onIncidentOpenTick: renew,
+  });
+  await monitor.sample();
+  await monitor.sample();
+  expect(events).toContainEqual(
+    expect.objectContaining({ rule: "immediate_delivery", event: "opened" }),
+  );
+  expect(renew).toHaveBeenCalledWith(
+    "immediate_delivery",
+    expect.objectContaining({ availability: "unhealthy", count: 1 }),
+  );
+  state.immediate.pendingCount = 0;
+  await monitor.sample();
+  await monitor.sample();
+  const count = renew.mock.calls.filter(
+    ([rule]) => rule === "immediate_delivery",
+  ).length;
+  await monitor.sample();
+  expect(
+    renew.mock.calls.filter(([rule]) => rule === "immediate_delivery"),
+  ).toHaveLength(count);
+});
+
 function monitorFixture(state: FakeStoreState) {
   const events: OperatorAnomalyEventInput[] = [];
   const gauges: Array<{

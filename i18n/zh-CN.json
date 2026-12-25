@@ -2696,6 +2696,10 @@
 				"contentWithTask": "已开始为{{term_work_item_one}} {{taskTitle}} 计时",
 				"contentWithoutTask": "已开始为某个{{term_work_item_one}}计时"
 			},
+			"operator_anomaly": {
+				"title": "运行异常需要关注",
+				"content": "请查看实例健康状况页面了解详情。"
+			},
 			"mcp_oauth_refresh_reuse": {
 				"title": "已退出一个已连接的应用",
 				"content": "“{{clientName}}”的刷新令牌被使用了两次，因此其访问权限已被撤销。"
@@ -10688,6 +10692,14 @@
 		"rotateAllClose": "Close"
 	},
 	"godModeImports": {
+		"finish": {
+			"action": "Finish run",
+			"title": "Finish this import run?",
+			"description": "Confirm that the source stream is complete before finishing this run. No more records can be added to it.",
+			"conflict": "The run changed. Its latest state has been refreshed; review it before trying again.",
+			"changed": "This run changed after you opened this dialog. Close it, review the run, then confirm again.",
+			"error": "The run could not be finished. Try again."
+		},
 		"title": "Imports",
 		"description": "Review persisted MCP import runs and start a run for a workspace project.",
 		"historyTitle": "Import run history",
@@ -10891,6 +10903,8 @@
 				"sourceType": "Record type"
 			},
 			"execute": {
+				"stalledTitle": "Import worker stopped",
+				"stalledDescription": "The worker is no longer active. Resume the import to continue from the last committed chunk.",
 				"approvalDescription": "This import writes a large number of records, so it needs your explicit approval first. Review the pending action, approve it, then start the import.",
 				"approvalTitle": "Approval required",
 				"approved": "Approved. You can start the import.",
