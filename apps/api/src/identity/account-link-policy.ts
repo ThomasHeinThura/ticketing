@@ -15,5 +15,8 @@ export const accountLinkPolicies = {
   "GET /api/me/identity-links": ownSession,
   "POST /api/me/identity-links/{targetConnectionId}/start": ownSession,
   "GET /api/me/identity-links/intents/{intentId}": ownSession,
-  "POST /api/me/identity-links/intents/{intentId}/confirm": ownSession,
+  "POST /api/me/identity-links/intents/{intentId}/confirm": {
+    ...ownSession,
+    elevated: true,
+  },
 } as const satisfies PolicyMap;

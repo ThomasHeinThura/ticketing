@@ -19510,36 +19510,36 @@
 		},
 		"POST /api/me/identity-links/intents/{intentId}/confirm": {
 			"instance_admin": {
-				"inReach": "allow",
-				"outOfReach": "allow"
+				"inReach": "allow (step-up)",
+				"outOfReach": "allow (step-up)"
 			},
 			"owner": {
-				"inReach": "allow",
-				"outOfReach": "allow"
+				"inReach": "allow (step-up)",
+				"outOfReach": "allow (step-up)"
 			},
 			"admin": {
-				"inReach": "allow",
-				"outOfReach": "allow"
+				"inReach": "allow (step-up)",
+				"outOfReach": "allow (step-up)"
 			},
 			"manager": {
-				"inReach": "allow",
-				"outOfReach": "allow"
+				"inReach": "allow (step-up)",
+				"outOfReach": "allow (step-up)"
 			},
 			"lead": {
-				"inReach": "allow",
-				"outOfReach": "allow"
+				"inReach": "allow (step-up)",
+				"outOfReach": "allow (step-up)"
 			},
 			"member": {
-				"inReach": "allow",
-				"outOfReach": "allow"
+				"inReach": "allow (step-up)",
+				"outOfReach": "allow (step-up)"
 			},
 			"viewer": {
-				"inReach": "allow",
-				"outOfReach": "allow"
+				"inReach": "allow (step-up)",
+				"outOfReach": "allow (step-up)"
 			},
 			"customer": {
-				"inReach": "allow",
-				"outOfReach": "allow"
+				"inReach": "allow (step-up)",
+				"outOfReach": "allow (step-up)"
 			}
 		},
 		"POST /api/me/pending-actions/{id}/approve": {

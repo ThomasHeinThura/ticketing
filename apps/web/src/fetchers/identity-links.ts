@@ -97,10 +97,16 @@ export async function getIdentityLinkIntent(
 
 export async function confirmIdentityLink(
   intentId: string,
+  stepUpToken?: string,
 ): Promise<IdentityLinkConfirmation> {
   assertIntentId(intentId);
   return requestJson<IdentityLinkConfirmation>(
     `${IDENTITY_LINK_BASE}/intents/${encodeURIComponent(intentId)}/confirm`,
-    { method: "POST" },
+    {
+      method: "POST",
+      ...(stepUpToken
+        ? { headers: { "x-taskdesk-step-up-token": stepUpToken } }
+        : {}),
+    },
   );
 }

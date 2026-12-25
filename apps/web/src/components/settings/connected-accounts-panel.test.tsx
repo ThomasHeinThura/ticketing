@@ -15,12 +15,33 @@ const mocks = vi.hoisted(() => ({
   intent: vi.fn(),
   start: vi.fn(),
   confirm: vi.fn(),
+  stepUpRun: vi.fn(),
+  stepUpClearFailure: vi.fn(),
+  stepUpState: {
+    method: "password" as const,
+    setMethod: vi.fn(),
+    secret: "secret-1",
+    setSecret: vi.fn(),
+    busy: false,
+    failure: null as { kind: string; currentVersion: number | null } | null,
+    isPending: false,
+    availableMethods: ["password"] as string[],
+    stepUpRequired: true,
+    resendCooldown: 0,
+    resendCode: vi.fn(),
+    emailChallengeSent: false,
+    needsFactorEnrollment: false,
+    canRun: true,
+  },
 }));
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
+  useTranslation: (namespace?: string) => ({
     t: (key: string, options: Record<string, unknown> = {}) =>
-      translate(key, options),
+      translate(
+        key.includes(":") || !namespace ? key : `${namespace}:${key}`,
+        options,
+      ),
   }),
 }));
 
@@ -29,6 +50,14 @@ vi.mock("@/fetchers/identity-links", () => ({
   getIdentityLinkIntent: (...args: unknown[]) => mocks.intent(...args),
   startIdentityLink: (...args: unknown[]) => mocks.start(...args),
   confirmIdentityLink: (...args: unknown[]) => mocks.confirm(...args),
+}));
+
+vi.mock("@/hooks/use-step-up-action", () => ({
+  useStepUpAction: () => ({
+    ...mocks.stepUpState,
+    clearFailure: mocks.stepUpClearFailure,
+    run: (...args: unknown[]) => mocks.stepUpRun(...args),
+  }),
 }));
 
 import {
@@ -59,6 +88,18 @@ beforeEach(() => {
   mocks.intent.mockReset();
   mocks.start.mockReset();
   mocks.confirm.mockReset();
+  mocks.stepUpRun.mockReset();
+  mocks.stepUpClearFailure.mockReset();
+  mocks.stepUpState.busy = false;
+  mocks.stepUpState.failure = null;
+  mocks.stepUpState.canRun = true;
+  mocks.stepUpState.availableMethods = ["password"];
+  mocks.stepUpRun.mockImplementation(
+    async (_binding: unknown, execute: (token: string) => Promise<unknown>) => {
+      const value = await execute("step-up-token-1");
+      return { ok: true, value };
+    },
+  );
 });
 afterEach(cleanup);
 
@@ -160,8 +201,68 @@ describe("ConnectedAccountsPanel", () => {
       }),
     );
 
-    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(id));
+    await waitFor(() =>
+      expect(mocks.confirm).toHaveBeenCalledWith(id, "step-up-token-1"),
+    );
+    expect(mocks.stepUpRun).toHaveBeenCalledWith(
+      { operation: "identity_link_confirm", intentId: id },
+      expect.any(Function),
+      { writeErrors: "rethrow" },
+    );
     expect(onClearIntent).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables confirmation when step-up cannot run and keeps the dialog open on step-up failure", async () => {
+    mocks.list.mockResolvedValue({
+      source: { connectionId: "source", displayName: "Work SSO" },
+      targets: [],
+    });
+    mocks.intent.mockResolvedValue({
+      intentId: id,
+      sourceDisplayName: "Work SSO",
+      targetDisplayName: "Second SSO",
+      accountLabel: "alex@example.test",
+      displayName: "Alex Example",
+      expiresAt: "2026-10-26T12:00:00.000Z",
+    });
+    mocks.stepUpState.canRun = false;
+    mocks.stepUpState.failure = { kind: "step_up", currentVersion: null };
+    const { onClearIntent } = renderPanel(id);
+
+    const confirmButton = await screen.findByRole("button", {
+      name: translate("auth:accountSecurity.identityLinks.confirmButton"),
+    });
+    expect(confirmButton).toBeDisabled();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(onClearIntent).not.toHaveBeenCalled();
+  });
+
+  it("keeps the dialog open without calling confirm when step-up proof fails", async () => {
+    mocks.list.mockResolvedValue({
+      source: { connectionId: "source", displayName: "Work SSO" },
+      targets: [],
+    });
+    mocks.intent.mockResolvedValue({
+      intentId: id,
+      sourceDisplayName: "Work SSO",
+      targetDisplayName: "Second SSO",
+      accountLabel: "alex@example.test",
+      displayName: "Alex Example",
+      expiresAt: "2026-10-26T12:00:00.000Z",
+    });
+    mocks.stepUpRun.mockResolvedValue({ ok: false });
+    const { onClearIntent } = renderPanel(id);
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: translate("auth:accountSecurity.identityLinks.confirmButton"),
+      }),
+    );
+
+    await waitFor(() => expect(mocks.stepUpRun).toHaveBeenCalledTimes(1));
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(onClearIntent).not.toHaveBeenCalled();
   });
 
   it("cancel removes the intent without confirming", async () => {

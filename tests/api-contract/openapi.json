@@ -75974,6 +75974,33 @@
                       "operation"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "identity_link_confirm"
+                        ]
+                      },
+                      "intentId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "intentId"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               }
@@ -87877,6 +87904,204 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "identity_link_confirm"
+                        ]
+                      },
+                      "intentId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "password"
+                        ]
+                      },
+                      "password": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "intentId",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "password"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "identity_link_confirm"
+                        ]
+                      },
+                      "intentId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "totp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "intentId",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "identity_link_confirm"
+                        ]
+                      },
+                      "intentId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "backup_code"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "intentId",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "identity_link_confirm"
+                        ]
+                      },
+                      "intentId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "intentId",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "impersonation_start"
                         ]
                       },
@@ -89636,6 +89861,50 @@
                     "required": [
                       "kind",
                       "operation",
+                      "challengeId",
+                      "nonce",
+                      "method"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "identity_link_confirm"
+                        ]
+                      },
+                      "intentId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{43}$/u"
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "sso_prompt_login"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "intentId",
                       "challengeId",
                       "nonce",
                       "method"
@@ -106052,6 +106321,16 @@
             "required": true,
             "name": "intentId",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 43,
+              "maxLength": 43
+            },
+            "required": false,
+            "name": "x-taskdesk-step-up-token",
+            "in": "header"
           }
         ],
         "responses": {
@@ -106082,6 +106361,16 @@
           },
           "401": {
             "description": "An authenticated browser session is required",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Fresh verification is required or invalid",
             "content": {
               "text/plain": {
                 "schema": {

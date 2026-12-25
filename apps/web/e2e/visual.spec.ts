@@ -6885,17 +6885,28 @@ async function installAuthenticatedFixture(page: Page) {
       ];
     } else if (path.endsWith("/api/work-items/HELP-7")) body = workItem;
     else if (path.endsWith("/api/me/security/factors")) {
-      // An account with no password proves itself with a method it has before it adds one.
-      body = {
-        enabled: false,
-        required: false,
-        hasLocalPassword: false,
-        localPasswordEnabled: false,
-        passwordRequiredForEnrollment: false,
-        policyMode: "optional",
-        availableMethods: ["email_otp"],
-        stepUpRequired: true,
-      };
+      body =
+        url.search === "?operation=authenticator_enrollment"
+          ? {
+              enabled: false,
+              required: false,
+              hasLocalPassword: false,
+              localPasswordEnabled: false,
+              passwordRequiredForEnrollment: false,
+              policyMode: "optional",
+              availableMethods: ["email_otp"],
+              stepUpRequired: true,
+            }
+          : {
+              enabled: false,
+              required: false,
+              hasLocalPassword: false,
+              localPasswordEnabled: false,
+              passwordRequiredForEnrollment: false,
+              policyMode: "optional",
+              availableMethods: ["password"],
+              stepUpRequired: true,
+            };
     } else if (path.endsWith("/api/me/pending-actions")) {
       body = {
         data: [

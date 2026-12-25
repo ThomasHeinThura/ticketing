@@ -25,6 +25,7 @@ import {
 } from "./repository";
 import {
   AUTHENTICATOR_ENROLLMENT_OPERATION,
+  IDENTITY_LINK_CONFIRM_OPERATION,
   INITIAL_PASSWORD_SET_OPERATION,
 } from "./step-up-ext";
 import { runWithStepUp, stepUpTokenHeader } from "./step-up-spend";
@@ -160,7 +161,8 @@ const factorStatus = apiRouter()
           : operation === INITIAL_PASSWORD_SET_OPERATION
             ? !state.enabled && !hasLocalPassword && !state.required
             : operation === "auth_local_methods_update" ||
-                operation === "instance_features_update"
+                operation === "instance_features_update" ||
+                operation === IDENTITY_LINK_CONFIRM_OPERATION
               ? true
               : await isSecurityConfirmationRequired(
                   workspaceId

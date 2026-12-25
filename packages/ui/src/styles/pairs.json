@@ -100496,6 +100496,21 @@
         "chain": [
           "apps/web/src/components/god-mode/step-up-fields.tsx:FailureAlert",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/god-mode/step-up-fields.tsx:FailureAlert",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
@@ -100662,6 +100677,21 @@
           "apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/components/service-management/override-freeze-dialog.tsx:OverrideFreezeDialog",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
         "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
@@ -108141,6 +108171,21 @@
         "chain": [
           "apps/web/src/components/god-mode/step-up-fields.tsx:FailureAlert",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/god-mode/step-up-fields.tsx:FailureAlert",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
@@ -108307,6 +108352,21 @@
           "apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/components/service-management/override-freeze-dialog.tsx:OverrideFreezeDialog",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
         "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
@@ -121789,7 +121849,7 @@
       "apps/web/src/components/service-management/override-freeze-dialog.tsx::OverrideFreezeDialog::Dialog[0]/DialogContent[0]/form[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/service-management/releases-list.tsx::CreateReleaseDialog::Dialog[0]/DialogContent[0]/form[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/service-management/service-detail.tsx::DependenciesDialog::Dialog[0]/DialogContent[0]/form[0]/div[0]/p[0]::text-muted-foreground#0",
-      "apps/web/src/components/settings/connected-accounts-panel.tsx::ConnectedAccountsPanel::Card[0]/Dialog[0]/DialogContent[0]/p[0]::text-muted-foreground#0",
+      "apps/web/src/components/settings/connected-accounts-panel.tsx::ConfirmIdentityLinkDialogContent::DialogContent[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/settings/create-api-key-dialog.tsx::CreateApiKeyDialog::Dialog[0]/DialogContent[0]/Form[0]/form[0]/div[0]/ScrollArea[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/settings/create-api-key-dialog.tsx::CreateApiKeyDialog::Dialog[0]/DialogContent[0]/Form[0]/form[0]/div[0]/ScrollArea[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
       "apps/web/src/components/settings/create-service-key-dialog.tsx::CreateServiceKeyDialog::Dialog[0]/DialogContent[0]/form[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -122684,6 +122744,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
@@ -122816,6 +122887,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
@@ -122948,6 +123030,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
@@ -123070,6 +123163,17 @@
         "category": "body",
         "chain": [
           "apps/web/src/components/service-management/override-freeze-dialog.tsx:OverrideFreezeDialog",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
         "id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
@@ -124490,11 +124594,11 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
-          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConnectedAccountsPanel",
-          "jsx:Card[0]/Dialog[0]/DialogContent[0]/p[0]",
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
+          "jsx:DialogContent[0]/div[0]/p[0]",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup>bg-popover"
         ],
-        "id": "apps/web/src/components/settings/connected-accounts-panel.tsx::ConnectedAccountsPanel::Card[0]/Dialog[0]/DialogContent[0]/p[0]::text-muted-foreground#0",
+        "id": "apps/web/src/components/settings/connected-accounts-panel.tsx::ConfirmIdentityLinkDialogContent::DialogContent[0]/div[0]/p[0]::text-muted-foreground#0",
         "surfaceContext": "imported-opaque-wrapper",
         "usage": "apps/web/src/components/settings/connected-accounts-panel.tsx"
       },
@@ -127570,7 +127674,7 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
-          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConnectedAccountsPanel",
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
         "id": "packages/ui/src/components/dialog.tsx::DialogDescription::DialogPrimitive.Description[0]::text-muted-foreground#0",
@@ -128370,7 +128474,7 @@
       "apps/web/src/components/service-management/override-freeze-dialog.tsx::OverrideFreezeDialog::Dialog[0]/DialogContent[0]/form[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/service-management/releases-list.tsx::CreateReleaseDialog::Dialog[0]/DialogContent[0]/form[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/service-management/service-detail.tsx::DependenciesDialog::Dialog[0]/DialogContent[0]/form[0]/div[0]/p[0]::text-muted-foreground#0",
-      "apps/web/src/components/settings/connected-accounts-panel.tsx::ConnectedAccountsPanel::Card[0]/Dialog[0]/DialogContent[0]/p[0]::text-muted-foreground#0",
+      "apps/web/src/components/settings/connected-accounts-panel.tsx::ConfirmIdentityLinkDialogContent::DialogContent[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/settings/create-api-key-dialog.tsx::CreateApiKeyDialog::Dialog[0]/DialogContent[0]/Form[0]/form[0]/div[0]/ScrollArea[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/settings/create-api-key-dialog.tsx::CreateApiKeyDialog::Dialog[0]/DialogContent[0]/Form[0]/form[0]/div[0]/ScrollArea[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
       "apps/web/src/components/settings/create-service-key-dialog.tsx::CreateServiceKeyDialog::Dialog[0]/DialogContent[0]/form[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -129265,6 +129369,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
@@ -129397,6 +129512,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
@@ -129529,6 +129655,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
@@ -129651,6 +129788,17 @@
         "category": "body",
         "chain": [
           "apps/web/src/components/service-management/override-freeze-dialog.tsx:OverrideFreezeDialog",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
         "id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
@@ -131071,11 +131219,11 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
-          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConnectedAccountsPanel",
-          "jsx:Card[0]/Dialog[0]/DialogContent[0]/p[0]",
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
+          "jsx:DialogContent[0]/div[0]/p[0]",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup>bg-popover"
         ],
-        "id": "apps/web/src/components/settings/connected-accounts-panel.tsx::ConnectedAccountsPanel::Card[0]/Dialog[0]/DialogContent[0]/p[0]::text-muted-foreground#0",
+        "id": "apps/web/src/components/settings/connected-accounts-panel.tsx::ConfirmIdentityLinkDialogContent::DialogContent[0]/div[0]/p[0]::text-muted-foreground#0",
         "surfaceContext": "imported-opaque-wrapper",
         "usage": "apps/web/src/components/settings/connected-accounts-panel.tsx"
       },
@@ -134175,7 +134323,7 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
-          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConnectedAccountsPanel",
+          "apps/web/src/components/settings/connected-accounts-panel.tsx:ConfirmIdentityLinkDialogContent",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
         "id": "packages/ui/src/components/dialog.tsx::DialogDescription::DialogPrimitive.Description[0]::text-muted-foreground#0",

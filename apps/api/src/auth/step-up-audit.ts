@@ -37,7 +37,8 @@ export type StepUpOperation =
   | "notification_provider_save"
   | "mcp_oauth_write_consent"
   | "authenticator_enrollment"
-  | "initial_password_set";
+  | "initial_password_set"
+  | "identity_link_confirm";
 
 export type StepUpAuditAction =
   | "auth.step_up_issued"
@@ -88,6 +89,8 @@ export const STEP_UP_OPERATION_ROUTES: Record<StepUpOperation, string> = {
   mcp_oauth_write_consent: "POST /api/oauth/consent/{id}",
   authenticator_enrollment: "POST /api/auth/two-factor/enable",
   initial_password_set: "POST /api/me/security/password",
+  identity_link_confirm:
+    "POST /api/me/identity-links/intents/{intentId}/confirm",
 };
 
 /**

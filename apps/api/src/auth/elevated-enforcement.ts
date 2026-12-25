@@ -183,6 +183,12 @@ export const ELEVATED_ENFORCEMENT: Record<string, ElevatedEnforcement> = {
     handler: "auth/factor-status-api.ts",
     consumer: "runWithStepUp",
   },
+  "POST /api/me/identity-links/intents/{intentId}/confirm": {
+    kind: "operation",
+    operation: "identity_link_confirm",
+    handler: "identity/account-link.ts",
+    consumer: "runWithStepUp",
+  },
   "DELETE /api/instance/identity-connections/{id}": {
     kind: "pending_action",
     handler: "pending-action/identity-connection-deletion-target.ts",

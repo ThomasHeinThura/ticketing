@@ -167,7 +167,8 @@ export type IdentityOperationBinding =
       capabilities: string[];
     }
   | { operation: "authenticator_enrollment" }
-  | { operation: "initial_password_set" };
+  | { operation: "initial_password_set" }
+  | { operation: "identity_link_confirm"; intentId: string };
 
 export type IdentityStepUpFactor = {
   method: StepUpMethod;

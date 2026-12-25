@@ -194,4 +194,39 @@ describe("elevated enforcement", () => {
     for (const operation of EXT_OPERATIONS)
       expect(STEP_UP_OPERATION_ROUTES, operation).toHaveProperty(operation);
   });
+
+  it("requires every self-account credential or proof-method write route to spend a proof or declare a written exemption", () => {
+    const CREDENTIAL_MUTATION_EXEMPTIONS: Record<string, string> = {
+      "POST /api/me/identity-links/{targetConnectionId}/start":
+        "Only starts an OIDC redirect and writes no external identity or credential; confirmation spends identity_link_confirm.",
+      "POST /api/auth/two-factor/verify-totp":
+        "Verifies a pending second-factor challenge issued by sign-in or an already proof-gated enrollment request.",
+      "POST /api/auth/two-factor/verify-backup-code":
+        "Verifies a pending second-factor challenge using a single-use recovery code issued by sign-in.",
+    };
+    const selfMutationPattern =
+      /^(POST|PUT|PATCH) \/api\/(me\/security|me\/identity-links|auth\/two-factor)(\/|$)/u;
+    const routes = registry.entries.filter((entry) =>
+      selfMutationPattern.test(entry.routeKey),
+    );
+    expect(routes.length).toBeGreaterThan(0);
+    for (const entry of routes) {
+      const route = entry.routeKey;
+      const exemption = CREDENTIAL_MUTATION_EXEMPTIONS[route];
+      if (exemption) {
+        expect(exemption.length, route).toBeGreaterThan(40);
+        continue;
+      }
+      expect(
+        entry.policy.elevated,
+        `${route} must declare elevated: true`,
+      ).toBe(true);
+      const enforcement = ELEVATED_ENFORCEMENT[route];
+      expect(
+        enforcement,
+        `${route} must have elevated enforcement`,
+      ).toBeDefined();
+      expect(enforcement?.kind, route).not.toBe("exempt");
+    }
+  });
 });

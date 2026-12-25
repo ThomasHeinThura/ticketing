@@ -123,6 +123,9 @@ export const AUTHENTICATOR_ENROLLMENT_ROUTE =
 export const INITIAL_PASSWORD_SET_OPERATION = "initial_password_set" as const;
 export const INITIAL_PASSWORD_SET_ROUTE =
   "POST /api/me/security/password" as const;
+export const IDENTITY_LINK_CONFIRM_OPERATION = "identity_link_confirm" as const;
+export const IDENTITY_LINK_CONFIRM_ROUTE =
+  "POST /api/me/identity-links/intents/{intentId}/confirm" as const;
 export const CHANGE_FREEZE_OVERRIDE_REASON_MIN = 12;
 export const CHANGE_FREEZE_OVERRIDE_REASON_MAX = 500;
 
@@ -223,6 +226,9 @@ const shapes = {
   },
   [AUTHENTICATOR_ENROLLMENT_OPERATION]: {},
   [INITIAL_PASSWORD_SET_OPERATION]: {},
+  [IDENTITY_LINK_CONFIRM_OPERATION]: {
+    intentId: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
+  },
 } as const;
 
 export type ExtOperation = keyof typeof shapes;
@@ -322,7 +328,8 @@ export type ExtInput =
       capabilities: string[];
     }
   | { operation: typeof AUTHENTICATOR_ENROLLMENT_OPERATION }
-  | { operation: typeof INITIAL_PASSWORD_SET_OPERATION };
+  | { operation: typeof INITIAL_PASSWORD_SET_OPERATION }
+  | { operation: typeof IDENTITY_LINK_CONFIRM_OPERATION; intentId: string };
 
 const sortedUnique = (values: readonly string[]) => [...new Set(values)].sort();
 
@@ -710,6 +717,17 @@ function binding(input: ExtInput): {
           {},
         ),
       };
+    case IDENTITY_LINK_CONFIRM_OPERATION:
+      return {
+        operation: input.operation,
+        route: IDENTITY_LINK_CONFIRM_ROUTE,
+        body: canonicalOperationBody(
+          input.operation,
+          IDENTITY_LINK_CONFIRM_ROUTE,
+          1,
+          { intentId: input.intentId },
+        ),
+      };
     case INSTANCE_FEATURES_UPDATE_OPERATION:
       return {
         operation: input.operation,
@@ -872,7 +890,8 @@ export async function extAuthority(
     return mayConsentTo(userId, input.capabilities, executor);
   if (
     input.operation === AUTHENTICATOR_ENROLLMENT_OPERATION ||
-    input.operation === INITIAL_PASSWORD_SET_OPERATION
+    input.operation === INITIAL_PASSWORD_SET_OPERATION ||
+    input.operation === IDENTITY_LINK_CONFIRM_OPERATION
   )
     return true;
   try {
