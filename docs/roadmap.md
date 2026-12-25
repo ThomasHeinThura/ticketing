@@ -1,16 +1,14 @@
 # Roadmap — linear backlog
 
-**Current (25 Dec 2026).** `main` is at `c8ceb650b`: the seven `v2.1.0` PRs (`#1530`–`#1536`) plus the release-audit fixes (`#1537`). `v2.1.0` is not tagged yet.
+**Current (25 Dec 2026).** **`v2.1.0` is released and deployed** from `4477151d1` (Release run `51800159924`, signed multi-arch digest `sha256:d1fe081c4046072749d4c87194aef1531da72b4b1208ccb80370f6cd2339d95d`). It includes `#1530`–`#1537` and the three approved 24 Dec decision PRs ([decisions](technical/design-and-decisions.md#decisions-2026-12-24), [audit report](archive/reports/decision-audit-2026-12-24.md)):
 
-Before the tag, three pull requests bring in the changes Thomas approved on 24 Dec ([decisions](technical/design-and-decisions.md#decisions-2026-12-24), [audit report](archive/reports/decision-audit-2026-12-24.md)):
+| PR | Branch | Change |
+| --- | --- | --- |
+| `#1538` (`c556ec585`) | `fix/v2.1.0-decision-changes` | Calendars without SLA, private milestones, a working import switch, public replies on shared tickets, no signature bypass, the inbox speed test, and corrected documents |
+| `#1539` (`e80def0fc`) | `fix/step-up-default-on` | Identity confirmation on and locked by default, with a protected switch (migration `0268`) |
+| `#1540` (`4477151d1`) | `fix/mcp-invite-approval` | A person approves before an AI assistant adds or invites anyone |
 
-| Branch | Change |
-| --- | --- |
-| `fix/v2.1.0-decision-changes` | Calendars without SLA, private milestones, a working import switch, public replies on shared tickets, no signature bypass, the inbox speed test, and corrected documents |
-| `fix/step-up-default-on` | Identity confirmation on and locked by default, with a protected switch |
-| `fix/mcp-invite-approval` | A person approves before an AI assistant adds or invites anyone |
-
-Then: tag `v2.1.0`, verify the signed image, run the full browser suite on Local SIT, rehearse the upgrade on a restored copy, then UAT and Production. Thomas approves each deployment.
+Local SIT `pnpm test:release` passed, Technexus UAT passed `125/125` smoke plus `26/26` browser/security/isolation checks and live Entra/SMTP verification, and Production upgraded to the exact same signed digest after a verified maintenance backup, off-server copy, and isolated upgrade rehearsal (post-upgrade read-only checks `17/17`). See [status](status.md) for the summary.
 
 The merged PRs are:
 - PR 1 `#1530` (`266a09196`): P0 email notification parity and audited backlog fence; import `finish` lifecycle and date validation; HTTP attribution split; WebSocket reconnect and limit fixes; CSP diagnostics; and God Mode Health 6 anomaly detectors with loop-free structured alerting.

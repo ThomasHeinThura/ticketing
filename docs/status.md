@@ -1,16 +1,17 @@
 # Current status
 
-**Current (25 Dec 2026).** `main` is at `c8ceb650b`: the seven `v2.1.0` PRs (`#1530`–`#1536`) plus the release-audit fixes (`#1537`). `v2.1.0` is not tagged yet.
+**Current (25 Dec 2026).** **`v2.1.0` is released and deployed** from `4477151d1` (Release run `51800159924`, signed multi-arch digest `sha256:d1fe081c4046072749d4c87194aef1531da72b4b1208ccb80370f6cd2339d95d`, `cosign verify` and `gh attestation verify` passed). It includes the seven `v2.1.0` PRs (`#1530`–`#1536`), the release-audit fixes (`#1537`), and the three approved 24 Dec decision PRs ([decisions](technical/design-and-decisions.md#decisions-2026-12-24), [audit report](archive/reports/decision-audit-2026-12-24.md)):
 
-Before the tag, three pull requests bring in the changes Thomas approved on 24 Dec ([decisions](technical/design-and-decisions.md#decisions-2026-12-24), [audit report](archive/reports/decision-audit-2026-12-24.md)):
+| PR | Branch | Change |
+| --- | --- | --- |
+| `#1538` (`c556ec585`) | `fix/v2.1.0-decision-changes` | Calendars without SLA, private milestones, a working import switch, public replies on shared tickets, no signature bypass, the inbox speed test, and corrected documents |
+| `#1539` (`e80def0fc`) | `fix/step-up-default-on` | Identity confirmation on and locked by default, with a protected switch (migration `0268`) |
+| `#1540` (`4477151d1`) | `fix/mcp-invite-approval` | A person approves before an AI assistant adds or invites anyone |
 
-| Branch | Change |
-| --- | --- |
-| `fix/v2.1.0-decision-changes` | Calendars without SLA, private milestones, a working import switch, public replies on shared tickets, no signature bypass, the inbox speed test, and corrected documents |
-| `fix/step-up-default-on` | Identity confirmation on and locked by default, with a protected switch |
-| `fix/mcp-invite-approval` | A person approves before an AI assistant adds or invites anyone |
-
-Then: tag `v2.1.0`, verify the signed image, run the full browser suite on Local SIT, rehearse the upgrade on a restored copy, then UAT and Production. Thomas approves each deployment.
+Verification completed before and after release:
+- **Local SIT (`deploy/compose.testing.yml`):** `pnpm test:release` passed (`101/101` release smoke, `11/11` persisted `e2e-sit/release-*` journeys / `19/19` tests, `18/18` permission test files / `138/138` tests).
+- **Technexus UAT:** Upgraded to signed `v2.1.0` (`sha256:d1fe081c4046072749d4c87194aef1531da72b4b1208ccb80370f6cd2339d95d`); `release-smoke.mjs` passed `125/125`, browser/security/isolation checks passed `26/26` (desktop/mobile light/dark, `feature.security_confirmation` default-on locked, unproved `PATCH` refused `403 step_up_required`, portal `/api/me/identity-links` `404`), and live Microsoft Entra ID and SMTP sign-in passed.
+- **Production:** Upgraded to the same signed `v2.1.0` digest after a verified maintenance backup, verified off-server copy, and isolated local upgrade rehearsal on the restored copy; migrations `0266`–`0268` succeeded cleanly and read-only HTTP/security-header/Chromium checks passed `17/17`.
 
 The merged PRs are:
 - PR 1 `#1530` (`266a09196`): P0 email notification parity and audited backlog fence; import `finish` lifecycle and date validation; HTTP attribution split; WebSocket reconnect and limit fixes; CSP diagnostics; and God Mode Health 6 anomaly detectors with loop-free structured alerting.
