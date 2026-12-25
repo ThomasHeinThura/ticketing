@@ -855,10 +855,10 @@ login.
 Each entry is a link to where the file lives, never a copy, with a type (`contract`, `sow`,
 `design`, `handover`, `other`) and an optional description. Customer visibility is off by
 default; customer-visible entries appear on the portal's Project Details. Pages are staff-only
-and never appear in the portal; a page added to Documents is staff-only by default, and the
-Documents dialog warns before a link to a Page is made customer-visible, because the portal
-cannot open it yet (the 3 Nov decision allows sharing a page that way; open for Thomas). Uploaded
-attachments as entries are a follow-up (the `attachment` single-parent rule must change first).
+and never appear in the portal (`PG-2`); a page added to Documents stays staff-only, because a
+link to a Page cannot be made customer-visible, and the portal leaves out an older entry that
+was. Uploaded attachments as entries are a follow-up (the `attachment` single-parent rule must
+change first).
 
 <a id="projects-and-engagements-behaviour"></a>
 ### Behaviour

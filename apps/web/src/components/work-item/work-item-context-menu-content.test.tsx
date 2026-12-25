@@ -202,6 +202,7 @@ function row(): WorkItemDetailRow {
     assigneeName: null,
     requesterId: null,
     requesterName: null,
+    customerCanRead: false,
     parentId: null,
     customerVisibility: "private",
     archivedAt: null,
