@@ -7,7 +7,8 @@ import { sweepRunningSetupJobs } from "../imports/engine/setup-job";
 export { IMPORT_RUN_JOB };
 
 /**
- * `import-run` (background-jobs.md): on demand, per-run lease `import-run:<run id>` of 1 h.
+ * `import-run` (background-jobs.md): on demand, per-run lease `import-run:<run id>` of 60 s,
+ * renewed every 10 s while the worker runs.
  * `/execute` and `/resume` start a single run directly (resume also re-kicks a run left `running`).
  * The registered sweep handler is not clock-fired: there is no automatic restart recovery. The
  * runner executes AS the administrator who executed (or last resumed) the run and pauses it (never

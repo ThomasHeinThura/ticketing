@@ -1,6 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import { claimJobLease, ownsJobLease, releaseJobLease } from "./repository";
+import type { Executor } from "../database/executor";
+import {
+  claimJobLease,
+  lockJobLease,
+  ownsJobLease,
+  releaseJobLease,
+  renewJobLease,
+} from "./repository";
 
 const INSTANCE_ID = randomUUID();
 
@@ -18,6 +25,7 @@ export type JobExecutionReservation = {
   runId: string;
   runnerId: string;
   leaseOwner?: string;
+  leaseTtl?: string;
   onLeaseClaimed?: (leaseOwner: string) => void;
   onLeaseReleased?: () => Promise<void> | void;
   onLeaseHeldElsewhere?: () => void;
@@ -46,6 +54,24 @@ export async function assertJobExecutionOwned(): Promise<void> {
   ) {
     throw new JobExecutionReservationLostError();
   }
+}
+
+/**
+ * Fences a write transaction against takeover: locks this worker's lease row until `tx` ends.
+ * The renewal timer waits on that lock, so call the returned function before a long write commits
+ * to push the expiry out. No-op outside a leased reservation.
+ */
+export async function holdJobExecutionLease(
+  tx: Executor,
+): Promise<() => Promise<void>> {
+  const reservation = executionContext.getStore();
+  if (!reservation?.leaseOwner) return async () => {};
+  const { jobName, leaseOwner, leaseTtl } = reservation;
+  if (!(await lockJobLease(jobName, leaseOwner, tx)))
+    throw new JobExecutionReservationLostError();
+  return async () => {
+    if (leaseTtl) await renewJobLease(jobName, leaseOwner, leaseTtl, tx);
+  };
 }
 
 /**
@@ -79,6 +105,7 @@ export async function withJobLease<T>(
   run: () => Promise<T>,
   whenHeldElsewhere: () => T,
   leaseMs: number = DEFAULT_LEASE_MS,
+  renewEveryMs?: number,
 ): Promise<T> {
   const ttl = `${leaseMs} milliseconds`;
 
@@ -89,28 +116,57 @@ export async function withJobLease<T>(
     return run();
   }
 
-  const claimed = await claimJobLease(name, INSTANCE_ID, ttl);
+  const leaseOwner = renewEveryMs ? randomUUID() : INSTANCE_ID;
+  const claimed = await claimJobLease(name, leaseOwner, ttl);
 
   if (!claimed) {
     if (isJobLease) current.onLeaseHeldElsewhere?.();
     return whenHeldElsewhere();
   }
 
-  if (isJobLease) current.onLeaseClaimed?.(INSTANCE_ID);
+  if (isJobLease) current.onLeaseClaimed?.(leaseOwner);
+  let lost = false;
+  let renewal: Promise<void> | undefined;
+  const timer = renewEveryMs
+    ? setInterval(() => {
+        if (renewal || lost) return;
+        renewal = renewJobLease(name, leaseOwner, ttl)
+          .then((renewed) => {
+            if (!renewed) lost = true;
+          })
+          // A failed renewal proves nothing about ownership: the next tick retries, and
+          // `ownsJobLease` still fences a lease that really expired or was taken over.
+          .catch(() => {})
+          .finally(() => {
+            renewal = undefined;
+          });
+      }, renewEveryMs)
+    : undefined;
+  timer?.unref();
   try {
-    const reservation = current
-      ? { ...current, jobName: name, leaseOwner: INSTANCE_ID }
-      : undefined;
+    const reservation =
+      current || renewEveryMs
+        ? {
+            ...(current ?? { runId: name, runnerId: INSTANCE_ID }),
+            jobName: name,
+            leaseOwner,
+            leaseTtl: ttl,
+            assertRunOwned: async () =>
+              !lost && (!current || (await current.assertRunOwned())),
+          }
+        : undefined;
     if (!reservation) return await run();
     return await withJobExecutionReservation(reservation, async () => {
       await assertJobExecutionOwned();
       return run();
     });
   } finally {
+    if (timer) clearInterval(timer);
+    await renewal;
     try {
       if (isJobLease) await current.onLeaseReleased?.();
     } finally {
-      await releaseJobLease(name, INSTANCE_ID).catch((error) => {
+      await releaseJobLease(name, leaseOwner).catch((error) => {
         console.error(`Failed to release the ${name} lease`, error);
       });
     }

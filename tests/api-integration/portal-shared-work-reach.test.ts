@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { invalidateFeatureFlagCache } from "../../apps/api/src/feature-flag/enforce";
 import { findReadableDirectCaseRefs } from "../../apps/api/src/intake/portal-cases";
+import { canAnyCustomerReadWorkItem } from "../../apps/api/src/intake/portal-reach.repository";
 import { loadPortalViewer } from "../../apps/api/src/intake/repository";
+import { getWorkItemByKey } from "../../apps/api/src/work-item/controllers/get-work-item";
 import {
   addCustomer,
   buildTenant,
@@ -215,6 +217,168 @@ describe("portal reach of shared work items", () => {
   beforeEach(async () => resetTestDatabase());
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("requires the canonical organisation membership even when project access exists", async () => {
+    const s = await seed();
+    await db
+      .delete(schema.customerProjectAccessTable)
+      .where(eq(schema.customerProjectAccessTable.personId, s.bob.person.id));
+    expect(
+      (await getWorkItemByKey(s.shared.key, s.contoso.workspaceId))
+        .customerCanRead,
+    ).toBe(true);
+    const membership = requireRow(
+      await db
+        .select()
+        .from(schema.membershipTable)
+        .where(
+          and(
+            eq(schema.membershipTable.personId, s.alice.person.id),
+            eq(schema.membershipTable.scope, "organisation"),
+          ),
+        ),
+      "customer membership",
+    );
+    const role = requireRow(
+      await db
+        .select()
+        .from(schema.roleTable)
+        .where(eq(schema.roleTable.id, membership.roleId)),
+      "customer role",
+    );
+    await db
+      .update(schema.membershipTable)
+      .set({ seesAll: true })
+      .where(eq(schema.membershipTable.id, membership.id));
+    expect(await canAnyCustomerReadWorkItem(db, s.shared.id)).toBe(false);
+    await db
+      .update(schema.membershipTable)
+      .set({ seesAll: false })
+      .where(eq(schema.membershipTable.id, membership.id));
+    const extra = requireRow(
+      await db
+        .insert(schema.membershipTable)
+        .values({
+          personId: s.alice.person.id,
+          scope: "organisation",
+          scopeId: s.frank.orgId,
+          roleId: membership.roleId,
+        })
+        .returning(),
+      "extra membership",
+    );
+    expect(await canAnyCustomerReadWorkItem(db, s.shared.id)).toBe(false);
+    await db
+      .delete(schema.membershipTable)
+      .where(eq(schema.membershipTable.id, extra.id));
+    await db
+      .update(schema.roleTable)
+      .set({ rank: role.rank + 1 })
+      .where(eq(schema.roleTable.id, role.id));
+    expect(await canAnyCustomerReadWorkItem(db, s.shared.id)).toBe(false);
+    await db
+      .update(schema.roleTable)
+      .set({ rank: role.rank, capabilities: [] })
+      .where(eq(schema.roleTable.id, role.id));
+    expect(await canAnyCustomerReadWorkItem(db, s.shared.id)).toBe(false);
+    await db
+      .update(schema.roleTable)
+      .set({ capabilities: role.capabilities })
+      .where(eq(schema.roleTable.id, role.id));
+    expect(await canAnyCustomerReadWorkItem(db, s.shared.id)).toBe(true);
+    await db
+      .delete(schema.membershipTable)
+      .where(
+        and(
+          eq(schema.membershipTable.personId, s.alice.person.id),
+          eq(schema.membershipTable.scope, "organisation"),
+        ),
+      );
+    expect(
+      await db
+        .select()
+        .from(schema.customerProjectAccessTable)
+        .where(
+          eq(schema.customerProjectAccessTable.personId, s.alice.person.id),
+        ),
+    ).toHaveLength(1);
+    expect(
+      (await getWorkItemByKey(s.shared.key, s.contoso.workspaceId))
+        .customerCanRead,
+    ).toBe(false);
+  });
+
+  it("reports actual customer reach across flags, account eligibility and submission participants", async () => {
+    const s = await seed();
+    const readable = () => canAnyCustomerReadWorkItem(db, s.shared.id);
+    expect(await readable()).toBe(true);
+    await setFlag(s.contoso.workspaceId, "feature.customer_portal", false);
+    expect(await readable()).toBe(false);
+    await setFlag(s.contoso.workspaceId, "feature.customer_portal", true);
+    await db
+      .update(schema.organisationTable)
+      .set({ portalAccess: false })
+      .where(eq(schema.organisationTable.id, s.alice.orgId));
+    expect(await readable()).toBe(false);
+    await db
+      .update(schema.organisationTable)
+      .set({ portalAccess: true, active: false })
+      .where(eq(schema.organisationTable.id, s.alice.orgId));
+    expect(await readable()).toBe(false);
+    await db
+      .update(schema.organisationTable)
+      .set({ active: true })
+      .where(eq(schema.organisationTable.id, s.alice.orgId));
+    await db
+      .update(schema.personTable)
+      .set({ active: false })
+      .where(eq(schema.personTable.id, s.alice.person.id));
+    await db
+      .update(schema.userTable)
+      .set({ banned: true })
+      .where(eq(schema.userTable.id, s.bob.user.id));
+    expect(await readable()).toBe(false);
+    await db
+      .update(schema.personTable)
+      .set({ active: true })
+      .where(eq(schema.personTable.id, s.alice.person.id));
+    await db
+      .delete(schema.customerProjectAccessTable)
+      .where(eq(schema.customerProjectAccessTable.personId, s.alice.person.id));
+    expect(await readable()).toBe(false);
+    await db
+      .update(schema.userTable)
+      .set({ banned: false })
+      .where(eq(schema.userTable.id, s.bob.user.id));
+    expect(await readable()).toBe(true);
+    await db
+      .update(schema.workItemTable)
+      .set({
+        requesterId: s.contoso.requesterPerson.id,
+        customerVisibility: "private",
+      })
+      .where(eq(schema.workItemTable.id, s.shared.id));
+    expect(await readable()).toBe(false);
+    await db
+      .update(schema.workItemTable)
+      .set({ requesterId: s.alice.person.id })
+      .where(eq(schema.workItemTable.id, s.shared.id));
+    expect(await readable()).toBe(false);
+    const submission = await submissionFor(
+      s.contoso,
+      s.alice,
+      s.shared.id,
+      "private",
+    );
+    await db.insert(schema.requestParticipantTable).values({
+      submissionId: submission.id,
+      personId: s.bob.person.id,
+      addedBy: s.alice.person.id,
+    });
+    expect(await readable()).toBe(true);
+    await setFlag(s.contoso.workspaceId, "feature.intake", false);
+    expect(await readable()).toBe(false);
   });
 
   it("shared item with no customer requester appears as a direct row for a colleague", async () => {
@@ -533,6 +697,58 @@ describe("portal reach of shared work items", () => {
     }
     expect(await reads()).toEqual({ listed: true, status: 200 });
   });
+
+  it.each(["item", "project"] as const)(
+    "agrees with the submission page on accepted linked work when the %s is archived",
+    async (archived) => {
+      const s = await seed();
+      const item = await workItem(s.contoso, "Archived linked work", {
+        requesterId: s.alice.person.id,
+        customerVisibility: "private",
+      });
+      await db.insert(schema.commentTable).values({
+        workspaceId: s.contoso.workspaceId,
+        workItemId: item.id,
+        authorId: s.contoso.requesterPerson.id,
+        actorType: "person",
+        body: doc("REPLY-ON-ARCHIVED-WORK"),
+        visibility: "public",
+      });
+      const submission = await submissionFor(s.contoso, s.alice, item.id);
+      await db
+        .update(schema.submissionTable)
+        .set({ state: "accepted" })
+        .where(eq(schema.submissionTable.id, submission.id));
+      if (archived === "item")
+        await db
+          .update(schema.workItemTable)
+          .set({ archivedAt: new Date() })
+          .where(eq(schema.workItemTable.id, item.id));
+      else
+        await db
+          .update(schema.projectTable)
+          .set({ archivedAt: new Date() })
+          .where(eq(schema.projectTable.id, s.contoso.project.id));
+      const path = `/api/portal/submissions/SUB-${submission.number}`;
+
+      const page = await portalRequest(s.contoso, s.alice, path);
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain("REPLY-ON-ARCHIVED-WORK");
+      const reply = await portalRequest(
+        s.contoso,
+        s.alice,
+        `${path}/messages`,
+        { method: "POST", body: { body: "Customer answer" } },
+      );
+      expect(reply.status, await reply.clone().text()).toBe(200);
+      expect(await canAnyCustomerReadWorkItem(db, item.id)).toBe(true);
+      // Without the submission, archived work is out of customer reach.
+      await db
+        .delete(schema.submissionTable)
+        .where(eq(schema.submissionTable.id, submission.id));
+      expect(await canAnyCustomerReadWorkItem(db, item.id)).toBe(false);
+    },
+  );
 
   it("feature.customer_portal off returns 404", async () => {
     const s = await seed();

@@ -37,6 +37,10 @@ export function getNotificationTitle(notification: Notification, t: Translate) {
   const eventData = getEventDataRecord(notification.eventData);
   if (eventData) {
     switch (notification.type) {
+      case "operator_anomaly":
+        return t("notifications:events.operator_anomaly.title", {
+          defaultValue: notification.title ?? notification.type,
+        });
       case "task_created":
         return t("notifications:events.task_created.title", {
           ...eventData,
@@ -103,6 +107,10 @@ export function getNotificationContent(
   const eventData = getEventDataRecord(notification.eventData);
   if (eventData) {
     switch (notification.type) {
+      case "operator_anomaly":
+        return t("notifications:events.operator_anomaly.content", {
+          defaultValue: notification.content ?? "",
+        });
       case "task_created":
         return t("notifications:events.task_created.content", {
           ...eventData,
@@ -254,6 +262,14 @@ export function useNotificationClick() {
     (notification: Notification) => {
       if (!notification.isRead) {
         markAsRead(notification.id);
+      }
+
+      if (
+        notification.type === "operator_anomaly" &&
+        notification.resourceType === "instance"
+      ) {
+        void navigate({ href: routes.godModeHealth.build() });
+        return;
       }
 
       const webhookHref = getWebhookNotificationHref(notification);

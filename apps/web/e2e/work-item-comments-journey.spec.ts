@@ -9,6 +9,7 @@ import {
   type Request,
   test,
 } from "@playwright/test";
+import { BUILT_IN_ROLES } from "@taskdesk/permissions";
 import {
   expectPrivately,
   fillSensitive,
@@ -287,6 +288,20 @@ async function setupWorkItem(
   };
 }
 
+async function enableCustomerPortal(databaseUrl: string) {
+  const client = new Client({ connectionString: databaseUrl });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO instance_feature_flag (feature_key, enabled)
+       VALUES ('feature.customer_portal', true)
+       ON CONFLICT (feature_key) DO UPDATE SET enabled = true`,
+    );
+  } finally {
+    await client.end();
+  }
+}
+
 async function seedReachableMentionRecipient(
   databaseUrl: string,
   workspaceId: string,
@@ -347,6 +362,34 @@ async function seedReachableMentionRecipient(
     await client.query(
       "UPDATE work_item SET requester_id = $1, customer_visibility = 'organisation' WHERE id = $2",
       [customerPersonId, workItemId],
+    );
+    // Portal reach also needs the built-in customer membership and access to the project.
+    await client.query(
+      `INSERT INTO role (id, scope, workspace_id, key, name, rank, capabilities, is_system, is_editable)
+       SELECT $1, 'organisation', NULL, 'customer', 'Customer', $2, $3::jsonb, true, false
+        WHERE NOT EXISTS (
+          SELECT 1 FROM role
+           WHERE scope = 'organisation' AND workspace_id IS NULL AND key = 'customer')`,
+      [
+        `comments-cust-role-${randomUUID()}`,
+        BUILT_IN_ROLES.customer.rank,
+        JSON.stringify(BUILT_IN_ROLES.customer.capabilities),
+      ],
+    );
+    const customerMembership = await client.query(
+      `INSERT INTO membership (id, person_id, scope, scope_id, role_id)
+       SELECT $1, $2, 'organisation', $3, id FROM role
+        WHERE scope = 'organisation' AND workspace_id IS NULL AND key = 'customer'`,
+      [
+        `comments-cust-membership-${randomUUID()}`,
+        customerPersonId,
+        customerOrgId,
+      ],
+    );
+    expect(customerMembership.rowCount).toBe(1);
+    await client.query(
+      "INSERT INTO customer_project_access (person_id, project_id) VALUES ($1, $2)",
+      [customerPersonId, projectId],
     );
     const administrator = await client.query<{ user_id: string }>(
       `SELECT u.id AS user_id, p.id AS person_id
@@ -465,6 +508,10 @@ test("real Comments UI posts, edits, pages history, and preserves scoped mention
       );
       await signInThroughUi(page, origin, email, password, provisioningUri);
     });
+
+    // Enabled before the first item read: the API caches portal flags for a few seconds.
+    await test.step("turn the customer portal on", () =>
+      enableCustomerPortal(databaseUrl));
 
     const item = await test.step("prepare a reachable work item", () =>
       setupWorkItem(page, origin));

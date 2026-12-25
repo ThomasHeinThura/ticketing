@@ -65,6 +65,17 @@ function renderStep(
 }
 
 describe("ExecuteStep", () => {
+  it("offers resume when the executing worker lease has expired", async () => {
+    mocks.resume.mockResolvedValue(engineRun({ state: "running" }));
+    renderStep(
+      engineRun({ state: "running", phase: "executing", workerAlive: false }),
+    );
+    expect(screen.getByText("Import worker stopped")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await waitFor(() =>
+      expect(mocks.resume).toHaveBeenCalledWith("run-1", expect.any(String)),
+    );
+  });
   it("binds the dry-run digest, total and mapping version when starting", async () => {
     mocks.execute.mockResolvedValue({
       status: "started",

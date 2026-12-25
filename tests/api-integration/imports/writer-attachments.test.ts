@@ -737,6 +737,33 @@ describe("import writer: transient attachment failures (#896)", () => {
     expect(await lossRows()).toHaveLength(0);
   });
 
+  it("stores nothing when an overlapping replay recorded the loss before the slower one downloaded", async () => {
+    const stored = { ok: true as const, bytes: PNG, contentType: "image/png" };
+    const f = await writerFixture();
+    const { app } = createApp();
+    const { run } = await commitWithoutDrain(app, f, "att-overlap-lost");
+    const jobs = await listPendingImportAttachmentJobs(run.id);
+    let slow = true;
+    const remove = vi.fn(async () => {});
+    setImportAttachmentDependencies({
+      put: async () => {},
+      remove,
+      download: async () => {
+        if (!slow) return terminal;
+        slow = false; // the faster pass records the loss while this one is still downloading
+        await drainImportAttachmentJobs(jobs);
+        return stored;
+      },
+    });
+    expect((await drainImportAttachmentJobs(jobs)).written).toBe(0);
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(await db.select().from(schema.attachmentTable)).toHaveLength(0);
+    expect((await chunkOf(app, f, run.id)).lossCounts).toEqual({
+      attachment_download_failed: 1,
+    });
+    expect(await lossRows()).toHaveLength(1);
+  });
+
   it("rolls settlement back when the loss-index insert fails, even with the report full, and a replay recovers", async () => {
     const download = vi.fn(async () => terminal);
     const f = await writerFixture();

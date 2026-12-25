@@ -108,7 +108,6 @@ export default function WorkItemDetail({
   focusedComment,
   onActivityFilterChange,
   project,
-  isProjectLoading = false,
   isLoading,
   isNotFound,
   isError,
@@ -184,9 +183,6 @@ export default function WorkItemDetail({
   // P5: the service and change section exists only while the service catalogue is on.
   const changeVisible = useChangeSectionVisible();
   const showTimeSection = timeTracking.time && canLogTime();
-  // The portal shows an item to its requester, or to the whole organisation once it is shared.
-  const sharedWithCustomer =
-    Boolean(item?.requesterId) || item?.customerVisibility === "organisation";
   const readOnly = Boolean(item?.archivedAt);
   const itemId = item?.id;
   const itemWorkspaceId = item?.workspaceId;
@@ -475,22 +471,8 @@ export default function WorkItemDetail({
               workspaceId={item.workspaceId}
               projectId={item.projectId}
               defaultVisibility={item.defaultCommentVisibility}
-              isCustomerVisible={
-                sharedWithCustomer &&
-                !item.archivedAt &&
-                !item.deletedAt &&
-                project !== undefined &&
-                Boolean(project.organisationId) &&
-                !project.archivedAt &&
-                !project.deletedAt
-              }
-              isCustomerVisibilityPending={
-                sharedWithCustomer &&
-                !item.archivedAt &&
-                !item.deletedAt &&
-                project === undefined &&
-                isProjectLoading
-              }
+              isCustomerVisible={item.customerCanRead}
+              isCustomerVisibilityPending={false}
               focusedComment={focusedComment}
               filter={activityFilter}
               onFilterChange={onActivityFilterChange}

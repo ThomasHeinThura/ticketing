@@ -1,9 +1,11 @@
+import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import { documentLinkTable } from "../../database/schema";
 import type { IdempotentWriteReservation } from "../../middleware/idempotency";
 import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { requireActiveProject } from "../require-active-project";
+import { isStaffPageDocumentUrl } from "../staff-page-document-url";
 import type { DocumentLinkActor } from "./document-link-audit";
 
 export type AddDocumentLinkInput = {
@@ -25,6 +27,14 @@ async function addDocumentLink(
   actor: DocumentLinkActor,
   reservation?: IdempotentWriteReservation,
 ) {
+  if (
+    input.customerVisible &&
+    isStaffPageDocumentUrl(
+      input.url,
+      process.env.TASKDESK_AGENT_URL || "http://localhost:5173",
+    )
+  )
+    throw new HTTPException(400, { message: "Project Pages are staff-only" });
   return db.transaction(async (tx) => {
     await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
     const [created] = await tx

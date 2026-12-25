@@ -271,7 +271,14 @@ const engineRoute = createRoute({
   tags: ["Imports"],
   summary: "Get engine run status",
   request: { params: importRunIdParams },
-  responses: { 200: jsonResponse("Import run", loose), ...common, ...notFound },
+  responses: {
+    200: jsonResponse(
+      "Import run",
+      z.object({ workerAlive: z.boolean() }).catchall(z.unknown()),
+    ),
+    ...common,
+    ...notFound,
+  },
 });
 const discoverRoute = createRoute({
   method: "post",

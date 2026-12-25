@@ -88,6 +88,7 @@ export function parseWorkItemDetailRow(raw: WorkItemDetail): WorkItemDetailRow {
 
   return {
     ...raw,
+    customerCanRead: raw.customerCanRead === true,
     key: validKey ? raw.key : "",
     title: validTitle ? raw.title : "",
     priority: validPriority ? raw.priority : null,

@@ -59,6 +59,7 @@ import {
   discoveryDto,
   type EngineRun,
   engineRunDto,
+  engineWorkerAlive,
   loadConnection,
   loadEngineRun,
   loadMapping,
@@ -313,7 +314,10 @@ export async function getEngineRun(c: Context, runId: string) {
       "share",
     );
     const mapping = await loadMapping(tx, run);
-    return engineRunDto(run, mapping.version || null);
+    return {
+      ...engineRunDto(run, mapping.version || null),
+      workerAlive: await engineWorkerAlive(tx, runId),
+    };
   });
 }
 

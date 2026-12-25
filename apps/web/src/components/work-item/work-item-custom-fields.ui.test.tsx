@@ -41,6 +41,7 @@ const item: WorkItemDetailRow = {
   assigneeName: null,
   requesterId: null,
   requesterName: null,
+  customerCanRead: false,
   parentId: null,
   position: "1",
   customerVisibility: "private",

@@ -270,6 +270,16 @@ export function ExecuteStep({
             <p className="text-muted-foreground text-sm tabular-nums">
               {t("wizard.execute.done", { done, total, percent })}
             </p>
+            {run.state === "running" &&
+            run.phase === "executing" &&
+            run.workerAlive === false ? (
+              <Alert variant="warning">
+                <AlertTitle>{t("wizard.execute.stalledTitle")}</AlertTitle>
+                <AlertDescription>
+                  {t("wizard.execute.stalledDescription")}
+                </AlertDescription>
+              </Alert>
+            ) : null}
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {COUNTERS.map((key) => (
                 <div key={key} className="rounded-md border p-3">
@@ -336,6 +346,16 @@ export function ExecuteStep({
               </Alert>
             ) : null}
             <div className="flex flex-wrap justify-end gap-2">
+              {run.state === "running" &&
+              run.phase === "executing" &&
+              run.workerAlive === false ? (
+                <Button
+                  disabled={resume.isPending}
+                  onClick={() => resume.mutate()}
+                >
+                  {t("wizard.execute.resume")}
+                </Button>
+              ) : null}
               {run.state === "running" ? (
                 <Button
                   variant="outline"
