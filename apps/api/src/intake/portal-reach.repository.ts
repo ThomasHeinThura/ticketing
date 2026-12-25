@@ -1,7 +1,16 @@
+import { BUILT_IN_ROLES } from "@taskdesk/permissions";
 import { type SQL, sql } from "drizzle-orm";
+import type { Executor } from "../database/executor";
+import {
+  customerPortalOnSql,
+  customerPortalScope,
+} from "../feature-flag/enforce";
 
 /** The caller as the reach rules see them. */
-export type PortalReachViewer = { personId: string; organisationId: string };
+export type PortalReachViewer = {
+  personId: string | SQL;
+  organisationId: string | SQL;
+};
 
 /** Whether the viewer was added to a request as a participant; `column` names the request side. */
 export function participantOf(column: SQL, viewer: PortalReachViewer): SQL {
@@ -58,4 +67,57 @@ export function portalReachableItemSql(
     )
     AND ${portalOn}
   )`;
+}
+
+/**
+ * Whether at least one active customer can reach the item through a portal case. Archived work
+ * drops out of the direct branch only: a submission still shows its linked item and replies.
+ */
+export async function canAnyCustomerReadWorkItem(
+  executor: Executor,
+  workItemId: string,
+): Promise<boolean> {
+  const scope = await customerPortalScope();
+  const viewer = {
+    personId: sql`p.id`,
+    organisationId: sql`p.organisation_id`,
+  };
+  const portalOn = customerPortalOnSql(
+    scope,
+    sql`wi.workspace_id`,
+    sql`wi.project_id`,
+  );
+  const result = await executor.execute<{
+    readable: boolean;
+  }>(sql`SELECT EXISTS (
+    SELECT 1 FROM work_item wi
+    JOIN project pr ON pr.id = wi.project_id AND pr.deleted_at IS NULL
+    JOIN organisation org ON org.id = pr.organisation_id AND org.active AND org.deleted_at IS NULL AND org.portal_access
+    JOIN person p ON p.organisation_id = org.id AND p.side = 'customer' AND p.active
+    JOIN "user" u ON u.id = p.user_id AND u.banned IS NOT TRUE
+    JOIN customer_project_access cpa ON cpa.project_id = pr.id AND cpa.person_id = p.id
+    WHERE wi.id = ${workItemId} AND wi.deleted_at IS NULL AND ${portalOn}
+    AND (SELECT count(*) FROM membership m WHERE m.person_id = p.id AND m.scope = 'organisation') = 1
+    AND EXISTS (
+      SELECT 1 FROM membership m JOIN role r ON r.id = m.role_id
+      WHERE m.person_id = p.id AND m.scope = 'organisation' AND m.scope_id = org.id AND m.sees_all = false
+        AND length(m.role_id) > 0 AND r.key = ${BUILT_IN_ROLES.customer.key}
+        AND r.scope = ${BUILT_IN_ROLES.customer.scope} AND r.workspace_id IS NULL AND r.is_system = true
+        AND r.rank = ${BUILT_IN_ROLES.customer.rank}
+        AND r.capabilities = ${JSON.stringify(BUILT_IN_ROLES.customer.capabilities)}::jsonb
+    )
+    AND (
+      ${portalReachableItemSql(viewer, portalOn)}
+      OR EXISTS (
+        SELECT 1 FROM submission s JOIN request_type rt ON rt.id = s.request_type_id
+        LEFT JOIN instance_feature_flag iff ON iff.feature_key = 'feature.intake'
+        LEFT JOIN workspace_feature_flag wff ON wff.workspace_id = rt.workspace_id AND wff.feature_key = 'feature.intake'
+        WHERE s.work_item_id = wi.id AND s.requester_id = wi.requester_id AND s.organisation_id = p.organisation_id
+          AND CASE WHEN iff.locked THEN iff.enabled ELSE COALESCE(wff.enabled, iff.enabled, false) END
+          AND ${customerPortalOnSql(scope, sql`rt.workspace_id`, sql`wi.project_id`)}
+          AND (s.requester_id = p.id OR ${participantOf(sql`rp.submission_id = s.id`, viewer)} OR (s.customer_visibility = 'organisation' AND (wi.customer_visibility = 'organisation' OR wi.requester_id = p.id OR ${participantOf(sql`rp.work_item_id = wi.id`, viewer)})))
+      )
+    )
+  ) AS readable`);
+  return result.rows[0]?.readable === true;
 }
