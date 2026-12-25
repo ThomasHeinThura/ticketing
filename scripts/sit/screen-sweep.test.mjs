@@ -216,18 +216,20 @@ test("a refused History read is not a page denial", () => {
   assert.equal(isApiDenial("https://h/api/audit/instance", 403), true);
 });
 
-test("only critical axe violations fail a cell; the rest are warnings", () => {
+test("serious and critical axe violations fail a cell; moderate violations are warnings", () => {
   const base = { role: "owner", route: "/a", width: 390, theme: "dark" };
   const serious = { ...base, axe: [{ id: "x", impact: "serious", nodes: 2 }] };
   const critical = {
     ...base,
     axe: [{ id: "y", impact: "critical", nodes: 1 }],
   };
-  assert.deepEqual(issuesOf(serious), []);
+  assert.deepEqual(issuesOf(serious), ["axe"]);
   assert.deepEqual(issuesOf(critical), ["axe"]);
   assert.match(
-    buildSummary({ axe: true }, [serious]),
-    /\| serious \| 1 \| 1 \|/,
+    buildSummary({ axe: true }, [
+      { ...base, axe: [{ id: "z", impact: "moderate", nodes: 1 }] },
+    ]),
+    /\| moderate \| 1 \| 1 \|/,
   );
 });
 

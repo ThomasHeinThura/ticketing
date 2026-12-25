@@ -14,6 +14,7 @@ export function filterProjectTasks<T extends Task>(
     query?: string;
     projectSlug?: string;
     weekStartsOn: WeekStartDay;
+    timeZone: string;
     matchStatusText?: boolean;
   },
 ): T[] {
@@ -64,8 +65,10 @@ export function filterProjectTasks<T extends Task>(
       return false;
     }
     if (options.filters.dueDate?.length) {
-      // The stored due date is a UTC calendar day; compare it as that day, like the picker.
-      const taskDate = task.dueDate ? (isoToDay(task.dueDate) ?? null) : null;
+      // The due day in the instance zone, like the bar and the picker.
+      const taskDate = task.dueDate
+        ? (isoToDay(task.dueDate, options.timeZone) ?? null)
+        : null;
       const matchesAnyDueDate = options.filters.dueDate.some((value) => {
         if (value === DUE_DATE_FILTER_VALUES.noDueDate) return !task.dueDate;
         if (!taskDate) return false;

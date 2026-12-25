@@ -272,14 +272,15 @@ export function issuesOf(cell) {
   if (cell.consoleErrors?.length) issues.push("console");
   if (cell.failedRequests?.length) issues.push("request");
   if (cell.overflow) issues.push("overflow");
-  // Only critical axe violations fail a cell; the rest are warnings (see axeWarningsOf).
-  if (cell.axe?.some((v) => v.impact === "critical")) issues.push("axe");
+  // Serious and critical axe violations fail a cell.
+  if (cell.axe?.some((v) => v.impact === "critical" || v.impact === "serious"))
+    issues.push("axe");
   return issues;
 }
 
-/** Non-critical axe violations of one cell, by impact. */
+/** Moderate and minor axe violations of one cell, by impact. */
 export function axeWarningsOf(cell) {
-  const counts = { serious: 0, moderate: 0, minor: 0 };
+  const counts = { moderate: 0, minor: 0 };
   for (const v of cell.axe ?? []) if (v.impact in counts) counts[v.impact]++;
   return counts;
 }
@@ -306,11 +307,11 @@ export function buildSummary(meta, cells) {
     ),
     `| denied | ${count((c) => c.denied)} |`,
     "",
-    "## Axe warnings (not failures; only critical counts as an issue)",
+    "## Axe warnings (not failures; serious and critical count as issues)",
     "",
     "| Impact | Cells | Violations |",
     "| --- | ---: | ---: |",
-    ...["serious", "moderate", "minor"].map(
+    ...["moderate", "minor"].map(
       (impact) =>
         `| ${impact} | ${count((c) => axeWarningsOf(c)[impact] > 0)} | ${cells.reduce((n, c) => n + axeWarningsOf(c)[impact], 0)} |`,
     ),

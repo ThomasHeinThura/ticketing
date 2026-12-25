@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { rescheduledFields } from "@/components/calendar/calendar-reschedule";
 import updateWorkItem from "@/fetchers/work-item/update-work-item";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import {
   currentWorkItemVersion,
   writeWorkItemResponse,
@@ -45,17 +46,17 @@ function patchSchedule(
  */
 export function useRescheduleWorkItem(projectId: string) {
   const queryClient = useQueryClient();
+  const timeZone = useInstanceTimezone();
   const scheduleKey = ["work-items", projectId, "schedule"] as const;
 
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: async ({
       task,
-      dayShift,
+      fields,
     }: {
       task: ReschedulableTask;
-      dayShift: number;
+      fields: { startDate?: string; dueDate?: string };
     }) => {
-      const fields = rescheduledFields(task, dayShift);
       const updated = await updateWorkItem({
         key: task.id,
         version: currentWorkItemVersion(queryClient, {
@@ -71,12 +72,11 @@ export function useRescheduleWorkItem(projectId: string) {
     },
     // One calendar's drops run one after another, so each asserts the version the last returned.
     scope: { id: `work-item-calendar:${projectId}` },
-    onMutate: async ({ task, dayShift }) => {
+    onMutate: async ({ task, fields }) => {
       await queryClient.cancelQueries({ queryKey: scheduleKey });
       const snapshots = queryClient.getQueriesData<ScheduleTasks>({
         queryKey: scheduleKey,
       });
-      const fields = rescheduledFields(task, dayShift);
       queryClient.setQueriesData<ScheduleTasks>(
         { queryKey: scheduleKey },
         (data) => patchSchedule(data, task.id, fields),
@@ -99,4 +99,20 @@ export function useRescheduleWorkItem(projectId: string) {
       ]);
     },
   });
+  return {
+    ...mutation,
+    reschedule(
+      task: ReschedulableTask,
+      dayShift: number,
+      onError: () => void,
+      onInvalid: () => void,
+    ) {
+      const fields = rescheduledFields(task, dayShift, timeZone);
+      if (!fields) {
+        onInvalid();
+        return;
+      }
+      mutation.mutate({ task, fields }, { onError });
+    },
+  };
 }
