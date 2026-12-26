@@ -112,6 +112,8 @@ const slaAttainment: ReportDefinition = {
       count(*) FILTER (WHERE w.sla_policy_version_id IS NULL) AS unassigned_sla
       ${itemFrom(ctx, sql`LEFT JOIN work_item_sla_cache c ON c.work_item_id = w.id AND c.metric = ${metricOf(ctx)}`)}
       AND ${OPEN} AND w.archived_at IS NULL AND w.resolved_at IS NULL`);
+    // The open-clock KPIs are current state whatever the window: a closed window is mixed, not snapshot.
+    ctx.snapshots.sources.liveComponents.add("current_state");
     const liveCounts = [
       "on_track",
       "at_risk",
@@ -211,14 +213,31 @@ const slaAttainment: ReportDefinition = {
       drill: true,
     });
   },
-  drillItems: (ctx, handle, limit) =>
-    itemsOf(
+  drillItems: (ctx, handle, limit) => {
+    // `live:<kpi>` lists the open clocks behind the current-state KPIs.
+    const liveKey = /^live:(on_track|at_risk|breached|unassigned_sla)$/.exec(
+      handle ?? "",
+    )?.[1];
+    if (liveKey)
+      return itemsOf(
+        ctx,
+        sql`${OPEN} AND w.archived_at IS NULL AND w.resolved_at IS NULL AND ${
+          liveKey === "unassigned_sla"
+            ? sql`w.sla_policy_version_id IS NULL`
+            : sql`w.sla_policy_version_id IS NOT NULL AND c.state = ${liveKey === "on_track" ? "ok" : liveKey}`
+        }`,
+        limit,
+        sql`w.updated_at DESC`,
+        sql`LEFT JOIN work_item_sla_cache c ON c.work_item_id = w.id AND c.metric = ${metricOf(ctx)}`,
+      );
+    return itemsOf(
       ctx,
       sql`EXISTS (SELECT 1 FROM work_item_sla_cache c WHERE c.work_item_id = w.id AND c.metric = ${metricOf(ctx)} AND c.state IN ('met', 'missed'))
         AND ${settledAt(metricOf(ctx))} >= ${tsn(ctx.window.from)} AND ${settledAt(metricOf(ctx))} < ${tsn(ctx.window.to)}
         AND ${handle ? (handle === "none" ? sql`w.priority IS NULL` : sql`w.priority = ${handle}`) : sql`true`}`,
       limit,
-    ),
+    );
+  },
 };
 
 const slaTrend: ReportDefinition = {

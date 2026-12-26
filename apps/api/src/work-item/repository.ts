@@ -11,8 +11,10 @@ import {
   lte,
   or,
   type SQL,
+  sql,
 } from "drizzle-orm";
 import type db from "../database";
+import type { Transaction } from "../database/executor";
 import {
   commentTable,
   commentVersionTable,
@@ -36,6 +38,27 @@ import {
 type Executor =
   | Pick<typeof db, "select">
   | Pick<Parameters<Parameters<typeof db.transaction>[0]>[0], "select">;
+
+export async function updateRankedWorkItem(
+  tx: Transaction,
+  id: string,
+  position: string,
+) {
+  const [updated] = await tx
+    .update(workItemTable)
+    .set({
+      position,
+      version: sql`${workItemTable.version} + 1`,
+      updatedAt: sql`GREATEST(clock_timestamp(), ${workItemTable.updatedAt} + interval '1 millisecond')`,
+    })
+    .where(eq(workItemTable.id, id))
+    .returning({
+      key: workItemTable.key,
+      position: workItemTable.position,
+      version: workItemTable.version,
+    });
+  return updated;
+}
 
 type MaterializedCommentVersionPageRow = Omit<
   Pick<

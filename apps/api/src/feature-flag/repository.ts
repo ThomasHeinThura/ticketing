@@ -104,6 +104,11 @@ type LevelRow = {
 
 const FLAG_WRITE_LOCK = sql`SELECT pg_advisory_xact_lock(hashtext('feature_flag_write'))`;
 
+/** Serialises a flag decision with every flag write; take it after any project lock (project -> flag). */
+export async function acquireFlagWriteLock(tx: Transaction) {
+  await tx.execute(FLAG_WRITE_LOCK);
+}
+
 async function readInstanceRows(executor: Pick<typeof db, "select">) {
   const rows = await executor
     .select({

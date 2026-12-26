@@ -122,10 +122,12 @@ const throughput: ReportDefinition = {
       columns: [
         col("week", "Week starting", "date"),
         col("completed", "Completed", "number"),
+        col("raised", "Raised", "number"),
       ],
       rows: weeks.map((week) => ({
         week,
         completed: perWeek.get(week) ?? 0,
+        raised: raisedPerWeek.get(week) ?? 0,
         _drill: week,
       })),
       population: current + raised,
@@ -134,13 +136,25 @@ const throughput: ReportDefinition = {
     });
   },
   drillItems: (ctx, handle, limit) => {
+    // `raised[:week]` lists the items the Raised column counted (effective creation date);
+    // `completed[:week]` or a bare week lists the completed ones.
+    const [kind, week] = /^(raised|completed)(?::(.+))?$/.test(handle ?? "")
+      ? (handle as string).split(":")
+      : ["completed", handle];
     // The first and last week are partial: clamp the row's week to the window so the drill
     // lists exactly the items the row counted.
-    const weekFrom = handle ? new Date(`${handle}T00:00:00.000Z`) : null;
+    const weekFrom = week ? new Date(`${week}T00:00:00.000Z`) : null;
     const from =
       weekFrom && weekFrom > ctx.window.from ? weekFrom : ctx.window.from;
     const weekTo = weekFrom ? new Date(weekFrom.getTime() + 7 * DAY_MS) : null;
     const to = weekTo && weekTo < ctx.window.to ? weekTo : ctx.window.to;
+    if (kind === "raised")
+      return itemsOf(
+        ctx,
+        sql`${effectiveCreatedAtSql()} >= ${tsn(from)} AND ${effectiveCreatedAtSql()} < ${tsn(to)}`,
+        limit,
+        sql`w.created_at DESC`,
+      );
     return itemsOf(
       ctx,
       sql`${DONE} AND ${resolvedIn(from, to)}`,
@@ -201,23 +215,36 @@ const workMix: ReportDefinition = {
     const priorities = ["urgent", "high", "medium", "low", "none"];
     const byType = new Map<
       string,
-      { id: string | null; counts: Record<string, number> }
+      { id: string | null; type: string; counts: Record<string, number> }
     >();
     for (const row of rows) {
-      const entry = byType.get(row.type) ?? { id: row.type_id, counts: {} };
+      const entry = byType.get(row.type_id ?? "") ?? {
+        id: row.type_id,
+        type: row.type,
+        counts: {},
+      };
       const key = row.priority ?? "none";
       entry.counts[key] = (entry.counts[key] ?? 0) + row.n;
-      byType.set(row.type, entry);
+      byType.set(row.type_id ?? "", entry);
     }
     const table: Row[] = [...byType.entries()]
-      .map(([type, entry]) => {
+      .map(([, entry]) => {
         const total = Object.values(entry.counts).reduce((a, b) => a + b, 0);
-        const row: Row = { type, total, _drill: entry.id ?? "none" };
+        const row: Row = {
+          type: entry.type,
+          total,
+          _drill: entry.id ?? "none",
+        };
         for (const priority of priorities)
           row[priority] = entry.counts[priority] ?? 0;
         return row;
       })
-      .sort((a, b) => Number(b.total) - Number(a.total));
+      .sort(
+        (a, b) =>
+          Number(b.total) - Number(a.total) ||
+          String(a.type).localeCompare(String(b.type)) ||
+          String(a._drill).localeCompare(String(b._drill)),
+      );
     const total = table.reduce((sum, row) => sum + Number(row.total), 0);
     return emptyBody({
       metrics: [

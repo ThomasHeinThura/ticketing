@@ -43,7 +43,9 @@ export async function reportDiagnostics(
       key,
     )
   ) {
+    // The same pair of gates as `GET /api/sla-policies`: the capability and, for a key, its exact scope.
     if (
+      ctx.slaPolicyRead &&
       can(ctx.identity, "sla_policy:read", "workspace", {
         workspaceId: ctx.workspaceId,
       })

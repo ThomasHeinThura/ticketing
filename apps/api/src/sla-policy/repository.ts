@@ -852,7 +852,12 @@ export async function publishPolicy(
     );
     await tx
       .update(slaPolicyVersionTable)
-      .set({ effectiveFrom: sql`now()` })
+      // After the policy lock, from the clock, not the transaction start: an `apply-open` that
+      // committed before this publication read an earlier instant, so it never pins an older
+      // version at a start where this one is already effective.
+      .set({
+        effectiveFrom: sql`date_trunc('milliseconds', clock_timestamp())`,
+      })
       .where(eq(slaPolicyVersionTable.id, draft.id));
     const [policy] = await tx
       .update(slaPolicyTable)

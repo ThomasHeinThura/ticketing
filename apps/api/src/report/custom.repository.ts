@@ -1,10 +1,10 @@
 import type { ResolvedIdentity } from "@taskdesk/permissions";
 import { sql } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
 import type { z } from "../openapi";
 import {
   buildContext,
   cleanFilters,
+  currentReportExecutor,
   dayOf,
   effectiveCreatedAtSql,
   itemFilterSql,
@@ -21,7 +21,11 @@ import { reportFeatureScope } from "./feature-scope";
 import { countValue, minutesToHours, type ReportWindow } from "./logic";
 import { type ReportEnvelope, stripRates } from "./present";
 import { itemsOf, pageLimit, pageRows, timeItemsOf } from "./reports/shared";
-import { type ReportCaps, scopeCounts } from "./run";
+import {
+  type ReportCaps,
+  ReportFeatureDisabledError,
+  scopeCounts,
+} from "./run";
 import type { CUSTOM_CHART_TYPES, customQuerySchema } from "./schema";
 import type { DrillItem, Row } from "./types";
 
@@ -76,7 +80,10 @@ export function validateCustomQuery(query: CustomQuery): CustomProblem | null {
   const { stateId, stateGroup } = query.filter ?? {};
   if (
     (stateId !== undefined &&
-      (typeof stateId !== "string" || !stateId || stateId.length > 200)) ||
+      (typeof stateId !== "string" ||
+        !stateId ||
+        stateId.length > 200 ||
+        stateId.includes("\0"))) ||
     (stateGroup !== undefined &&
       (typeof stateGroup !== "string" || !STATE_GROUPS.includes(stateGroup))) ||
     (query.entity === "time_entry" &&
@@ -324,9 +331,12 @@ function stateFilter(query: CustomQuery) {
 
 async function customFeatureProjects(query: CustomQuery, workspaceId: string) {
   if (query.entity !== "sla_event") return undefined;
-  const scope = await reportFeatureScope("feature.sla", workspaceId);
-  if (scope === "off")
-    throw new HTTPException(409, { message: "feature_disabled" });
+  const scope = await reportFeatureScope(
+    "feature.sla",
+    workspaceId,
+    currentReportExecutor(),
+  );
+  if (scope === "off") throw new ReportFeatureDisabledError("feature.sla");
   return scope ?? undefined;
 }
 

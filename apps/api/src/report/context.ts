@@ -68,6 +68,8 @@ export function buildContext(input: {
   readAll: boolean;
   showRates: boolean;
   readAnyTime: boolean;
+  /** Absent for a background export (never an API key); false for a key without `sla_policy:read`. */
+  slaPolicyRead?: boolean;
   now?: Date;
   window: ReportWindow;
   filters: ReportFilters;
@@ -92,6 +94,7 @@ export function buildContext(input: {
     readAll: input.readAll,
     showRates: input.showRates,
     readAnyTime: input.readAnyTime,
+    slaPolicyRead: input.slaPolicyRead !== false,
     now: input.now ?? new Date(),
     window: input.window,
     previous: previousWindow(input.window),
@@ -219,4 +222,5 @@ export function dayOf(date: Date): string {
 export {
   effectiveCreatedAtSql,
   effectiveStaleAtSql,
+  overdueDueDateSql,
 } from "./context-sql.repository";

@@ -30,6 +30,7 @@ import {
   EXPORT_TTL_HOURS,
 } from "./export.logic";
 import { workspaceFeatureEnabled } from "./feature";
+import { reportFeatureScope } from "./feature-scope";
 import { type ReportWindow, resolveWindow, type WindowInput } from "./logic";
 import {
   type ReportEnvelope,
@@ -164,6 +165,10 @@ async function renderExportInContext(
     now,
     exporting: input.exporting,
     ...(input.exportPage ? { exportPage: input.exportPage } : {}),
+  }).catch((error) => {
+    if (error instanceof ReportFeatureDisabledError)
+      throw new ExportRuleError("feature_disabled");
+    throw error;
   });
   return {
     envelope,
@@ -378,6 +383,58 @@ export async function coveredProjectIds(
 }
 
 /**
+ * A file of SLA rows (a fixed SLA report or a custom `sla_event` query) records that it needs
+ * `feature.sla` and the SLA-enabled projects it drew from, so a download can be refused once
+ * SLA is off for the workspace or for one of them.
+ */
+async function slaExportCoverage(
+  spec: ExportSpec,
+  workspaceId: string,
+  identity: ResolvedIdentity,
+  executor: Executor,
+): Promise<{ requiredFeature?: "feature.sla"; slaProjectIds?: string[] }> {
+  const feature =
+    spec.kind === "custom"
+      ? spec.query.entity === "sla_event"
+        ? "feature.sla"
+        : undefined
+      : reportByKey(spec.key)?.feature;
+  if (feature !== "feature.sla") return {};
+  const scope = await reportFeatureScope(feature, workspaceId, executor);
+  const reached = new Set(
+    await coveredProjectIds(workspaceId, identity, executor),
+  );
+  return {
+    requiredFeature: "feature.sla",
+    slaProjectIds: Array.isArray(scope)
+      ? scope.filter((id) => reached.has(id))
+      : [],
+  };
+}
+
+/** True when a stored SLA file's workspace or any project it covered has `feature.sla` off now. */
+export async function exportFeatureLost(
+  row: Pick<ExportRow, "caps" | "workspaceId">,
+): Promise<boolean> {
+  const stored = row.caps as {
+    requiredFeature?: unknown;
+    slaProjectIds?: unknown;
+  };
+  if (stored.requiredFeature === undefined) return false;
+  if (
+    stored.requiredFeature !== "feature.sla" ||
+    !Array.isArray(stored.slaProjectIds) ||
+    stored.slaProjectIds.some((id) => typeof id !== "string")
+  )
+    return true;
+  const on = await reportFeatureScope("feature.sla", row.workspaceId);
+  return (
+    !Array.isArray(on) ||
+    (stored.slaProjectIds as string[]).some((id) => !on.includes(id))
+  );
+}
+
+/**
  * R7-05: true when the requester no longer reaches every project the stored file covered. A
  * file with no recorded coverage fails closed, including legacy read-all files.
  */
@@ -509,16 +566,19 @@ export async function processExport(
           await appendExportChunk(tx, row.id, 0, rendered.csv);
         }
 
-        const stored = caps.readAll
-          ? caps
-          : {
-              ...caps,
-              projectIds: await coveredProjectIds(
-                row.workspaceId,
-                identity,
-                tx,
-              ),
-            };
+        const stored = {
+          ...caps,
+          ...(caps.readAll
+            ? {}
+            : {
+                projectIds: await coveredProjectIds(
+                  row.workspaceId,
+                  identity,
+                  tx,
+                ),
+              }),
+          ...(await slaExportCoverage(spec, row.workspaceId, identity, tx)),
+        };
         const finished = await tx.execute<{
           id: string;
         }>(sql`UPDATE report_export

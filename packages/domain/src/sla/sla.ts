@@ -273,6 +273,19 @@ export function computeMetricState(
     metric === "first_response" ? facts.firstResponseAt : facts.resolvedAt;
 
   if (stopAt !== null) {
+    // A stop before the clock started (an answer given before a prospective activation) belongs to
+    // no SLA outcome: it is neither met nor missed.
+    if (stopAt.getTime() < facts.startedAt.getTime()) {
+      return {
+        metric,
+        state: "none",
+        dueAt: null,
+        targetMinutes: null,
+        consumedMinutes: 0,
+        consumedPct: 0,
+        remainingMinutes: null,
+      };
+    }
     // Closed metric: met if the stop landed within target covered time.
     const consumedAtStop = coveredMinutesMinusPauses(
       policy,

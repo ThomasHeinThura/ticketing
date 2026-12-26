@@ -62,6 +62,7 @@ import {
   type ExportSpec,
   enqueueExport,
   exportCsvStream,
+  exportFeatureLost,
   exportReachLost,
   getExport,
   listExports,
@@ -917,7 +918,19 @@ async function runExport(
     format: "csv",
     scope: envelope.scope.kind,
     window: envelope.window,
-    filters: envelope.filters,
+    // A custom query's state filters are not report filters, so name them in the record.
+    filters:
+      spec.kind === "custom"
+        ? {
+            ...envelope.filters,
+            ...(spec.query.filter?.stateId
+              ? { stateId: spec.query.filter.stateId }
+              : {}),
+            ...(spec.query.filter?.stateGroup
+              ? { stateGroup: spec.query.filter.stateGroup }
+              : {}),
+          }
+        : envelope.filters,
     options: envelope.options,
   };
   const entityId = spec.kind === "report" ? spec.key : "custom";
@@ -1191,7 +1204,7 @@ router
       caps: await callerCaps(c),
       window: windowOrThrow(customWindowInput(body.query), now),
       now,
-    });
+    }).catch(disabled);
     return c.json({ data: items }, 200);
   })
   .openapi(exportRoute, async (c) => {
@@ -1279,6 +1292,9 @@ router
     // project it covered, within the 24 hour retention as much as after it.
     if (await exportReachLost(row, await identityOf(c)))
       throw new HTTPException(403, { message: "reach_revoked" });
+    // A file of SLA rows is refused once SLA is off for the workspace or a project it covered.
+    if (await exportFeatureLost(row))
+      throw new HTTPException(409, { message: "feature_disabled" });
     await db.transaction((tx) =>
       auditReport(tx, {
         action: "report.exported",
@@ -1327,7 +1343,7 @@ router
       window,
       chartType: body.chartType,
       now,
-    });
+    }).catch(disabled);
     return c.json(reportEnvelopeSchema.parse(envelope), 200);
   })
   .openapi(listDashboardsRoute, async (c) => {
@@ -1558,7 +1574,7 @@ router
         ? widget.chartType
         : "bar",
       now,
-    });
+    }).catch(disabled);
     return c.json(reportEnvelopeSchema.parse(envelope), 200);
   })
   .openapi(widgetItemsRoute, async (c) => {
@@ -1585,7 +1601,7 @@ router
         caps,
         window: windowOrThrow(customWindowInput(spec.query), now),
         now,
-      });
+      }).catch(disabled);
       return c.json({ data: items }, 200);
     }
     const def = definitionOf(spec.key);

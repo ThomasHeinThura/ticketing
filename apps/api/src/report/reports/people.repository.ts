@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { findInstanceTimezone } from "../../instance/settings/repository";
 import {
   type AvailableHoursRow,
   availableMinutes,
@@ -9,6 +10,7 @@ import {
   itemFrom,
   num,
   OPEN,
+  overdueDueDateSql,
   selectRows,
   tsn,
 } from "../context";
@@ -36,13 +38,14 @@ const workload: ReportDefinition = {
   live: true,
   pagedExport: true,
   async compute(ctx) {
+    const overdue = overdueDueDateSql(ctx.now, await findInstanceTimezone());
     const [totals] = await selectRows<{
       open: string;
       overdue: string;
       unassigned: string;
       urgent_high: string;
     }>(sql`SELECT count(*) AS open,
-      count(*) FILTER (WHERE w.due_date IS NOT NULL AND w.due_date < ${tsn(ctx.now)}) AS overdue,
+      count(*) FILTER (WHERE ${overdue}) AS overdue,
       count(*) FILTER (WHERE w.assignee_id IS NULL) AS unassigned,
       count(*) FILTER (WHERE w.priority IN ('urgent', 'high')) AS urgent_high
       ${itemFrom(ctx)} AND ${OPEN}`);
@@ -53,7 +56,7 @@ const workload: ReportDefinition = {
       overdue: string;
       urgent: string;
     }>(sql`SELECT w.assignee_id, ${NAME} AS name, count(*) AS open,
-        count(*) FILTER (WHERE w.due_date IS NOT NULL AND w.due_date < ${tsn(ctx.now)}) AS overdue,
+        count(*) FILTER (WHERE ${overdue}) AS overdue,
         count(*) FILTER (WHERE w.priority IN ('urgent', 'high')) AS urgent
       ${itemFrom(ctx, sql`LEFT JOIN person pe ON pe.id = w.assignee_id LEFT JOIN "user" u ON u.id = pe.user_id`)}
       AND ${OPEN}

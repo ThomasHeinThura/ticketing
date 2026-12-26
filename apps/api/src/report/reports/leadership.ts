@@ -1,14 +1,13 @@
 import { sql } from "drizzle-orm";
-import { dayOf, num, selectRows, tsn, tstz } from "../context";
+import { dayOf, num, selectRows, tstz } from "../context";
 import { countValue, minutesToHours, ratePercent } from "../logic";
 import { loadFactRows } from "../snapshot.repository";
 import type { ReportContext, ReportDefinition, Row } from "../types";
-import { portfolioTotals } from "./portfolio.repository";
+import { portfolioHealthRows, portfolioTotals } from "./portfolio.repository";
 import {
   cell,
   col,
   emptyBody,
-  pageLimit,
   pageRows,
   textArray,
   weekAxis,
@@ -37,44 +36,7 @@ const portfolioHealth: ReportDefinition = {
   live: true,
   pagedExport: true,
   async compute(ctx) {
-    const rows = await selectRows<{
-      slug: string;
-      name: string;
-      health: string | null;
-      archived: boolean;
-      org: string | null;
-      open: string;
-      overdue: string;
-      breached: string;
-      escalating: string;
-    }>(sql`SELECT p.slug, p.name, p.health, (p.archived_at IS NOT NULL) AS archived, o.name AS org,
-        (SELECT count(*) FROM work_item w JOIN state s ON s.id = w.state_id
-           JOIN state_template st ON st.id = s.state_template_id
-          WHERE w.project_id = p.id AND w.deleted_at IS NULL
-            AND st."group" NOT IN ('completed', 'cancelled')) AS open,
-        (SELECT count(*) FROM work_item w JOIN state s ON s.id = w.state_id
-           JOIN state_template st ON st.id = s.state_template_id
-          WHERE w.project_id = p.id AND w.deleted_at IS NULL
-            AND st."group" NOT IN ('completed', 'cancelled')
-            AND w.due_date IS NOT NULL AND w.due_date < ${tsn(ctx.now)}) AS overdue,
-        (SELECT count(*) FROM work_item w JOIN work_item_sla_cache c ON c.work_item_id = w.id
-           JOIN state s ON s.id = w.state_id
-           JOIN state_template st ON st.id = s.state_template_id
-          WHERE w.project_id = p.id AND w.deleted_at IS NULL AND c.state = 'breached'
-            AND st."group" NOT IN ('completed', 'cancelled')) AS breached,
-        (SELECT count(*) FROM sla_escalation e
-          WHERE e.project_id = p.id AND e.state = 'active') AS escalating
-      FROM project p
-      LEFT JOIN organisation o ON o.id = p.organisation_id
-      WHERE p.workspace_id = ${ctx.workspaceId} AND p.deleted_at IS NULL
-        AND ${ctx.reach} AND ${projectFilterSql(ctx)}
-      ORDER BY CASE COALESCE(p.health, 'unset')
-          WHEN 'red' THEN 0 WHEN 'amber' THEN 1 WHEN 'green' THEN 2 ELSE 3 END,
-        (SELECT count(*) FROM work_item w JOIN work_item_sla_cache c ON c.work_item_id = w.id
-          JOIN state s ON s.id = w.state_id JOIN state_template st ON st.id = s.state_template_id
-          WHERE w.project_id = p.id AND w.deleted_at IS NULL AND c.state = 'breached'
-            AND st."group" NOT IN ('completed', 'cancelled')) DESC,
-        p.name, p.id ${pageLimit(ctx, 500)}`);
+    const rows = await portfolioHealthRows(ctx, projectFilterSql(ctx));
     const page = pageRows(ctx, rows, 500);
     const table: Row[] = page.rows
       .map((row) => ({

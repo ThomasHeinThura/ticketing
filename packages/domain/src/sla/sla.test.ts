@@ -503,6 +503,41 @@ describe("computeMetricState", () => {
     expect(s.consumedMinutes).toBe(30);
   });
 
+  it("a stop before the clock started is no outcome (prospective activation)", () => {
+    const p = policy(CALENDAR_8X5, 240);
+    const answeredBeforeStart = facts({
+      firstResponseAt: new Date("2026-09-14T08:00:00Z"),
+    });
+    const first = computeMetricState(
+      p,
+      answeredBeforeStart,
+      "first_response",
+      new Date("2026-09-15T09:00:00Z"),
+    );
+    expect(first).toMatchObject({
+      state: "none",
+      dueAt: null,
+      targetMinutes: null,
+      consumedMinutes: 0,
+    });
+    const resolution = computeMetricState(
+      p,
+      answeredBeforeStart,
+      "resolution",
+      new Date("2026-09-14T10:00:00Z"),
+    );
+    expect(resolution.state).toBe("ok");
+    // A stop exactly at the start is still a (zero-minute) met outcome.
+    expect(
+      computeMetricState(
+        p,
+        facts({ firstResponseAt: new Date("2026-09-14T09:00:00Z") }),
+        "first_response",
+        new Date("2026-09-15T09:00:00Z"),
+      ).state,
+    ).toBe("met");
+  });
+
   it("a configurable at-risk threshold is honoured (the review's fix)", () => {
     const p = policy(CALENDAR_8X5, 240, { atRiskThresholdPct: 50 });
     // 120 of 240 = 50% — at_risk under the raised threshold, ok at the default.
