@@ -27,6 +27,7 @@ import {
   type Velocity,
 } from "@/fetchers/agile";
 import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
+import { useProjectFeatureResolution } from "@/hooks/queries/feature-flag/use-project-pages-feature";
 import { getDefaultAgentTerm } from "@/lib/i18n/agent-translation";
 import {
   CYCLE_STATUS_VARIANT,
@@ -67,11 +68,16 @@ export function CyclesList({ projectKey }: { projectKey: string }) {
   const { t, i18n } = useTranslation("agile");
   const [creating, setCreating] = useState(false);
   const { project } = useProjectByKey(projectKey);
+  // Only a successful read that says off skips the request; a failed read falls through to the
+  // cycles endpoint, which still answers `FeatureDisabledError` when the switch is off.
+  const cyclesOff =
+    useProjectFeatureResolution(project?.id, "feature.cycles") === "off";
   const managed = project?.kind === "managed_service";
   const isArchived = project?.archivedAt != null;
   const query = useQuery({
     queryKey: ["agile", "cycles", projectKey],
     queryFn: () => getCycles(projectKey),
+    enabled: !cyclesOff,
     retry: (count, error) =>
       !(error instanceof FeatureDisabledError) && count < 2,
   });
@@ -80,7 +86,7 @@ export function CyclesList({ projectKey }: { projectKey: string }) {
     releaseNow: query.isSuccess && query.data.data.length === 0,
   });
 
-  if (query.error instanceof FeatureDisabledError)
+  if (cyclesOff || query.error instanceof FeatureDisabledError)
     return (
       <ProjectFeatureOff
         feature="cycles"
