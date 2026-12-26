@@ -33,6 +33,7 @@ vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
     canManageServiceCalendars: () => state.allowed,
+    canManageSlaPolicies: () => state.allowed,
     isCheckingPermissions: state.checking,
   }),
 }));

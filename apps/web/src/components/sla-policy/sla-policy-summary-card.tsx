@@ -34,13 +34,18 @@ export function SlaPolicySummaryCard({
         <CardDescription className="break-words">
           {policy.description || t("list.noDescription")}
         </CardDescription>
+        {policy.activeVersion ? null : (
+          <p className="text-muted-foreground text-xs">
+            {t("list.unpublishedHint")}
+          </p>
+        )}
         <CardAction className="shrink-0 flex-col items-end gap-2">
           {policy.activeVersion ? (
             <Badge variant="secondary">
               {t("list.active", { version: policy.activeVersion.number })}
             </Badge>
           ) : (
-            <Badge variant="outline">{t("list.unpublished")}</Badge>
+            <Badge variant="warning">{t("list.unpublished")}</Badge>
           )}
           {policy.hasDraft ? (
             <Badge variant="outline">{t("list.draft")}</Badge>

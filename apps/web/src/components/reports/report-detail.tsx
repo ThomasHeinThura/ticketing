@@ -3,6 +3,7 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
+  Badge,
   Button,
   LoadingStatus,
   Skeleton,
@@ -21,6 +22,7 @@ import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { HttpError } from "@/lib/http-error";
 import type { ReportSearch } from "@/lib/report-search";
 import { routes } from "@/lib/routes";
+import { ReportDiagnostics } from "./report-diagnostics";
 import { ReportDrillDialog } from "./report-drill";
 import { useExportAction } from "./report-export";
 import { ReportFilters, reportOrganisationChoices } from "./report-filters";
@@ -110,7 +112,7 @@ function ReportDetailScreen({
   return (
     <>
       <PageTitle title={title} />
-      <div className="flex w-full min-w-0 flex-col gap-6 p-6">
+      <div className="flex w-full min-w-0 flex-col gap-5 p-4 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <Link
@@ -120,8 +122,15 @@ function ReportDetailScreen({
               <ChevronLeft aria-hidden="true" className="size-4" />
               {t("reports:detail.back")}
             </Link>
-            <h1 className="font-semibold text-xl/7">{title}</h1>
-            <p className="max-w-2xl text-muted-foreground text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-semibold text-xl/7 tracking-tight">
+                {title}
+              </h1>
+              {report.data?.window.live ? (
+                <Badge variant="outline">{t("reports:badges.live")}</Badge>
+              ) : null}
+            </div>
+            <p className="max-w-2xl text-muted-foreground text-sm/5.5">
               {t(`reports:catalogue.${reportKey}.description`, {
                 defaultValue: "",
               })}
@@ -176,8 +185,11 @@ function ReportDetailScreen({
             <ReportMetrics
               metrics={report.data.metrics}
               empty={report.data.empty !== null}
+              reportKey={reportKey}
+              onDrill={report.data.drill ? setDrilling : undefined}
             />
             <ReportNotes notes={report.data.notes} />
+            <ReportDiagnostics diagnostics={report.data.diagnostics} />
             <ReportEmpty report={report.data} />
             <ReportVisual
               report={report.data}

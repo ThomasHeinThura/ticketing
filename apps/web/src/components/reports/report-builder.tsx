@@ -15,14 +15,19 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import { ChevronLeft, Download, Save } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NoAccessPage } from "@/components/common/page-states";
 import { PickerPopover } from "@/components/common/picker-popover";
 import PageTitle from "@/components/page-title";
 import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
 import { isForbiddenError } from "@/components/settings/settings-access";
-import { type CustomQueryInput, exportCustomReport } from "@/fetchers/report";
+import { DateField } from "@/components/time-tracking/date-field";
+import {
+  type CustomQueryInput,
+  exportCustomReport,
+  ReportsDisabledError,
+} from "@/fetchers/report";
 import {
   createSavedView,
   getSavedView,
@@ -30,6 +35,8 @@ import {
   updateSavedView,
 } from "@/fetchers/saved-views";
 import { useCustomFields } from "@/hooks/queries/custom-field/use-custom-fields";
+import useGetProjectStates from "@/hooks/queries/project/use-get-project-states";
+import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import {
   reportKeys,
   useCustomPreview,
@@ -39,7 +46,12 @@ import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useGetActiveWorkspaceUser } from "@/hooks/queries/workspace-users/use-active-workspace-user";
 import { useOwnPersonId } from "@/hooks/use-own-person-id";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
-import type { ReportBuilderSearch } from "@/lib/report-search";
+import {
+  REPORT_PRIORITIES,
+  REPORT_WINDOWS,
+  type ReportBuilderSearch,
+  type ReportWindowChoice,
+} from "@/lib/report-search";
 import { routes } from "@/lib/routes";
 import { savedViewKeys } from "@/lib/saved-view-keys";
 import { toast } from "@/lib/toast";
@@ -69,13 +81,54 @@ const ITEM_GROUPS = [
   "week",
 ] as const;
 const TIME_GROUPS = ["project", "person", "activity", "week"] as const;
-const WINDOWS = ["7", "30", "60", "90"] as const;
+const SLA_GROUPS = [
+  "state",
+  "metric",
+  "project",
+  "priority",
+  "type",
+  "week",
+] as const;
+const ENTITIES = ["work_item", "time_entry", "sla_event"] as const;
+const STATE_GROUPS = [
+  "backlog",
+  "unstarted",
+  "started",
+  "completed",
+  "cancelled",
+] as const;
 const NONE = "__none__";
 
 export function reportBuilderGroupsForEntity(
   entity: Entity,
 ): readonly string[] {
+  if (entity === "sla_event") return SLA_GROUPS;
   return entity === "work_item" ? ITEM_GROUPS : TIME_GROUPS;
+}
+
+/** The stored and previewed filter. The server refuses item filters on time entries. */
+export function reportBuilderFilter(
+  entity: Entity,
+  chosen: {
+    window: ReportWindowChoice;
+    from: string;
+    to: string;
+    projectId: string;
+    priority: string;
+    stateGroup: string;
+    stateId: string;
+  },
+): Record<string, string> {
+  const items = entity !== "time_entry";
+  const { window, from, to, projectId, priority, stateGroup, stateId } = chosen;
+  return {
+    window,
+    ...(window === "custom" ? { from, to } : {}),
+    ...(projectId !== NONE ? { projectId } : {}),
+    ...(items && priority !== NONE ? { priority } : {}),
+    ...(items && stateGroup !== NONE ? { stateGroup } : {}),
+    ...(items && stateId !== NONE ? { stateId } : {}),
+  };
 }
 
 function Pick({
@@ -105,6 +158,25 @@ function Pick({
         disabled={disabled}
       />
     </div>
+  );
+}
+
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="space-y-3 p-4">
+      <h2 id={id} className="font-medium text-sm">
+        {title}
+      </h2>
+      <div className="flex flex-wrap items-end gap-4">{children}</div>
+    </section>
   );
 }
 
@@ -157,8 +229,13 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
   const [groupBy, setGroupBy] = useState("priority");
   const [measure, setMeasure] = useState<"count" | "sum">("count");
   const [chartType, setChartType] = useState<ChartType>("bar");
-  const [window, setWindow] = useState<(typeof WINDOWS)[number]>("30");
+  const [window, setWindow] = useState<ReportWindowChoice>("30");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [projectId, setProjectId] = useState(NONE);
   const [priority, setPriority] = useState(NONE);
+  const [stateGroup, setStateGroup] = useState(NONE);
+  const [stateId, setStateId] = useState(NONE);
   const [visibility, setVisibility] = useState<Visibility>("private");
   const [teamId, setTeamId] = useState("");
 
@@ -199,12 +276,23 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
       filter?: Record<string, string>;
     };
     setName(view.name);
-    setEntity(stored.entity === "time_entry" ? "time_entry" : "work_item");
+    setEntity(
+      ENTITIES.find((candidate) => candidate === stored.entity) ?? "work_item",
+    );
     setGroupBy(stored.groupBy ?? "");
     setMeasure(stored.aggregate?.fn === "sum" ? "sum" : "count");
-    const storedWindow = stored.filter?.window;
-    setWindow(WINDOWS.find((candidate) => candidate === storedWindow) ?? "30");
-    setPriority(stored.filter?.priority ?? NONE);
+    const filter = stored.filter ?? {};
+    // A stored from/to with no window is a custom window, as the server reads it.
+    setWindow(
+      REPORT_WINDOWS.find((candidate) => candidate === filter.window) ??
+        (filter.from || filter.to ? "custom" : "30"),
+    );
+    setFrom(filter.from ?? "");
+    setTo(filter.to ?? "");
+    setProjectId(filter.projectId ?? NONE);
+    setPriority(filter.priority ?? NONE);
+    setStateGroup(filter.stateGroup ?? NONE);
+    setStateId(filter.stateId ?? NONE);
     setVisibility(view.visibility as Visibility);
     setTeamId(view.sharedWithTeamId ?? "");
   }, [loadedId]);
@@ -228,12 +316,26 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
     ? groupBy
     : "";
 
+  const itemFilters = entity !== "time_entry";
+  const projects = useGetProjects({ workspaceId });
+  const states = useGetProjectStates(
+    projectId === NONE ? undefined : projectId,
+    itemFilters,
+  );
+  // The server refuses a custom window without both days, so nothing is asked for until then.
+  const incompleteWindow = window === "custom" && !(from && to);
+
   const query: CustomQueryInput = {
     entity,
-    filter: {
+    filter: reportBuilderFilter(entity, {
       window,
-      ...(priority !== NONE && entity === "work_item" ? { priority } : {}),
-    },
+      from,
+      to,
+      projectId,
+      priority,
+      stateGroup,
+      stateId,
+    }),
     ...(effectiveGroup ? { groupBy: effectiveGroup } : {}),
     aggregate:
       entity === "time_entry" && measure === "sum"
@@ -245,7 +347,10 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
     query,
     chartType,
   };
-  const preview = useCustomPreview(workspaceId, previewBody);
+  const preview = useCustomPreview(
+    workspaceId,
+    incompleteWindow ? null : previewBody,
+  );
   const placeholderVisible = useDelayedPending(
     preview.isLoading || !workspace,
     {
@@ -342,129 +447,235 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
           </p>
         </div>
         <Card>
-          <CardContent className="flex flex-wrap items-end gap-4 p-4">
-            <div className="flex min-w-0 flex-col gap-1">
-              <Label htmlFor="builder-name">{t("reports:builder.name")}</Label>
-              <Input
-                id="builder-name"
-                className="w-64"
-                maxLength={200}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </div>
-            <Pick
-              id="builder-entity"
-              label={t("reports:builder.entity")}
-              value={entity}
-              options={[
-                {
-                  value: "work_item",
-                  label: t("reports:builder.entities.work_item"),
-                },
-                {
-                  value: "time_entry",
-                  label: t("reports:builder.entities.time_entry"),
-                },
-              ]}
-              onChange={(next) => {
-                setEntity(next === "time_entry" ? "time_entry" : "work_item");
-                setGroupBy("");
-                setMeasure("count");
-              }}
-            />
-            <Pick
-              id="builder-group"
-              label={t("reports:builder.groupBy")}
-              value={effectiveGroup}
-              options={groupOptions}
-              onChange={setGroupBy}
-            />
-            {timeOnly ? (
+          <CardContent className="divide-y divide-border/60 p-0">
+            <Section
+              id="builder-section-source"
+              title={t("reports:builder.sections.source")}
+            >
+              <div className="flex min-w-0 flex-col gap-1">
+                <Label htmlFor="builder-name">
+                  {t("reports:builder.name")}
+                </Label>
+                <Input
+                  id="builder-name"
+                  className="w-64"
+                  maxLength={200}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </div>
               <Pick
-                id="builder-measure"
-                label={t("reports:builder.measure")}
-                value={measure}
-                options={[
-                  {
-                    value: "count",
-                    label: t("reports:builder.measures.count"),
-                  },
-                  { value: "sum", label: t("reports:builder.measures.sum") },
-                ]}
-                onChange={(next) =>
-                  setMeasure(next === "sum" ? "sum" : "count")
-                }
-              />
-            ) : null}
-            <div className="space-y-1">
-              <Label id="builder-window-label">
-                {t("reports:filters.window")}
-              </Label>
-              <ToggleGroup
-                aria-labelledby="builder-window-label"
-                value={[window]}
-                onValueChange={(values) => {
-                  const next = WINDOWS.find(
-                    (candidate) => candidate === values[values.length - 1],
-                  );
-                  if (next) setWindow(next);
+                id="builder-entity"
+                label={t("reports:builder.entity")}
+                value={entity}
+                options={ENTITIES.map((value) => ({
+                  value,
+                  label: t(`reports:builder.entities.${value}`),
+                }))}
+                onChange={(next) => {
+                  const chosen =
+                    ENTITIES.find((candidate) => candidate === next) ??
+                    "work_item";
+                  setEntity(chosen);
+                  setGroupBy("");
+                  setMeasure("count");
+                  if (chosen === "time_entry") setStateId(NONE);
                 }}
-              >
-                {WINDOWS.map((candidate) => (
-                  <ToggleGroupItem key={candidate} value={candidate}>
-                    {t("reports:filters.days", { count: Number(candidate) })}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </div>
-            {entity === "work_item" ? (
+              />
               <Pick
-                id="builder-priority"
-                label={t("reports:filters.priority")}
-                value={priority}
-                options={[
-                  { value: NONE, label: t("reports:filters.allPriorities") },
-                  ...(["low", "medium", "high", "urgent"] as const).map(
-                    (value) => ({
-                      value,
-                      label: t(`reports:priorities.${value}`),
-                    }),
-                  ),
-                ]}
-                onChange={setPriority}
+                id="builder-group"
+                label={t("reports:builder.groupBy")}
+                value={effectiveGroup}
+                options={groupOptions}
+                onChange={setGroupBy}
               />
-            ) : null}
-            <div className="space-y-1">
-              <Label id="builder-chart-label">
-                {t("reports:builder.chartType")}
-              </Label>
-              <ToggleGroup
-                aria-labelledby="builder-chart-label"
-                value={[chartType]}
-                onValueChange={(values) => {
-                  const next = (
-                    ["bar", "line", "table", "number"] as const
-                  ).find(
-                    (candidate) => candidate === values[values.length - 1],
-                  );
-                  if (next) setChartType(next);
-                }}
-              >
-                {(["bar", "line", "table", "number"] as const).map(
-                  (candidate) => (
+              {timeOnly ? (
+                <Pick
+                  id="builder-measure"
+                  label={t("reports:builder.measure")}
+                  value={measure}
+                  options={[
+                    {
+                      value: "count",
+                      label: t("reports:builder.measures.count"),
+                    },
+                    { value: "sum", label: t("reports:builder.measures.sum") },
+                  ]}
+                  onChange={(next) =>
+                    setMeasure(next === "sum" ? "sum" : "count")
+                  }
+                />
+              ) : null}
+            </Section>
+            <Section
+              id="builder-section-filters"
+              title={t("reports:builder.sections.filters")}
+            >
+              <div className="min-w-0 space-y-1">
+                <Label id="builder-window-label">
+                  {t("reports:filters.window")}
+                </Label>
+                <ToggleGroup
+                  className="max-w-full flex-wrap"
+                  aria-labelledby="builder-window-label"
+                  value={[window]}
+                  onValueChange={(values) => {
+                    const next = REPORT_WINDOWS.find(
+                      (candidate) => candidate === values[values.length - 1],
+                    );
+                    if (next) setWindow(next);
+                  }}
+                >
+                  {REPORT_WINDOWS.map((candidate) => (
                     <ToggleGroupItem key={candidate} value={candidate}>
-                      {t(`reports:builder.chartTypes.${candidate}`)}
+                      {candidate === "custom"
+                        ? t("reports:filters.custom")
+                        : t("reports:filters.days", {
+                            count: Number(candidate),
+                          })}
                     </ToggleGroupItem>
-                  ),
-                )}
-              </ToggleGroup>
-            </div>
+                  ))}
+                </ToggleGroup>
+              </div>
+              {window === "custom" ? (
+                <>
+                  <div className="w-40 space-y-1">
+                    <Label htmlFor="builder-from">
+                      {t("reports:filters.from")}
+                    </Label>
+                    <DateField
+                      id="builder-from"
+                      label={t("reports:filters.from")}
+                      placeholder={t("reports:filters.datePlaceholder")}
+                      clearLabel={t("reports:filters.clearDate")}
+                      value={from}
+                      onChange={setFrom}
+                    />
+                  </div>
+                  <div className="w-40 space-y-1">
+                    <Label htmlFor="builder-to">
+                      {t("reports:filters.to")}
+                    </Label>
+                    <DateField
+                      id="builder-to"
+                      label={t("reports:filters.to")}
+                      placeholder={t("reports:filters.datePlaceholder")}
+                      clearLabel={t("reports:filters.clearDate")}
+                      value={to}
+                      onChange={setTo}
+                    />
+                  </div>
+                </>
+              ) : null}
+              <Pick
+                id="builder-project"
+                label={t("reports:filters.project")}
+                value={projectId}
+                options={[
+                  { value: NONE, label: t("reports:filters.allProjects") },
+                  ...(projects.data ?? []).map((project) => ({
+                    value: project.id,
+                    label: project.name,
+                  })),
+                ]}
+                onChange={(next) => {
+                  setProjectId(next || NONE);
+                  setStateId(NONE);
+                }}
+              />
+              {itemFilters ? (
+                <>
+                  <Pick
+                    id="builder-priority"
+                    label={t("reports:filters.priority")}
+                    value={priority}
+                    options={[
+                      {
+                        value: NONE,
+                        label: t("reports:filters.allPriorities"),
+                      },
+                      ...REPORT_PRIORITIES.map((value) => ({
+                        value,
+                        label: t(`reports:priorities.${value}`),
+                      })),
+                    ]}
+                    onChange={setPriority}
+                  />
+                  <Pick
+                    id="builder-state-group"
+                    label={t("reports:filters.stateGroup")}
+                    value={stateGroup}
+                    options={[
+                      {
+                        value: NONE,
+                        label: t("reports:filters.allStateGroups"),
+                      },
+                      ...STATE_GROUPS.map((value) => ({
+                        value,
+                        label: t(`reports:stateGroups.${value}`),
+                      })),
+                    ]}
+                    onChange={setStateGroup}
+                  />
+                  {projectId !== NONE ? (
+                    <Pick
+                      id="builder-state"
+                      label={t("reports:filters.state")}
+                      value={stateId}
+                      options={[
+                        { value: NONE, label: t("reports:filters.allStates") },
+                        ...(states.data ?? []).map((state) => ({
+                          value: state.id,
+                          label: state.name,
+                        })),
+                      ]}
+                      onChange={setStateId}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+            </Section>
+            <Section
+              id="builder-section-visualization"
+              title={t("reports:builder.sections.visualization")}
+            >
+              <div className="space-y-1">
+                <Label id="builder-chart-label">
+                  {t("reports:builder.chartType")}
+                </Label>
+                <ToggleGroup
+                  aria-labelledby="builder-chart-label"
+                  value={[chartType]}
+                  onValueChange={(values) => {
+                    const next = (
+                      ["bar", "line", "table", "number"] as const
+                    ).find(
+                      (candidate) => candidate === values[values.length - 1],
+                    );
+                    if (next) setChartType(next);
+                  }}
+                >
+                  {(["bar", "line", "table", "number"] as const).map(
+                    (candidate) => (
+                      <ToggleGroupItem key={candidate} value={candidate}>
+                        {t(`reports:builder.chartTypes.${candidate}`)}
+                      </ToggleGroupItem>
+                    ),
+                  )}
+                </ToggleGroup>
+              </div>
+            </Section>
           </CardContent>
         </Card>
         <div className="space-y-4" aria-live="polite">
-          {!preview.isError &&
-          (preview.isLoading || !workspace || placeholderVisible) ? (
+          {incompleteWindow ? (
+            <Alert variant="info" data-testid="report-builder-choose-dates">
+              <AlertDescription>
+                {t("reports:builder.chooseDates")}
+              </AlertDescription>
+            </Alert>
+          ) : !preview.isError &&
+            (preview.isLoading || !workspace || placeholderVisible) ? (
             <LoadingStatus
               visible={placeholderVisible}
               label={t("common:empty.loading")}
@@ -476,6 +687,12 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                 }}
               />
             </LoadingStatus>
+          ) : entity === "sla_event" &&
+            preview.error instanceof ReportsDisabledError ? (
+            // Reports is on (the gate passed), so the switch the API refused on is SLA.
+            <Alert variant="info">
+              <AlertDescription>{t("reports:builder.slaOff")}</AlertDescription>
+            </Alert>
           ) : preview.isError || !preview.data ? (
             <ReportError error={preview.error} />
           ) : (
@@ -568,6 +785,7 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                   !sameWorkspace ||
                   !name.trim() ||
                   !workspace ||
+                  incompleteWindow ||
                   (visibility === "team" && !teamId)
                 }
                 onClick={() => save.mutate()}

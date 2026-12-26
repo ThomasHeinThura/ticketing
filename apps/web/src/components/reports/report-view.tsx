@@ -1,6 +1,7 @@
 import {
   Alert,
   AlertDescription,
+  Button,
   Card,
   CardContent,
   Empty,
@@ -13,7 +14,11 @@ import {
 } from "@taskdesk/ui";
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ReportEnvelope, ReportMetric } from "@/fetchers/report";
+import type {
+  ReportCell,
+  ReportEnvelope,
+  ReportMetric,
+} from "@/fetchers/report";
 import { formatDate, formatDateTime } from "@/lib/format";
 import type { Translate } from "@/lib/i18n/translate";
 import type { ReportSearch } from "@/lib/report-search";
@@ -93,7 +98,10 @@ export function ReportContextLine({ report }: { report: ReportEnvelope }) {
       : t("reports:context.scopeReach", { count: report.scope.projectCount });
   const window = reportWindowText(report, t);
   return (
-    <p className="text-muted-foreground text-sm" data-testid="report-context">
+    <p
+      className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-muted-foreground text-xs/4.5"
+      data-testid="report-context"
+    >
       <span>{scope}</span>
       <span aria-hidden="true"> · </span>
       <span>{window}</span>
@@ -140,7 +148,7 @@ export function reportWindowText(report: ReportEnvelope, t: Translate): string {
       });
 }
 
-function TrendLine({ metric }: { metric: ReportMetric }) {
+export function TrendLine({ metric }: { metric: ReportMetric }) {
   const { t } = useTranslation();
   if (!metric.trend) return null;
   if (metric.trend.status === "insufficient")
@@ -153,7 +161,7 @@ function TrendLine({ metric }: { metric: ReportMetric }) {
   const Icon =
     direction === "up" ? ArrowUp : direction === "down" ? ArrowDown : Minus;
   return (
-    <p className="flex items-center gap-1 text-muted-foreground text-xs">
+    <p className="flex items-center gap-1 text-muted-foreground text-xs tabular-nums">
       <Icon aria-hidden="true" className="size-3.5" />
       {t(`reports:trend.${direction}`, {
         delta: Math.abs(delta),
@@ -163,42 +171,80 @@ function TrendLine({ metric }: { metric: ReportMetric }) {
   );
 }
 
+/** The drill handle behind a headline figure, for the figures the items API can list. */
+function metricHandle(
+  reportKey: string | undefined,
+  metric: ReportMetric,
+): string | null {
+  if (typeof metric.value !== "number" || metric.value <= 0) return null;
+  if (
+    reportKey === "sla_attainment" &&
+    ["on_track", "at_risk", "breached", "unassigned_sla"].includes(metric.key)
+  )
+    return `live:${metric.key}`;
+  if (reportKey === "throughput" && metric.key === "raised") return "raised";
+  return null;
+}
+
 /** One figure per metric, in the same words whether it is a number or a gap (`RP-1`). */
 export function ReportMetrics({
   metrics,
   empty,
+  reportKey,
+  onDrill,
 }: {
   metrics: ReportMetric[];
   empty: boolean;
+  reportKey?: string | undefined;
+  onDrill?: ((handle: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   if (metrics.length === 0) return null;
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {metrics.map((metric) => (
-        <Card key={metric.key}>
-          <CardContent className="space-y-1 p-4">
-            <dl className="space-y-1">
-              <dt className="text-muted-foreground text-sm">
-                {t(`reports:metrics.${metric.key}`, {
-                  defaultValue: metric.label,
-                })}
-              </dt>
-              {/* RP-1's "Not enough data" is a sentence, not a figure: body size. */}
-              <dd
-                className={
-                  metric.value === null
-                    ? "text-muted-foreground text-sm"
-                    : "font-semibold text-2xl tabular-nums"
-                }
-              >
-                {empty && metric.value === 0 ? "—" : metricText(metric, t)}
-              </dd>
-            </dl>
-            <TrendLine metric={metric} />
-          </CardContent>
-        </Card>
-      ))}
+    <div
+      className={
+        metrics.length === 3
+          ? "grid gap-3 sm:grid-cols-3"
+          : "grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      }
+    >
+      {metrics.map((metric) => {
+        const name = t(`reports:metrics.${metric.key}`, {
+          defaultValue: metric.label,
+        });
+        const handle = onDrill ? metricHandle(reportKey, metric) : null;
+        return (
+          <Card key={metric.key}>
+            <CardContent className="space-y-1 p-4">
+              <dl className="space-y-1">
+                <dt className="text-muted-foreground text-sm">{name}</dt>
+                {/* RP-1's "Not enough data" is a sentence, not a figure: body size. */}
+                <dd
+                  className={
+                    metric.value === null
+                      ? "text-muted-foreground text-sm"
+                      : "font-semibold text-2xl tabular-nums"
+                  }
+                >
+                  {empty && metric.value === 0 ? "—" : metricText(metric, t)}
+                </dd>
+              </dl>
+              <TrendLine metric={metric} />
+              {handle ? (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  className="-ms-2"
+                  aria-label={t("reports:detail.drillMetric", { metric: name })}
+                  onClick={() => onDrill?.(handle)}
+                >
+                  {t("reports:drill.open")}
+                </Button>
+              ) : null}
+            </CardContent>
+          </Card>
+        );
+      })}
     </div>
   );
 }
@@ -255,9 +301,32 @@ export function ReportEmpty({
   );
 }
 
+/** The drill handle behind one chart mark: the same one its table row carries. */
+function markHandle(
+  report: ReportEnvelope,
+  categoryIndex: number,
+  series: string,
+): string | null {
+  const category = report.chart?.categories[categoryIndex];
+  if (category === undefined) return null;
+  if (
+    report.key === "throughput" &&
+    (series === "raised" || series === "completed")
+  )
+    return `${series}:${category}`;
+  const first = report.columns[0]?.key ?? "";
+  const matches = (row: Record<string, ReportCell> | undefined) =>
+    row !== undefined && String(row[first]) === category;
+  // Rows follow the categories; the name is checked, and searched for when they do not.
+  const row = matches(report.rows[categoryIndex])
+    ? report.rows[categoryIndex]
+    : report.rows.find(matches);
+  return typeof row?._drill === "string" ? row._drill : null;
+}
+
 /**
- * The chart and its table equivalent (`RP-11`), switched with keyboard-reachable tabs. A report
- * with no chart is its table.
+ * The chart with its table equivalent below it (`RP-11`); the keyboard-reachable tabs can show the
+ * table alone. A report with no chart is its table.
  */
 export function ReportVisual({
   report,
@@ -274,13 +343,18 @@ export function ReportVisual({
   if (report.empty) return null;
   const hasChart = report.chart !== null;
   const showing = hasChart ? (view ?? "chart") : "table";
+  const drill = report.drill ? onDrill : undefined;
   const table = (
-    <ReportTable
-      columns={report.columns}
-      rows={report.rows}
-      label={t("reports:tableLabel", { title: report.title })}
-      onDrill={report.drill ? onDrill : undefined}
-    />
+    <Card>
+      <CardContent className="min-w-0 p-0">
+        <ReportTable
+          columns={report.columns}
+          rows={report.rows}
+          label={t("reports:tableLabel", { title: report.title })}
+          onDrill={drill}
+        />
+      </CardContent>
+    </Card>
   );
   return (
     <div className="space-y-3">
@@ -298,18 +372,42 @@ export function ReportVisual({
         </Tabs>
       ) : null}
       {showing === "chart" && report.chart ? (
-        <Card>
-          <CardContent className="p-4">
-            <ReportChart
-              chart={report.chart}
-              label={t("reports:chartLabel", { title: report.title })}
-            />
-          </CardContent>
-        </Card>
+        <>
+          <Card>
+            <CardContent className="p-4">
+              <ReportChart
+                chart={report.chart}
+                label={t("reports:chartLabel", { title: report.title })}
+                shareKnown={
+                  !report.truncated &&
+                  report.rows.length <= report.chart.categories.length
+                }
+                onMarkClick={
+                  drill
+                    ? (categoryIndex, series) => {
+                        const handle = markHandle(
+                          report,
+                          categoryIndex,
+                          series,
+                        );
+                        if (handle) drill(handle);
+                      }
+                    : undefined
+                }
+              />
+            </CardContent>
+          </Card>
+          {report.rows.length > 0 ? (
+            <div className="space-y-2">
+              <h2 className="font-semibold text-base/6 tracking-tight">
+                {t("reports:detail.breakdown")}
+              </h2>
+              {table}
+            </div>
+          ) : null}
+        </>
       ) : (
-        <Card>
-          <CardContent className="min-w-0 p-0">{table}</CardContent>
-        </Card>
+        table
       )}
       {report.truncated ? (
         <p className="text-muted-foreground text-xs">

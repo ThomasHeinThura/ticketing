@@ -473,6 +473,7 @@ const visualOwnerCapabilities = {
   manageTeam: true,
   removeMembers: true,
   manageServiceCalendars: true,
+  manageSlaPolicies: true,
   createSavedViews: true,
   shareSavedViews: true,
   manageWorkspaceSettings: true,

@@ -1,5 +1,6 @@
-import { client } from "@taskdesk/libs";
+import { apiFetch, client } from "@taskdesk/libs";
 import type { InferResponseType } from "hono/client";
+import { getApiUrl } from "@/fetchers/get-api-url";
 import { HttpError } from "@/lib/http-error";
 
 export type SlaPolicyPage = InferResponseType<
@@ -97,5 +98,43 @@ export async function publishSlaPolicy(input: {
   });
   if (!response.ok)
     return throwPolicyError(response, "Failed to publish SLA policy");
+  return response.json();
+}
+
+export type ApplySlaOpenInput = {
+  workspaceId: string;
+  projectId?: string;
+  dryRun?: boolean;
+  limit?: number;
+};
+export type ApplySlaOpenResult = {
+  dryRun: boolean;
+  eligibleCount: number;
+  appliedCount: number;
+  projectCount: number;
+  skippedNoPolicyCount: number;
+  remainingCount: number;
+  hasMore: boolean;
+};
+
+/** Starts SLA clocks on open items that have none yet, one batch of at most 500. */
+export async function applySlaPoliciesToOpenItems(
+  input: ApplySlaOpenInput,
+  options: { idempotencyKey?: string; signal?: AbortSignal } = {},
+): Promise<ApplySlaOpenResult> {
+  const response = await apiFetch(getApiUrl("/sla-policies/apply-open"), {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.idempotencyKey
+        ? { "Idempotency-Key": options.idempotencyKey }
+        : {}),
+    },
+    body: JSON.stringify(input),
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+  if (!response.ok)
+    return throwPolicyError(response, "Failed to apply SLA policies");
   return response.json();
 }

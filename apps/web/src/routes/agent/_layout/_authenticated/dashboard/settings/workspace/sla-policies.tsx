@@ -21,12 +21,14 @@ import {
   Skeleton,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { ChevronLeft, ChevronRight, Plus, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Plus, RefreshCw } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NoAccessPage } from "@/components/common/page-states";
 import PageTitle from "@/components/page-title";
 import { isForbiddenError } from "@/components/settings/settings-access";
 import { WorkspaceFeatureGate } from "@/components/settings/workspace-feature-gate";
+import { ApplySlaOpenDialog } from "@/components/sla-policy/apply-sla-open-dialog";
 import { SlaPolicySummaryCard } from "@/components/sla-policy/sla-policy-summary-card";
 import { useSlaPolicies } from "@/hooks/queries/sla-policy/use-sla-policies";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
@@ -69,9 +71,10 @@ function SlaPoliciesRouteContent() {
     error,
     refetch,
   } = useSlaPolicies(workspace?.id ?? "", cursor);
-  const { canManageServiceCalendars, isCheckingPermissions } =
+  const { canManageSlaPolicies, isCheckingPermissions } =
     useWorkspacePermission(workspace?.id);
-  const canManage = canManageServiceCalendars();
+  const canManage = canManageSlaPolicies();
+  const [applying, setApplying] = useState(false);
 
   const onChildRoute = location.pathname.startsWith(
     `${routes.slaPolicies.path}/`,
@@ -100,18 +103,26 @@ function SlaPoliciesRouteContent() {
           description={t("list.description")}
           actions={
             canManage && !isCheckingPermissions ? (
-              <Button
-                render={
-                  <Link
-                    to={routes.slaPolicyEditor.path}
-                    params={{ id: "new" }}
-                  />
-                }
-                disabled={!workspace}
-              >
-                <Plus aria-hidden="true" />
-                {t("list.new")}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {policies?.data.length ? (
+                  <Button variant="outline" onClick={() => setApplying(true)}>
+                    <Play aria-hidden="true" />
+                    {t("apply.action")}
+                  </Button>
+                ) : null}
+                <Button
+                  render={
+                    <Link
+                      to={routes.slaPolicyEditor.path}
+                      params={{ id: "new" }}
+                    />
+                  }
+                  disabled={!workspace}
+                >
+                  <Plus aria-hidden="true" />
+                  {t("list.new")}
+                </Button>
+              </div>
             ) : undefined
           }
         />
@@ -221,6 +232,12 @@ function SlaPoliciesRouteContent() {
           </nav>
         ) : null}
       </PageContainer>
+      {applying && canManage && workspace ? (
+        <ApplySlaOpenDialog
+          workspaceId={workspace.id}
+          onClose={() => setApplying(false)}
+        />
+      ) : null}
     </>
   );
 }

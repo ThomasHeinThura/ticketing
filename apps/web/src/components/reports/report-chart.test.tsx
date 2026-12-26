@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReportChartData } from "@/fetchers/report";
 import {
   chartLayout,
@@ -15,6 +15,15 @@ import {
   textWidth,
   wrapLabel,
 } from "./report-chart";
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) => {
+      if (options && "share" in options) return `${key} ${options.share}`;
+      return (options?.defaultValue as string | undefined) ?? key;
+    },
+  }),
+}));
 
 afterEach(cleanup);
 
@@ -403,4 +412,168 @@ describe("ReportChart", () => {
       "fill-chart-1",
     );
   });
+});
+
+describe("ReportChart variants", () => {
+  const two: ReportChartData = {
+    type: "bar",
+    unit: "count",
+    categories: ["urgent", "high"],
+    series: [
+      { key: "met", label: "Met", values: [3, 5] },
+      { key: "missed", label: "Missed", values: [1, 3] },
+    ],
+  };
+  const long: ReportChartData = {
+    ...two,
+    display: "horizontal",
+    categories: [
+      "Infrastructure managed services platform for the northern region",
+      "Help Desk",
+    ],
+  };
+  const marks = (container: HTMLElement) =>
+    [...container.querySelectorAll("rect")].map((rect) => ({
+      x: Number(rect.getAttribute("x")),
+      y: Number(rect.getAttribute("y")),
+      width: Number(rect.getAttribute("width")),
+      height: Number(rect.getAttribute("height")),
+    }));
+
+  it("sets grouped bars side by side", () => {
+    const { container } = render(
+      <ReportChart chart={{ ...two, display: "grouped" }} label="Grouped" />,
+    );
+    const [metUrgent, , missedUrgent] = marks(container);
+    expect(marks(container)).toHaveLength(4);
+    expect(missedUrgent?.x).toBeGreaterThan(metUrgent?.x ?? Number.NaN);
+    expect(screen.queryByTestId("bar-total")).toBeNull();
+  });
+
+  it("stacks bars on one another and states each total", () => {
+    const { container } = render(
+      <ReportChart chart={{ ...two, display: "stacked" }} label="Stacked" />,
+    );
+    const [metUrgent, , missedUrgent] = marks(container);
+    expect(marks(container)).toHaveLength(4);
+    expect(missedUrgent?.x).toBe(metUrgent?.x);
+    expect((missedUrgent?.y ?? 0) + (missedUrgent?.height ?? 0)).toBeCloseTo(
+      metUrgent?.y ?? Number.NaN,
+    );
+    expect(
+      screen.getAllByTestId("bar-total").map((node) => node.textContent),
+    ).toEqual(["4", "8"]);
+    expect(screen.queryByTestId("bar-value")).toBeNull();
+  });
+
+  it("runs horizontal bars down the side with whole wrapped labels", () => {
+    const { container } = render(<ReportChart chart={long} label="Side" />);
+    const [metFirst, metSecond] = marks(container);
+    expect(metFirst?.x).toBe(metSecond?.x);
+    expect(metSecond?.y).toBeGreaterThan(metFirst?.y ?? Number.NaN);
+    expect(metSecond?.width).toBeGreaterThan(metFirst?.width ?? Number.NaN);
+    const lines = [...container.querySelectorAll("tspan")].map(
+      (node) => node.textContent,
+    );
+    expect(lines.length).toBeGreaterThan(2);
+    expect(lines.join(" ")).toBe(long.categories.join(" "));
+    expect(container.textContent).not.toContain("\u2026");
+    expect(marks(container)).toHaveLength(4);
+  });
+
+  it("falls back to upright bars when a fixed frame is too short for the rows", () => {
+    const many: ReportChartData = {
+      ...two,
+      display: "horizontal",
+      categories: Array.from({ length: 12 }, (_, index) => `person ${index}`),
+      series: [
+        {
+          key: "open",
+          label: "Open",
+          values: Array.from({ length: 12 }, () => 2),
+        },
+      ],
+    };
+    const tall = render(<ReportChart chart={many} label="Tall" />);
+    const [first, second] = marks(tall.container);
+    expect(second?.x).toBe(first?.x);
+    tall.unmount();
+    const short = render(
+      <ReportChart chart={many} label="Short" fitHeight={150} />,
+    );
+    const [left, right] = marks(short.container);
+    expect(right?.x).toBeGreaterThan(left?.x ?? Number.NaN);
+    expect(right?.y).toBe(left?.y);
+  });
+
+  it.each(["grouped", "horizontal"])(
+    "draws a labelled target line and keeps it inside the axis (%s)",
+    (display) => {
+      const { container } = render(
+        <ReportChart
+          chart={{ ...two, display, targetLine: { value: 40, label: "Goal" } }}
+          label="Target"
+        />,
+      );
+      const target = screen.getByTestId("chart-target-line");
+      expect(target.textContent).toBe("Goal");
+      expect(
+        target.querySelector("line")?.getAttribute("stroke-dasharray"),
+      ).toBe("4 3");
+      expect(container.textContent).toContain("40");
+      expect(marks(container)).toHaveLength(4);
+    },
+  );
+
+  it("reads out the hovered mark with its share, and hides it again", () => {
+    const { container, rerender } = render(
+      <ReportChart chart={two} label="Hover" />,
+    );
+    const readout = screen.getByTestId("chart-hover-readout");
+    const first = () => container.querySelector("rect") as SVGRectElement;
+    expect(readout.className).toContain("hidden");
+    fireEvent.mouseEnter(first());
+    // 3 of the series' 8.
+    expect(readout.textContent).toBe(
+      "urgent · Met: 3 · reports:chart.share 38",
+    );
+    fireEvent.mouseLeave(first());
+    expect(readout.textContent).toBe("");
+    rerender(
+      <ReportChart chart={{ ...two, display: "stacked" }} label="Hover" />,
+    );
+    fireEvent.mouseEnter(first());
+    // 3 of the category's 4.
+    expect(readout.textContent).toContain("reports:chart.share 75");
+    rerender(<ReportChart chart={two} label="Hover" shareKnown={false} />);
+    fireEvent.mouseEnter(first());
+    expect(readout.textContent).toBe("urgent · Met: 3");
+  });
+
+  it("reports the clicked mark by category and series", () => {
+    const onMarkClick = vi.fn();
+    const { container } = render(
+      <ReportChart chart={two} label="Click" onMarkClick={onMarkClick} />,
+    );
+    const rects = container.querySelectorAll("rect");
+    fireEvent.click(rects[3] as SVGRectElement);
+    expect(onMarkClick).toHaveBeenCalledWith(1, "missed");
+    expect(rects[0]?.getAttribute("class")).toContain("cursor-pointer");
+  });
+
+  it.each(["grouped", "stacked", "horizontal"])(
+    "uses only token colours and one rect per value (%s)",
+    (display) => {
+      const { container } = render(
+        <ReportChart
+          chart={{ ...two, display, targetLine: { value: 4, label: "Goal" } }}
+          label="Tokens"
+        />,
+      );
+      expect(container.innerHTML).not.toMatch(
+        /#[0-9a-fA-F]{3,8}|rgb\(|hsl\(|oklch\(/,
+      );
+      expect(container.querySelectorAll("rect")).toHaveLength(4);
+    },
+  );
 });

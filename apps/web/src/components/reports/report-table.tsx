@@ -10,6 +10,7 @@ import {
 import { MoveHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ReportCell, ReportColumn } from "@/fetchers/report";
+import { cn } from "@/lib/cn";
 import { cellText, columnLabel, isInsufficient } from "./report-format";
 
 const NUMERIC = new Set(["number", "percent", "hours", "days", "money"]);
@@ -32,6 +33,17 @@ export function ReportTable({
 }) {
   const { t } = useTranslation();
   if (columns.length === 0) return null;
+  // A share bar behind the first count or percent column, to compare rows at a glance.
+  const shareColumn = columns.find(
+    (column) => column.kind === "number" || column.kind === "percent",
+  );
+  const shareMax =
+    shareColumn?.kind === "percent"
+      ? 100
+      : Math.max(
+          0,
+          ...rows.map((row) => Number(row[shareColumn?.key ?? ""]) || 0),
+        );
   return (
     // A wide table scrolls sideways inside its own named, focusable frame, never the page. While
     // it overflows, the cut edge fades and a hint above it says so (shown by CSS from the frame's
@@ -73,18 +85,39 @@ export function ReportTable({
               <TableRow key={index}>
                 {columns.map((column) => {
                   const cell = row[column.key];
+                  const share =
+                    column === shareColumn &&
+                    rows.length > 1 &&
+                    typeof cell === "number" &&
+                    cell > 0 &&
+                    shareMax > 0
+                      ? Math.min(100, (cell / shareMax) * 100)
+                      : null;
                   return (
                     <TableCell
                       key={column.key}
-                      className={
-                        NUMERIC.has(column.kind)
-                          ? isInsufficient(cell)
+                      className={cn(
+                        NUMERIC.has(column.kind) &&
+                          (isInsufficient(cell)
                             ? "text-right text-muted-foreground"
-                            : "text-right tabular-nums"
-                          : undefined
-                      }
+                            : "text-right tabular-nums"),
+                        share !== null && "relative",
+                      )}
                     >
-                      {cellText(cell, column, row, t)}
+                      {share === null ? (
+                        cellText(cell, column, row, t)
+                      ) : (
+                        <>
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute end-2 bottom-1 h-1 max-w-[calc(100%-1rem)] rounded-full bg-primary/25"
+                            style={{ width: `${share}%` }}
+                          />
+                          <span className="relative">
+                            {cellText(cell, column, row, t)}
+                          </span>
+                        </>
+                      )}
                     </TableCell>
                   );
                 })}

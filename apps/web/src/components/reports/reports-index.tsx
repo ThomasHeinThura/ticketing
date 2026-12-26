@@ -18,7 +18,19 @@ import {
   ToggleGroupItem,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { LayoutDashboard, Plus } from "lucide-react";
+import {
+  BookOpen,
+  Briefcase,
+  Building2,
+  ChevronRight,
+  Clock,
+  LayoutDashboard,
+  Plus,
+  Repeat,
+  ShieldCheck,
+  Truck,
+  Users,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NoAccessPage } from "@/components/common/page-states";
 import PageTitle from "@/components/page-title";
@@ -31,12 +43,15 @@ import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { HttpError } from "@/lib/http-error";
 import {
   REPORT_CATEGORIES,
+  type ReportCategoryChoice,
   type ReportsIndexSearch,
 } from "@/lib/report-search";
 import { routes } from "@/lib/routes";
 import { savedViewKeys } from "@/lib/saved-view-keys";
 import { ReportError } from "./report-detail";
+import { ReportDiagnostics } from "./report-diagnostics";
 import { metricText } from "./report-format";
+import { TrendLine } from "./report-view";
 import { ReportsFeatureGate } from "./reports-feature-gate";
 
 /** The headline numbers: four reports, each a link to its own screen. */
@@ -46,6 +61,23 @@ const KPIS = [
   { report: "at_risk_now", metric: "at_risk" },
   { report: "ageing", metric: "over_30" },
 ] as const;
+
+const CATEGORY_ICONS: Record<ReportCategoryChoice, typeof Clock> = {
+  promises: ShieldCheck,
+  customers: Building2,
+  delivery: Truck,
+  people: Users,
+  leadership: Briefcase,
+  agile: Repeat,
+  time: Clock,
+  knowledge: BookOpen,
+};
+
+/** The hover edge and focus ring shared by every clickable card on this screen. */
+const CARD_LINK_CLASS =
+  "group block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const CARD_HOVER_CLASS =
+  "h-full transition-colors group-hover:border-foreground/20";
 
 function Kpi({
   workspaceId,
@@ -66,15 +98,26 @@ function Kpi({
     <Link
       to={routes.reportDetail.path}
       params={{ key: report }}
-      className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={CARD_LINK_CLASS}
     >
-      <Card>
+      <Card className={CARD_HOVER_CLASS}>
         <CardContent className="space-y-1 p-4">
-          <p className="text-muted-foreground text-sm">
-            {t(`reports:metrics.${metric}`, {
-              defaultValue: found?.label ?? metric,
-            })}
-          </p>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-muted-foreground text-sm">
+              {t(`reports:metrics.${metric}`, {
+                defaultValue: found?.label ?? metric,
+              })}
+            </p>
+            {result.data?.window ? (
+              <Badge variant="outline" size="sm" className="tabular-nums">
+                {result.data.window.live
+                  ? t("reports:badges.live")
+                  : t("reports:index.windowDays", {
+                      days: result.data.window.days,
+                    })}
+              </Badge>
+            ) : null}
+          </div>
           {!result.isError && (result.isLoading || placeholderVisible) ? (
             <LoadingStatus
               visible={placeholderVisible}
@@ -101,6 +144,7 @@ function Kpi({
           ) : (
             <p className="text-muted-foreground text-2xl">—</p>
           )}
+          {found?.trend ? <TrendLine metric={found} /> : null}
           <p className="text-muted-foreground text-xs">
             {result.data
               ? result.data.scope.kind === "all"
@@ -124,16 +168,25 @@ function ReportCard({ entry }: { entry: ReportCatalogueEntry }) {
     defaultValue: entry.title,
   });
   const body = (
-    <Card className={entry.available ? undefined : "opacity-70"}>
+    <Card className={entry.available ? CARD_HOVER_CLASS : "h-full opacity-70"}>
       <CardHeader>
         <CardTitle className="flex items-center justify-between gap-2 text-base">
           {title}
-          {entry.live ? (
-            <Badge variant="outline">{t("reports:badges.live")}</Badge>
-          ) : null}
-          {entry.available ? null : (
-            <Badge variant="secondary">{t("reports:badges.featureOff")}</Badge>
-          )}
+          <span className="ms-auto flex shrink-0 items-center gap-2">
+            {entry.live ? (
+              <Badge variant="outline">{t("reports:badges.live")}</Badge>
+            ) : null}
+            {entry.available ? (
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 text-muted-foreground rtl:rotate-180"
+              />
+            ) : (
+              <Badge variant="secondary">
+                {t("reports:badges.featureOff")}
+              </Badge>
+            )}
+          </span>
         </CardTitle>
         <CardDescription>
           {t(`reports:catalogue.${entry.key}.description`, {
@@ -147,7 +200,7 @@ function ReportCard({ entry }: { entry: ReportCatalogueEntry }) {
     <Link
       to={routes.reportDetail.path}
       params={{ key: entry.key }}
-      className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={CARD_LINK_CLASS}
     >
       {body}
     </Link>
@@ -189,6 +242,13 @@ function ReportsIndexScreen({
   const canCreateReport =
     !permissions.isPermissionError && permissions.canCreateSavedViews();
   const catalogue = useReportCatalogue(workspaceId);
+  // The same query as the SLA tile (one request): its diagnostics say why the numbers are partial.
+  const slaReport = useReport(
+    workspaceId,
+    "sla_attainment",
+    {},
+    Boolean(catalogue.data),
+  );
   const views = useQuery({
     queryKey: savedViewKeys.list(workspaceId, user?.id),
     queryFn: () => getSavedViews(workspaceId),
@@ -281,7 +341,10 @@ function ReportsIndexScreen({
             <ReportError error={catalogue.error} />
           ) : (
             <>
-              <section aria-label={t("reports:index.kpis")}>
+              <section
+                aria-label={t("reports:index.kpis")}
+                className="space-y-3"
+              >
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {KPIS.map((kpi) => (
                     <Kpi
@@ -292,6 +355,10 @@ function ReportsIndexScreen({
                     />
                   ))}
                 </div>
+                <ReportDiagnostics
+                  diagnostics={slaReport.data?.diagnostics}
+                  compact
+                />
               </section>
               <ToggleGroup
                 aria-label={t("reports:index.categories")}
@@ -322,24 +389,37 @@ function ReportsIndexScreen({
               </ToggleGroup>
               {categories
                 .filter((candidate) => !category || candidate === category)
-                .map((candidate) => (
-                  <section
-                    key={candidate}
-                    className="space-y-3"
-                    aria-label={t(`reports:categories.${candidate}`)}
-                  >
-                    <h2 className="font-medium text-lg">
-                      {t(`reports:categories.${candidate}`)}
-                    </h2>
-                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                      {catalogue.data?.data
-                        .filter((entry) => entry.category === candidate)
-                        .map((entry) => (
+                .map((candidate) => {
+                  const Icon = CATEGORY_ICONS[candidate];
+                  const entries = (catalogue.data?.data ?? []).filter(
+                    (entry) => entry.category === candidate,
+                  );
+                  return (
+                    <section
+                      key={candidate}
+                      className="space-y-3"
+                      aria-label={t(`reports:categories.${candidate}`)}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Icon
+                          aria-hidden="true"
+                          className="size-4 text-muted-foreground"
+                        />
+                        <h2 className="font-medium text-lg">
+                          {t(`reports:categories.${candidate}`)}
+                        </h2>
+                        <Badge variant="secondary" className="tabular-nums">
+                          {entries.length}
+                        </Badge>
+                      </div>
+                      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                        {entries.map((entry) => (
                           <ReportCard key={entry.key} entry={entry} />
                         ))}
-                    </div>
-                  </section>
-                ))}
+                      </div>
+                    </section>
+                  );
+                })}
               <section
                 className="space-y-3"
                 aria-label={t("reports:index.saved")}
@@ -385,15 +465,21 @@ function ReportsIndexScreen({
                         {...(view.layout === "chart"
                           ? { search: { view: view.id } }
                           : { params: { id: view.id } })}
-                        className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className={CARD_LINK_CLASS}
                       >
-                        <Card>
+                        <Card className={CARD_HOVER_CLASS}>
                           <CardHeader>
                             <CardTitle className="flex items-center justify-between gap-2 text-base">
                               {view.name}
-                              <Badge variant="outline">
-                                {t(`reports:tiers.${view.layout}`)}
-                              </Badge>
+                              <span className="ms-auto flex shrink-0 items-center gap-2">
+                                <Badge variant="outline">
+                                  {t(`reports:tiers.${view.layout}`)}
+                                </Badge>
+                                <ChevronRight
+                                  aria-hidden="true"
+                                  className="size-4 text-muted-foreground rtl:rotate-180"
+                                />
+                              </span>
                             </CardTitle>
                           </CardHeader>
                         </Card>

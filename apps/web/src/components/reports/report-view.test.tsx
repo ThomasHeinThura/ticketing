@@ -539,3 +539,126 @@ describe("drill-down (RP-12)", () => {
     expect(screen.getByText("reports:drill.empty")).toBeTruthy();
   });
 });
+
+describe("drill from headline figures and chart marks", () => {
+  const count = (key: string, value: number) => ({
+    key,
+    label: key,
+    unit: "count" as const,
+    value,
+    n: value,
+    needed: 0,
+  });
+
+  it("opens the live SLA figures that have items", () => {
+    const onDrill = vi.fn();
+    render(
+      <ReportMetrics
+        empty={false}
+        reportKey="sla_attainment"
+        onDrill={onDrill}
+        metrics={[
+          count("met", 4),
+          count("on_track", 3),
+          count("at_risk", 2),
+          count("breached", 0),
+          count("unassigned_sla", 1),
+        ]}
+      />,
+    );
+    // Not "met" (no live list) and not the zero.
+    const buttons = screen.getAllByRole("button", {
+      name: "reports:detail.drillMetric",
+    });
+    expect(buttons).toHaveLength(3);
+    for (const button of buttons) fireEvent.click(button);
+    expect(onDrill.mock.calls).toEqual([
+      ["live:on_track"],
+      ["live:at_risk"],
+      ["live:unassigned_sla"],
+    ]);
+  });
+
+  it("opens the raised figure of throughput, and nothing without a drill", () => {
+    const onDrill = vi.fn();
+    const metrics = [count("completed", 5), count("raised", 7)];
+    const { rerender } = render(
+      <ReportMetrics
+        empty={false}
+        reportKey="throughput"
+        onDrill={onDrill}
+        metrics={metrics}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "reports:detail.drillMetric" }),
+    );
+    expect(onDrill).toHaveBeenCalledWith("raised");
+    rerender(
+      <ReportMetrics empty={false} reportKey="throughput" metrics={metrics} />,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows the breakdown table under the chart, and the table alone on the table view", () => {
+    const onViewChange = vi.fn();
+    const { rerender, container } = render(
+      <ReportVisual
+        report={report()}
+        view="chart"
+        onViewChange={onViewChange}
+      />,
+    );
+    expect(container.querySelector('svg[role="img"]')).not.toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "reports:detail.breakdown" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("table")).toBeTruthy();
+    rerender(
+      <ReportVisual
+        report={report()}
+        view="table"
+        onViewChange={onViewChange}
+      />,
+    );
+    expect(container.querySelector('svg[role="img"]')).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "reports:detail.breakdown" }),
+    ).toBeNull();
+    expect(screen.getByRole("table")).toBeTruthy();
+  });
+
+  it("maps a throughput mark to its series and week", () => {
+    const onDrill = vi.fn();
+    const { container } = render(
+      <ReportVisual
+        view="chart"
+        onDrill={onDrill}
+        report={report({
+          key: "throughput",
+          chart: {
+            type: "bar",
+            unit: "count",
+            categories: ["2026-10-12", "2026-10-19"],
+            series: [
+              { key: "completed", label: "Completed", values: [2, 3] },
+              { key: "raised", label: "Raised", values: [4, 5] },
+            ],
+          },
+          columns: [{ key: "week", label: "Week", kind: "date" }],
+          rows: [
+            { week: "2026-10-12", _drill: "2026-10-12" },
+            { week: "2026-10-19", _drill: "2026-10-19" },
+          ],
+        })}
+      />,
+    );
+    const rects = container.querySelectorAll('svg[role="img"] rect');
+    fireEvent.click(rects[1] as SVGRectElement);
+    fireEvent.click(rects[2] as SVGRectElement);
+    expect(onDrill.mock.calls).toEqual([
+      ["completed:2026-10-19"],
+      ["raised:2026-10-12"],
+    ]);
+  });
+});

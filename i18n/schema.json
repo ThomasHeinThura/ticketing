@@ -23462,6 +23462,9 @@
 						},
 						"previous": {
 							"type": "string"
+						},
+						"unpublishedHint": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -23482,7 +23485,8 @@
 						"draft",
 						"unpublished",
 						"next",
-						"previous"
+						"previous",
+						"unpublishedHint"
 					]
 				},
 				"editor": {
@@ -23661,6 +23665,12 @@
 						},
 						"stableKeyInvalid": {
 							"type": "string"
+						},
+						"unpublishedTitle": {
+							"type": "string"
+						},
+						"unpublishedDescription": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -23712,11 +23722,119 @@
 						"stableKeyLabel",
 						"stableKeyHelp",
 						"stableKeyReadOnlyLabel",
-						"stableKeyInvalid"
+						"stableKeyInvalid",
+						"unpublishedTitle",
+						"unpublishedDescription"
+					]
+				},
+				"apply": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"action": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"checking": {
+							"type": "string"
+						},
+						"previewError": {
+							"type": "string"
+						},
+						"eligible": {
+							"type": "string"
+						},
+						"projects": {
+							"type": "string"
+						},
+						"skipped": {
+							"type": "string"
+						},
+						"none": {
+							"type": "string"
+						},
+						"confirm": {
+							"type": "string"
+						},
+						"progress": {
+							"type": "string"
+						},
+						"done_one": {
+							"type": "string"
+						},
+						"done_zero": {
+							"type": "string"
+						},
+						"done_two": {
+							"type": "string"
+						},
+						"done_few": {
+							"type": "string"
+						},
+						"done_many": {
+							"type": "string"
+						},
+						"done_other": {
+							"type": "string"
+						},
+						"failed_one": {
+							"type": "string"
+						},
+						"failed_zero": {
+							"type": "string"
+						},
+						"failed_two": {
+							"type": "string"
+						},
+						"failed_few": {
+							"type": "string"
+						},
+						"failed_many": {
+							"type": "string"
+						},
+						"failed_other": {
+							"type": "string"
+						},
+						"partial_one": {
+							"type": "string"
+						},
+						"partial_zero": {
+							"type": "string"
+						},
+						"partial_two": {
+							"type": "string"
+						},
+						"partial_few": {
+							"type": "string"
+						},
+						"partial_many": {
+							"type": "string"
+						},
+						"partial_other": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"action",
+						"title",
+						"description",
+						"checking",
+						"previewError",
+						"eligible",
+						"projects",
+						"skipped",
+						"none",
+						"confirm",
+						"progress"
 					]
 				}
 			},
-			"required": ["list", "editor"]
+			"required": ["list", "editor", "apply"]
 		},
 		"webhooks": {
 			"type": "object",
@@ -40909,6 +41027,9 @@
 						},
 						"savedEmpty": {
 							"type": "string"
+						},
+						"windowDays": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -40920,7 +41041,8 @@
 						"categories",
 						"saved",
 						"savedDescription",
-						"savedEmpty"
+						"savedEmpty",
+						"windowDays"
 					]
 				},
 				"categories": {
@@ -41616,6 +41738,9 @@
 						},
 						"progressPercent": {
 							"type": "string"
+						},
+						"raised": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -41714,7 +41839,8 @@
 						"matchingWorkItems",
 						"progressCompleted",
 						"progressTotal",
-						"progressPercent"
+						"progressPercent",
+						"raised"
 					]
 				},
 				"metrics": {
@@ -41840,6 +41966,30 @@
 						},
 						"assigned": {
 							"type": "string"
+						},
+						"on_track": {
+							"type": "string"
+						},
+						"unassigned_sla": {
+							"type": "string"
+						},
+						"weekly_avg": {
+							"type": "string"
+						},
+						"raised": {
+							"type": "string"
+						},
+						"net_flow": {
+							"type": "string"
+						},
+						"overdue": {
+							"type": "string"
+						},
+						"unassigned": {
+							"type": "string"
+						},
+						"urgent_high": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -41882,7 +42032,15 @@
 						"deflected",
 						"rate",
 						"total",
-						"assigned"
+						"assigned",
+						"on_track",
+						"unassigned_sla",
+						"weekly_avg",
+						"raised",
+						"net_flow",
+						"overdue",
+						"unassigned",
+						"urgent_high"
 					]
 				},
 				"detail": {
@@ -41897,9 +42055,15 @@
 						},
 						"export": {
 							"type": "string"
+						},
+						"breakdown": {
+							"type": "string"
+						},
+						"drillMetric": {
+							"type": "string"
 						}
 					},
-					"required": ["back", "refresh", "export"]
+					"required": ["back", "refresh", "export", "breakdown", "drillMetric"]
 				},
 				"context": {
 					"type": "object",
@@ -42317,6 +42481,21 @@
 						},
 						"clearDate": {
 							"type": "string"
+						},
+						"removeFilter": {
+							"type": "string"
+						},
+						"stateGroup": {
+							"type": "string"
+						},
+						"state": {
+							"type": "string"
+						},
+						"allStateGroups": {
+							"type": "string"
+						},
+						"allStates": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -42336,7 +42515,12 @@
 						"allPriorities",
 						"clear",
 						"datePlaceholder",
-						"clearDate"
+						"clearDate",
+						"removeFilter",
+						"stateGroup",
+						"state",
+						"allStateGroups",
+						"allStates"
 					]
 				},
 				"options": {
@@ -42816,9 +43000,12 @@
 								},
 								"time_entry": {
 									"type": "string"
+								},
+								"sla_event": {
+									"type": "string"
 								}
 							},
-							"required": ["work_item", "time_entry"]
+							"required": ["work_item", "time_entry", "sla_event"]
 						},
 						"groupBy": {
 							"type": "string"
@@ -42856,6 +43043,9 @@
 								},
 								"epic": {
 									"type": "string"
+								},
+								"metric": {
+									"type": "string"
 								}
 							},
 							"required": [
@@ -42868,7 +43058,8 @@
 								"week",
 								"person",
 								"activity",
-								"epic"
+								"epic",
+								"metric"
 							]
 						},
 						"measure": {
@@ -42942,6 +43133,28 @@
 						},
 						"readOnly": {
 							"type": "string"
+						},
+						"sections": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"source": {
+									"type": "string"
+								},
+								"filters": {
+									"type": "string"
+								},
+								"visualization": {
+									"type": "string"
+								}
+							},
+							"required": ["source", "filters", "visualization"]
+						},
+						"chooseDates": {
+							"type": "string"
+						},
+						"slaOff": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -42962,7 +43175,10 @@
 						"save",
 						"update",
 						"saved",
-						"readOnly"
+						"readOnly",
+						"sections",
+						"chooseDates",
+						"slaOff"
 					]
 				},
 				"dashboard": {
@@ -43285,6 +43501,9 @@
 						},
 						"count": {
 							"type": "string"
+						},
+						"raised": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -43318,7 +43537,8 @@
 						"scope",
 						"velocity_last_three_cycles",
 						"billable",
-						"count"
+						"count",
+						"raised"
 					]
 				},
 				"values": {
@@ -43456,6 +43676,154 @@
 						"disabled",
 						"download"
 					]
+				},
+				"diagnostics": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"sla_policies_unpublished_one": {
+							"type": "string"
+						},
+						"sla_policies_unpublished_zero": {
+							"type": "string"
+						},
+						"sla_policies_unpublished_two": {
+							"type": "string"
+						},
+						"sla_policies_unpublished_few": {
+							"type": "string"
+						},
+						"sla_policies_unpublished_many": {
+							"type": "string"
+						},
+						"sla_policies_unpublished_other": {
+							"type": "string"
+						},
+						"sla_no_policy_assigned_one": {
+							"type": "string"
+						},
+						"sla_no_policy_assigned_zero": {
+							"type": "string"
+						},
+						"sla_no_policy_assigned_two": {
+							"type": "string"
+						},
+						"sla_no_policy_assigned_few": {
+							"type": "string"
+						},
+						"sla_no_policy_assigned_many": {
+							"type": "string"
+						},
+						"sla_no_policy_assigned_other": {
+							"type": "string"
+						},
+						"sla_open_items_unpinned_one": {
+							"type": "string"
+						},
+						"sla_open_items_unpinned_zero": {
+							"type": "string"
+						},
+						"sla_open_items_unpinned_two": {
+							"type": "string"
+						},
+						"sla_open_items_unpinned_few": {
+							"type": "string"
+						},
+						"sla_open_items_unpinned_many": {
+							"type": "string"
+						},
+						"sla_open_items_unpinned_other": {
+							"type": "string"
+						},
+						"projects_without_health_one": {
+							"type": "string"
+						},
+						"projects_without_health_zero": {
+							"type": "string"
+						},
+						"projects_without_health_two": {
+							"type": "string"
+						},
+						"projects_without_health_few": {
+							"type": "string"
+						},
+						"projects_without_health_many": {
+							"type": "string"
+						},
+						"projects_without_health_other": {
+							"type": "string"
+						},
+						"projects_without_organisation_one": {
+							"type": "string"
+						},
+						"projects_without_organisation_zero": {
+							"type": "string"
+						},
+						"projects_without_organisation_two": {
+							"type": "string"
+						},
+						"projects_without_organisation_few": {
+							"type": "string"
+						},
+						"projects_without_organisation_many": {
+							"type": "string"
+						},
+						"projects_without_organisation_other": {
+							"type": "string"
+						},
+						"actions": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"manageSlaPolicies": {
+									"type": "string"
+								},
+								"viewProjects": {
+									"type": "string"
+								}
+							},
+							"required": ["manageSlaPolicies", "viewProjects"]
+						}
+					},
+					"required": ["actions"]
+				},
+				"chart": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"share": {
+							"type": "string"
+						}
+					},
+					"required": ["share"]
+				},
+				"stateGroups": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"backlog": {
+							"type": "string"
+						},
+						"unstarted": {
+							"type": "string"
+						},
+						"started": {
+							"type": "string"
+						},
+						"completed": {
+							"type": "string"
+						},
+						"cancelled": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"backlog",
+						"unstarted",
+						"started",
+						"completed",
+						"cancelled"
+					]
 				}
 			},
 			"required": [
@@ -43490,7 +43858,10 @@
 				"series",
 				"values",
 				"groups",
-				"exportPage"
+				"exportPage",
+				"diagnostics",
+				"chart",
+				"stateGroups"
 			]
 		},
 		"godModeDeliveries": {
