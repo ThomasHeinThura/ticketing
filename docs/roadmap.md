@@ -23,38 +23,52 @@ The `v2.1.0` feature PRs merged earlier are:
 
 The data report lists import runs left `running` and work items whose start is after their due date; it never writes, and corrections go through the audited APIs. Any Production database write requires a separate dry-run report and Thomas's explicit approval.
 
-**Found by the `v2.1.0` audits and reviews and left for after the release:**
+**Found by the `v2.1.0` audits and reviews (status updated 26 Dec 2026):**
 
-| Item | Done when |
+| Item | Status / Done when |
 | --- | --- |
-| SLA scan opens a locked transaction for every open item | Unchanged items are skipped before locking; cadence measured at the expected load |
-| A workspace service key can list webhooks but not read their delivery history | Both routes resolve the caller the same way |
-| Calendar and Project Timeline place a timed due date on its UTC day, while the due-date field uses the instance time zone. No effect while the zone is UTC | Both screens show, drag and resize by the instance day; a move that cannot keep both stored times is refused before the drop |
-| The workspace timeline API picks its date window in UTC | A timed item on the first or last visible day is included in every zone |
-| The public reply option follows the ticket's requester or sharing, not whether any customer can open the project right now (accepted 25 Dec for `#1538`) | The ticket API says whether a customer can read it, using the portal's own rule, and the composer uses that |
-| One realtime event makes every open board reread all loaded pages at once | Rereads are spread by a small per-tab delay |
+| SLA scan opens a locked transaction for every open item | **Merged (`#1543`, `e38991bed`).** Unchanged items skipped before locking; 100k scheduled benchmark deferred below |
+| A workspace service key can list webhooks but not read their delivery history | **Merged (`#1546`, `7a016cd9d`).** Both routes resolve workspace service keys consistently |
+| Calendar and Project Timeline place a timed due date on its UTC day, while the due-date field uses the instance time zone. No effect while the zone is UTC | **Merged (`#1544`, `4437b9d59`).** Instance-zone day projection, inverted-bar drag handling, and pre-drop validation |
+| The workspace timeline API picks its date window in UTC | **Merged (`#1544`, `4437b9d59`).** SQL day projection in instance timezone with cursor binding |
+| The public reply option follows the ticket's requester or sharing, not whether any customer can open the project right now (accepted 25 Dec for `#1538`) | **Merged (`#1543`, `e38991bed`).** Ticket API exposes `customerCanRead` using portal reach; composer follow-ups deferred below |
+| One realtime event makes every open board reread all loaded pages at once | **Merged (`#1544`, `4437b9d59`).** Per-effect jitter and trailing coalesce; cross-subscription follow-up deferred below |
 
 Additional security and availability items from the `v2.1.0` reviews remain tracked privately until fixed (see [design and decisions](technical/design-and-decisions.md#decisions-2026-12-24)).
 
-**Found by the 24 Dec decision audit.** These are reported by an auditor and not yet confirmed, so check each one before changing code. Details are in the [audit report](archive/reports/decision-audit-2026-12-24.md).
+**Found by the 24 Dec decision audit (status updated 26 Dec 2026).** Details are in the [audit report](archive/reports/decision-audit-2026-12-24.md).
 
-| Item | Done when |
+| Item | Status / Done when |
 | --- | --- |
-| A reopened ticket counts the time it was closed against its SLA | The closed interval is left out, with a stated rule for older tickets. Needs Thomas's decision |
-| Mail held at the upgrade has no command to review and dismiss it | A dry run lists held mail, and an approved list can be dismissed |
-| Health problems are logged but nobody is notified | Instance administrators get one in-app notice per incident |
-| An interrupted import can keep showing Running | The screen offers Resume when no worker is alive |
-| New customers get the General request type only after a restart | Turning on the portal for a project offers it at once |
-| Overdue prerequisites never send their event | The registered event is sent once, with current access checks |
-| Team leads cannot edit their team's shared views | Thomas decides whether they may |
-| A customer can be shown a link to a staff-only page | A staff page cannot be shared as a customer document |
-| Bundle imports do not bring project members | Thomas decides slice 2 of the import |
-| The release screen sweep passes with serious accessibility findings | The sweep fails on serious as well as critical |
-| A cancelled check run can block a clean release | A successful rerun of the same commit replaces it |
-| First setup does not ask for the time zone | Setup asks, with the browser's zone suggested |
-| Portal launch steps leave out malware scanning and the penetration test | Both are in the launch checklist |
-| Two reserved feature switches are shown but do nothing | They are hidden until the features exist |
-| Archive permission alone cannot archive a project | The capability and API descriptions say what else is needed |
+| A reopened ticket counts the time it was closed against its SLA | **Open PR `#1549` (held unmerged).** Opus R2 Approved (`0H/0M/3L`); Sol R3 `STOP: decision needed` on 2 completion-boundary Mediums plus legacy open `waiting_customer` rows on plain reopen |
+| Mail held at the upgrade has no command to review and dismiss it | **Merged (`#1545`, `90fc12960`).** Dry-run/dismiss CLI (`apps/api/scripts/held-email-backlog.ts`) |
+| Health problems are logged but nobody is notified | **Merged (`#1545`, `90fc12960`).** Instance-admin in-app anomaly notices |
+| An interrupted import can keep showing Running | **Merged (`#1545`, `90fc12960`).** Resume/Finish lifecycle with lease fencing |
+| New customers get the General request type only after a restart | **Merged (`#1544`, `4437b9d59`).** Per-workspace failure-isolated seeding on portal enable and project create/unarchive/restore |
+| Overdue prerequisites never send their event | **Merged (`#1547`, `f61e8af8c`).** Migration `0269` backfill, fail-closed `owner_side` reach, and portal inbox/read-all v2 routes |
+| Team leads cannot edit their team's shared views | **Open PR `#1550` (held unmerged).** Opus R2 Approved (`0H/0M/4L`); Sol R2 closed all Item 7 findings incl. `M3`, `STOP: decision needed` on pre-existing `origin/main` roster-vs-deactivation audit deadlock |
+| A customer can be shown a link to a staff-only page | **Merged (`#1543`, `e38991bed`).** Normalized URL blocking and canonical reach check (`PG-2`) |
+| Bundle imports do not bring project members | **Deferred.** Thomas deferred slice 2 (project memberships) |
+| The release screen sweep passes with serious accessibility findings | **Merged (`#1544`, `4437b9d59`).** `scripts/sit/screen-sweep.mjs` fails on `serious` as well as `critical` |
+| A cancelled check run can block a clean release | **Merged (`#1548`, `058ac8fd9`).** A succeeding suite supersedes a cancelled suite for the same check; known limit: a cancelled `CI - full` run still blocks because `integration - Postgres 18` and `e2e - protected-route redirect` run with `if: ${{ always() }}` and report `failure` rather than `cancelled` |
+| First setup does not ask for the time zone | **Merged (`#1544`, `4437b9d59`).** Onboarding asks with browser-suggested IANA zone persisted via audited `PATCH /api/instance/settings` |
+| Portal launch steps leave out malware scanning and the penetration test | **Merged (`#1544`, `4437b9d59`).** Both added to `docs/guide/administration.md` and `docs/guide/portal-guide.md` |
+| Two reserved feature switches are shown but do nothing | **Merged (`#1544`, `4437b9d59`).** `feature.public_boards` and `feature.dev_links` omitted from list endpoints and writes refused `400` |
+| Archive permission alone cannot archive a project | **Merged (`#1544`, `4437b9d59`).** Capability copy, `permissions.md`, and OpenAPI descriptions updated |
+
+**Follow-ups logged from post-`v2.1.1` reviews (26 Dec 2026, non-blocking for merged PRs):**
+
+| Area | Follow-up |
+| --- | --- |
+| Concurrency (pre-existing on `origin/main`, `#1550` Sol R2) | Align lock order between `team/repository.ts` (`updateMember`/`removeMember`) and `identity/repository.ts` + `audit/audit-writer.ts` during person deactivation so roster updates and deactivation cannot deadlock |
+| `#1543` deferred Mediums & Lows | Run 100k SLA scan benchmark; refresh composer `customerCanRead` across sessions; hide Public reply control on archived projects; close duplicate-submission public-thread gap (`L5`/`Sol #8`); add archived/deleted guard in `postSubmissionMessageInTransaction` |
+| `#1547` Batch E Lows | Translate 19 non-English locale strings (`portal.notifications.events.prerequisiteOverdue`, `notifications.events.prerequisite_overdue.{title,content}`, `Opus L5`); add multi-batch single-attempt retry unit test (`Sol R4`); note deliberate non-changes (`ownerSide` change does not re-arm claimed marker `Opus L3`; `0269` skips archived projects `Opus L4`) |
+| `#1544` Batch A Lows | Eliminate 3-way catalogue/request-type/seeding deadlock; prevent cross-subscription realtime refetch cancellation; scope boot portal-flag lookup per workspace; fix pre-existing `gantt-milestone-row.test.tsx` under `TZ=America/New_York` |
+| `#1545` Batch B Lows | Localize 8 Finish/stalled English strings (`L9`); validate `--out` dir (`L11`); note unknown tick generation / >60s write Resume (`N2`), per-file chunk ledger rewrite (`C1`), duplicate `lockImportRunById` (`C2`), and Helm `emptyDir` wording (`C3`) |
+| `#1546` Batch D Lows | API doc update (`L-4`) and shadow unit tests (`L-5`) |
+| `#1549` Item 6 notes (if/when merged) | Backward clock-step `waiting` condition (`N1`), pre-existing `dueAtFor` fractional-minute math (`N2`), update `WF-17` wording from `1 ms` to `1 µs` collision-only (`N3`), state-template group edit (`L3`), and sync `docs/requirements-index.json` + `docs/technical/background-jobs.md` |
+| `#1550` Item 7 notes (if/when merged) | Document `SV-17` conservative retry rule (omit `visibility`/`sharedWithTeamId` for content-only retries), note strict-mode disables lead editing in cutover runbook, improve Report Builder workspace-mismatch notice, add strict-mode HTTP & overlapping removal/deactivation tests, and sync `docs/requirements-index.json` |
+| Secret scan baseline | Triage 33 pre-existing `gitleaks detect` matches in unchanged generated bundles, archived reports, and test fixtures (`0` leaks in changed PR diffs) |
 
 ## History (superseded; the section above wins)
 
