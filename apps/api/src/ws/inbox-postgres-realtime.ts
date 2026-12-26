@@ -109,13 +109,15 @@ export function createInboxPostgresRealtime(options: {
 
   const noop = () => {};
 
-  const close = (record: ClientRecord) => {
+  const close = (record: ClientRecord, attachErrorSink = false) => {
     if (record.closed) return;
     record.closed = true;
     record.delivering = false;
     removeListeners(record);
-    // A socket error after teardown must not become an uncaught emitter error.
-    record.client.on("error", noop);
+    // A socket error after destructive teardown must not become an uncaught emitter error.
+    if (attachErrorSink) {
+      record.client.on("error", noop);
+    }
     if (current === record) current = null;
   };
 
@@ -126,7 +128,7 @@ export function createInboxPostgresRealtime(options: {
     if (options_.destroy) {
       record.signalFatal();
       if (record.closed) return;
-      close(record);
+      close(record, true);
       try {
         record.client.release(options_.destroy);
       } catch {
@@ -153,7 +155,7 @@ export function createInboxPostgresRealtime(options: {
         } catch (error) {
           // Possibly still listening: destroy it, never return it to the pool as healthy.
           if (!record.closed) {
-            close(record);
+            close(record, true);
             try {
               record.client.release(
                 error instanceof Error ? error : new Error("UNLISTEN failed"),
@@ -334,26 +336,30 @@ export function startInboxPostgresRealtime(
   processListener.start();
 }
 
-// Kept reachable until its stop settles, so the shutdown deadline can still destroy a hung
-// LISTEN/UNLISTEN connection. `processListener` clears at once so a restart gets a new one.
-let stoppingListener: ReturnType<typeof createInboxPostgresRealtime> | null =
-  null;
+// Kept reachable until each stop settles, so overlapping graceful stops after a restart
+// stay reachable to the shutdown deadline. `processListener` clears at once so a restart
+// gets a new listener.
+const stoppingListeners = new Set<
+  ReturnType<typeof createInboxPostgresRealtime>
+>();
 
 export async function stopInboxPostgresRealtime() {
   const currentListener = processListener;
   processListener = null;
   if (!currentListener) return;
-  stoppingListener = currentListener;
+  stoppingListeners.add(currentListener);
   try {
     await currentListener.stop();
   } finally {
-    if (stoppingListener === currentListener) stoppingListener = null;
+    stoppingListeners.delete(currentListener);
   }
 }
 
 export function forceStopInboxPostgresRealtime() {
   processListener?.forceStop();
-  stoppingListener?.forceStop();
   processListener = null;
-  stoppingListener = null;
+  for (const listener of [...stoppingListeners]) {
+    listener.forceStop();
+  }
+  stoppingListeners.clear();
 }

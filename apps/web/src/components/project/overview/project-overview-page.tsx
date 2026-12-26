@@ -408,11 +408,14 @@ export function ProjectOverviewPage({
   });
   const project = (detail ?? listed) as ProjectDetail | undefined;
   const projectId = project?.id ?? "";
-  const cyclesOff =
-    useProjectFeatureResolution(project?.id, "feature.cycles") === "off";
+  const cyclesFeature = useProjectFeatureResolution(
+    project?.id,
+    "feature.cycles",
+  );
   const cycleCount = useCycleCount(
     projectKey,
-    !cyclesOff && project?.kind === "managed_service",
+    (cyclesFeature === "on" || cyclesFeature === "error") &&
+      project?.kind === "managed_service",
   );
   // Read for this project, not the workspace at large: the server intersects the work-item
   // flags (create included) with the caller's effective role in this project, the same read the

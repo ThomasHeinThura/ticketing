@@ -754,18 +754,27 @@ describe("ProjectOverviewPage", () => {
     cycleState.count = 0;
   });
 
-  it("counts a managed service's cycles unless the feature read answers off", async () => {
+  it("counts a managed service's cycles only after the feature read resolves on or errors", async () => {
     const managed = project as { kind?: string };
     managed.kind = "managed_service";
     try {
       mocks.getProjectOverview.mockResolvedValue(overview("managed_service"));
-      // A failed read must not hide the notice; the server still enforces the switch.
-      mocks.getResolvedFeatures.mockRejectedValue(new Error("features down"));
+      let rejectFeatures!: (reason: Error) => void;
+      mocks.getResolvedFeatures.mockReturnValue(
+        new Promise((_resolve, reject) => {
+          rejectFeatures = reject;
+        }),
+      );
+      // Wait while the feature flag read is still loading so cycles-off projects avoid a 404.
       const failed = renderPage();
       await screen.findByTestId("project-facts-panel");
       await waitFor(() => expect(mocks.getResolvedFeatures).toHaveBeenCalled());
-      await act(async () => {});
-      expect(cycleState.enabled).toBe(true);
+      expect(cycleState.enabled).toBe(false);
+      // A failed read must not hide the notice; the server still enforces the switch.
+      await act(async () => {
+        rejectFeatures(new Error("features down"));
+      });
+      await waitFor(() => expect(cycleState.enabled).toBe(true));
       failed.unmount();
 
       mocks.getResolvedFeatures.mockResolvedValue([

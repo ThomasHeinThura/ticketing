@@ -409,4 +409,86 @@ describe("PostgreSQL inbox realtime listener", () => {
     expect(unlistening.releases).toHaveLength(1);
     expect(unlistening.releases[0]).toBeInstanceOf(Error);
   });
+
+  it("forceStopInboxPostgresRealtime drains all overlapping stopping listeners after restart", async () => {
+    const first = new PendingListenClient();
+    first.holdUnlisten = true;
+    const second = new PendingListenClient();
+    second.holdUnlisten = true;
+    database.pool = makePool([first, second]);
+
+    startInboxPostgresRealtime(vi.fn());
+    await flushMicrotasks();
+    first.settleListen.resolve();
+    await flushMicrotasks();
+    const stopFirst = stopInboxPostgresRealtime();
+    await flushMicrotasks();
+
+    startInboxPostgresRealtime(vi.fn());
+    await flushMicrotasks();
+    second.settleListen.resolve();
+    await flushMicrotasks();
+    const stopSecond = stopInboxPostgresRealtime();
+    await flushMicrotasks();
+
+    forceStopInboxPostgresRealtime();
+    expect(first.releases).toHaveLength(1);
+    expect(first.releases[0]).toBeInstanceOf(Error);
+    expect(second.releases).toHaveLength(1);
+    expect(second.releases[0]).toBeInstanceOf(Error);
+
+    first.settleUnlisten.reject(new Error("socket destroyed"));
+    second.settleUnlisten.reject(new Error("socket destroyed"));
+    await Promise.all([stopFirst, stopSecond]);
+    expect(first.releases).toHaveLength(1);
+    expect(second.releases).toHaveLength(1);
+
+    // Repeat with the first listener stuck in LISTEN and the replacement stuck in UNLISTEN.
+    const hungListen = new PendingListenClient();
+    const hungUnlisten = new PendingListenClient();
+    hungUnlisten.holdUnlisten = true;
+    database.pool = makePool([hungListen, hungUnlisten]);
+
+    startInboxPostgresRealtime(vi.fn());
+    await flushMicrotasks();
+    const stopHungListen = stopInboxPostgresRealtime();
+    await flushMicrotasks();
+
+    startInboxPostgresRealtime(vi.fn());
+    await flushMicrotasks();
+    hungUnlisten.settleListen.resolve();
+    await flushMicrotasks();
+    const stopHungUnlisten = stopInboxPostgresRealtime();
+    await flushMicrotasks();
+
+    forceStopInboxPostgresRealtime();
+    expect(hungListen.releases).toHaveLength(1);
+    expect(hungListen.releases[0]).toBeInstanceOf(Error);
+    expect(hungUnlisten.releases).toHaveLength(1);
+    expect(hungUnlisten.releases[0]).toBeInstanceOf(Error);
+
+    hungUnlisten.settleUnlisten.reject(new Error("socket destroyed"));
+    await Promise.all([stopHungListen, stopHungUnlisten]);
+    expect(hungListen.releases).toHaveLength(1);
+    expect(hungUnlisten.releases).toHaveLength(1);
+  });
+
+  it("does not accumulate error listeners on cleanly released pooled clients", async () => {
+    const client = new PendingListenClient();
+    const initialErrorListeners = client.listenerCount("error");
+    const listener = createInboxPostgresRealtime({
+      pool: makePool([client, client, client, client]),
+      deliverLocalInvalidation: vi.fn(),
+    });
+
+    for (let i = 0; i < 4; i += 1) {
+      listener.start();
+      await flushMicrotasks();
+      client.settleListen.resolve();
+      await flushMicrotasks();
+      await listener.stop();
+    }
+
+    expect(client.listenerCount("error")).toBe(initialErrorListeners);
+  });
 });

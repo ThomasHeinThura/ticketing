@@ -141,11 +141,13 @@ function ProjectEngagementSettings({
   // only chooses which controls are offered.
   const canEditHealth = canUpdateProjects();
   const canEditEngagement = canEditHealth && canManageProjectSettings();
-  const cyclesOff =
-    useProjectFeatureResolution(projectId, "feature.cycles") === "off";
+  const cyclesFeature = useProjectFeatureResolution(
+    projectId,
+    "feature.cycles",
+  );
   const cycleCount = useCycleCount(
     project?.slug,
-    !cyclesOff &&
+    (cyclesFeature === "on" || cyclesFeature === "error") &&
       (project?.kind === "managed_service" ||
         draft?.values.kind === "managed_service"),
   );
