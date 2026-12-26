@@ -60,6 +60,7 @@ export type ReportEnvelope = {
     excluded: { count: number; reason: string } | null;
   } | null;
   excluded: { count: number; reason: string } | null;
+  diagnostics?: Array<{ code: string; count: number; actionPath?: string }>;
   notes: string[];
   drill: boolean;
   /** TC-11: false when the caller may not see rates, and every rate-derived field is absent. */

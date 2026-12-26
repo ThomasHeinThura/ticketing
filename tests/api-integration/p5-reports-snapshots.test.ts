@@ -325,7 +325,7 @@ describe("closed periods read from snapshots (RP-9)", () => {
     }
   });
 
-  it("covers every v2 fact family and preserves report parity across filters and privacy scopes", async () => {
+  it("covers every v3 fact family and preserves report parity across filters and privacy scopes", async () => {
     const now = new Date();
     const ownerPersonId = w.ownerPersonId;
     const memberPersonId = await personIdOf(w.member.user.id);
@@ -1284,5 +1284,188 @@ describe("snapshot retention and legal holds", () => {
       ORDER BY dimensions->>'priority'
     `);
     expect(heldFacts.rows.map((row) => row.priority)).toEqual(["high", "low"]);
+  });
+});
+
+describe("imported historical snapshot parity", () => {
+  it("uses v3 facts for imported creation and excludes invalid duration order", async () => {
+    const now = new Date();
+    const imported = await w.addItem({
+      createdDaysAgo: 1,
+      resolvedDaysAgo: 5,
+      title: "Imported history",
+    });
+    await db.insert(schema.activityTable).values({
+      workspaceId: w.workspaceId,
+      workItemId: imported.id,
+      actorType: "system",
+      verb: "created",
+      origin: "imported",
+      importedAt: now,
+      createdAt: daysAgo(10, now),
+    });
+    await w.addItem({
+      createdDaysAgo: 1,
+      resolvedDaysAgo: 5,
+      title: "Inverted duration",
+    });
+    await writeWorkspaceDays(
+      w.workspaceId,
+      [dayKey(daysAgo(10, now)), dayKey(daysAgo(5, now))],
+      now,
+    );
+    for (const key of [
+      "work_mix",
+      "cycle_time",
+      "throughput",
+      "customer_volume_trend",
+    ]) {
+      const stored = await run(w.owner.user, key, {
+        window: "30",
+        snapshots: true,
+        now,
+      });
+      const live = await run(w.owner.user, key, {
+        window: "30",
+        snapshots: false,
+        now,
+      });
+      expect(numbers(stored), key).toEqual(numbers(live));
+      if (key === "cycle_time")
+        expect(stored.excluded).toEqual({
+          count: 1,
+          reason: "invalid_duration_order",
+        });
+    }
+  });
+
+  const importedCreation = (itemId: string, at: Date, now: Date) =>
+    db.insert(schema.activityTable).values({
+      workspaceId: w.workspaceId,
+      workItemId: itemId,
+      actorType: "system",
+      verb: "created",
+      origin: "imported",
+      importedAt: now,
+      createdAt: at,
+    });
+  const markers = async (day: string) =>
+    (
+      await db.execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM metric_snapshot_day
+        WHERE workspace_id = ${w.workspaceId} AND period_start = ${`${day}T00:00:00.000Z`}::timestamptz`)
+    ).rows[0]?.n;
+  const bothWays = async (key: string, now: Date, extra = {}) => {
+    const input = { window: "90", now, ...extra };
+    const stored = await run(w.owner.user, key, { ...input, snapshots: true });
+    const live = await run(w.owner.user, key, { ...input, snapshots: false });
+    expect(numbers(stored), key).toEqual(numbers(live));
+    return live;
+  };
+  const created = (envelope: Awaited<ReturnType<typeof run>>) =>
+    envelope.metrics.find((metric) => metric.key === "created")?.value;
+
+  it("reopens a certified day when an imported creation is written for it", async () => {
+    const now = new Date();
+    const day = dayKey(daysAgo(80, now));
+    await writeWorkspaceDays(w.workspaceId, [day], now);
+    expect(await markers(day)).toBe(1);
+    const baseline = created(await bothWays("work_mix", now));
+    if (typeof baseline !== "number") throw new Error("Missing created metric");
+    const item = await w.addItem({ createdDaysAgo: 1, priority: "high" });
+    await importedCreation(item.id, daysAgo(80, now), now);
+    expect(await markers(day)).toBe(0);
+    const result = await bothWays("work_mix", now);
+    expect(created(result)).toBe(baseline + 1);
+    expect(new Set(result.rows.map((row) => row._drill)).size).toBe(
+      result.rows.length,
+    );
+    // The world has one "Task" type per project: colliding names carry the type key.
+    expect(result.rows.length).toBeGreaterThan(1);
+    expect(new Set(result.rows.map((row) => row.type)).size).toBe(
+      result.rows.length,
+    );
+  });
+
+  it.each(["delete", "reclassify"] as const)(
+    "reopens the next effective day on %s of the earliest imported creation",
+    async (change) => {
+      const now = new Date();
+      const first = dayKey(daysAgo(80, now));
+      const next = dayKey(daysAgo(70, now));
+      const item = await w.addItem({ createdDaysAgo: 60, priority: "high" });
+      const [earliest] = await importedCreation(
+        item.id,
+        daysAgo(80, now),
+        now,
+      ).returning();
+      if (!earliest) throw new Error("activity");
+      await importedCreation(item.id, daysAgo(70, now), now);
+      await writeWorkspaceDays(w.workspaceId, [first, next], now);
+      expect(await markers(next)).toBe(1);
+      const onNext = { window: "custom", from: next, to: next };
+      expect(created(await bothWays("work_mix", now, onNext))).toBe(0);
+      const row = eq(schema.activityTable.id, earliest.id);
+      if (change === "delete") await db.delete(schema.activityTable).where(row);
+      else
+        await db
+          .update(schema.activityTable)
+          .set({ verb: "updated" })
+          .where(row);
+      expect(await markers(next)).toBe(0);
+      expect(created(await bothWays("work_mix", now, onNext))).toBe(1);
+    },
+  );
+
+  it("reopens the imported day when the item is later deleted, moved or re-prioritised", async () => {
+    const now = new Date();
+    const day = dayKey(daysAgo(80, now));
+    const baseline = created(await bothWays("work_mix", now));
+    expect(baseline).toEqual(expect.any(Number));
+    const item = await w.addItem({ createdDaysAgo: 1, priority: "low" });
+    await importedCreation(item.id, daysAgo(80, now), now);
+    const certify = async () => {
+      await writeWorkspaceDays(w.workspaceId, [day], now);
+      expect(await markers(day)).toBe(1);
+    };
+    await certify();
+    await db
+      .update(schema.workItemTable)
+      .set({ priority: "high" })
+      .where(eq(schema.workItemTable.id, item.id));
+    expect(await markers(day)).toBe(0);
+    await bothWays("work_mix", now);
+    await certify();
+    await db
+      .update(schema.workItemTable)
+      .set({ projectId: w.projectB.id, stateId: w.itemB.stateId })
+      .where(eq(schema.workItemTable.id, item.id));
+    expect(await markers(day)).toBe(0);
+    await bothWays("work_mix", now, { filters: { projectId: w.projectB.id } });
+    await certify();
+    await db
+      .update(schema.workItemTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.workItemTable.id, item.id));
+    expect(await markers(day)).toBe(0);
+    expect(created(await bothWays("work_mix", now))).toBe(baseline);
+  });
+
+  it("reopens the resolved day when an imported creation changes a duration", async () => {
+    const now = new Date();
+    const resolvedDay = dayKey(daysAgo(5, now));
+    const item = await w.addItem({
+      createdDaysAgo: 1,
+      resolvedDaysAgo: 5,
+      title: "Resolved before its physical creation",
+    });
+    await writeWorkspaceDays(w.workspaceId, [resolvedDay], now);
+    expect(await markers(resolvedDay)).toBe(1);
+    const before = await bothWays("cycle_time", now);
+    expect(before.excluded?.count).toBe(1);
+    await importedCreation(item.id, daysAgo(10, now), now);
+    expect(await markers(resolvedDay)).toBe(0);
+    const after = await bothWays("cycle_time", now);
+    expect(after.excluded?.count ?? 0).toBe(0);
   });
 });

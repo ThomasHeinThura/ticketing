@@ -404,14 +404,19 @@ an event once, and for list filtering. It is never the answer to "what is the st
   the work item is created or accepted. That instant is the direct work item's creation
   time, or the original submission's `created_at` on acceptance (ADR 0009). The selected
   version is stored on the work item; later policy binding or publication changes never
-  rewrite the version used by an existing item.
+  rewrite the version used by an existing item. *(Thomas, 26 Dec 2026: the opt-in
+  prospective `POST /api/sla-policies/apply-open` is the one exception. It starts
+  `sla_started_at = now` on currently unpinned open items and pins the version effective
+  at that same database instant. It never guesses or backfills a historical pin.)*
 
 **Computation**
 
 - `SLA-4` `dueAt` = the instant at which `target_minutes` of covered time have elapsed
   since `sla_started_at` (copied from the accepted submission's `created_at`, otherwise the
   work item's `created_at` — [data-model.md](data-model.md)), per the
-  calendar, skipping pauses.
+  calendar, skipping pauses. *(Thomas, 26 Dec 2026: after `apply-open`, `sla_started_at` is
+  the activation instant. A stored `first_response_at` earlier than `sla_started_at`
+  evaluates as `none`: never `met`, never `missed`, never counted or emitted.)*
 - `SLA-5` Covered time counts only inside the calendar's weekday windows, in the
   calendar's timezone, excluding holidays.
 - `SLA-6` A 24×7 calendar makes covered time equal to wall-clock time.
@@ -509,6 +514,7 @@ POST  /api/sla-policies?workspaceId=…          sla_policy:manage
 GET   /api/sla-policies/{id}                   sla_policy:read
 PATCH /api/sla-policies/{id}                   sla_policy:manage
 POST  /api/sla-policies/{id}/publish           sla_policy:manage
+POST  /api/sla-policies/apply-open             sla_policy:manage
 GET   /api/work-items/{key}/sla                work_item:read
 ```
 
@@ -572,7 +578,12 @@ calendar usage for projects.
   `sla_started_at` is stored as `work_item.sla_policy_version_id`; no applicable version
   stores null. Duplicate submissions never change the original item's request type, start
   instant, or version pin. Existing items without trustworthy source history remain unpinned;
-  their version is not guessed from today's mutable bindings.
+  their version is not guessed from today's mutable bindings. The only way to pin them is
+  the opt-in prospective `POST /api/sla-policies/apply-open` (Thomas, 26 Dec 2026): it needs
+  `sla_policy:manage` and `feature.sla`, works in batches of at most 500 open items inside
+  the caller's project reach, starts the clock now, never rewrites an existing pin, and
+  writes one fail-closed audit row per batch that applied items. A response a retry replays
+  is only returned while the caller's scope is unchanged.
 - `GET /api/work-items/{key}/sla` reads the stored version pin and authoritative work-item
   facts. It loads that version's goals and threshold and resolves its pinned calendar ID to
   the current `service_calendar` row in the same workspace before calling
@@ -2063,6 +2074,7 @@ them; register a new audit-only action in the maintained catalogue before implem
 | `instance.restored` | A restore completed ([backup-and-restore.md](#pending-05-operationsbackup-and-restore)) |
 | `pending_action.viewed` | The one pending-action transition that is not an event (`PA-11`) |
 | `sla_policy.created` · `sla_policy.updated` · `sla_policy.published` | SLA policy creation, draft edits and publication |
+| `sla_policy.applied_to_open_items` | Bounded, fail-closed audited SLA activation on open items; records the applied count and project ids. |
 
 The twelve ST-5/ST-6 additions approved on 16 November record normal request actor/trace
 metadata only after successful writes, preserving transaction/rollback and pending-deletion

@@ -485,7 +485,7 @@ describe("capacity is for reporting, not assignment (TC-22)", () => {
     expect(hits.sort()).toEqual([
       "audit/actions.ts",
       "database/schema-p5-time.ts",
-      "report/reports/people.ts",
+      "report/reports/people.repository.ts",
       "time-tracking/cost-logic.ts",
       "time-tracking/cost-repository.ts",
       "utils/legal-hold-scope.ts",

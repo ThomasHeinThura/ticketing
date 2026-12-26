@@ -9,6 +9,7 @@ import {
   selectRows,
   withReportExecutor,
 } from "./context";
+import { reportDiagnostics } from "./diagnostics.repository";
 import { reportFeatureScope } from "./feature-scope";
 import type { ReportWindow } from "./logic";
 import { type ReportEnvelope, stripRates } from "./present";
@@ -20,6 +21,8 @@ export type ReportCaps = {
   readAll: boolean;
   showRates: boolean;
   readAnyTime: boolean;
+  /** Set from the calling API key's exact scope; absent means a session or a background export. */
+  slaPolicyRead?: boolean;
 };
 
 export class ReportFeatureDisabledError extends Error {}
@@ -115,6 +118,9 @@ async function runReportInContext(
     readAll: input.caps.readAll,
     showRates: input.caps.showRates,
     readAnyTime: input.caps.readAnyTime,
+    ...(input.caps.slaPolicyRead !== undefined
+      ? { slaPolicyRead: input.caps.slaPolicyRead }
+      : {}),
     ...(input.now ? { now: input.now } : {}),
     window: input.window,
     filters: input.filters,
@@ -210,6 +216,7 @@ async function runReportInContext(
       : null,
     excluded: body.excluded,
     notes,
+    diagnostics: await reportDiagnostics(ctx, def.key),
     drill: body.drill,
     costVisible: input.caps.showRates,
   };

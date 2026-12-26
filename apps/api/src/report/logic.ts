@@ -124,6 +124,15 @@ export const DURATION_BUCKETS: readonly BucketDef[] = [
   { key: "gt30", label: "> 30 days", maxDays: null },
 ];
 
+/** Exclude inverted source timestamps while tolerating up to one second of import skew. */
+export function classifyDurationMs(
+  resolvedMs: number,
+  createdMs: number,
+): number | null {
+  const duration = resolvedMs - createdMs;
+  return duration < -1000 ? null : Math.max(0, duration);
+}
+
 /** The bucket a duration in milliseconds falls into. Negative durations count as the first. */
 export function bucketOf(
   durationMs: number,

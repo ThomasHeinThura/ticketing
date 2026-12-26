@@ -4,6 +4,7 @@ import { resolveCatalogueKey } from "../label/catalogue-key";
 import {
   parseReplayBody,
   parseReplayReceipt,
+  replaceReplayedResponse,
   replayResultUnavailable,
   replayTimestamp,
   revalidateIdempotent200,
@@ -11,9 +12,12 @@ import {
   utf8StoredForm,
 } from "../middleware/replay-200";
 import { z } from "../openapi";
+import { identityOf } from "../time-tracking/http";
+import { replayScopeMatches } from "./apply-open.repository";
 import { getPolicy } from "./repository";
-import { slaPolicySchema } from "./response";
+import { applyOpenResponseSchema, slaPolicySchema } from "./response";
 import {
+  applyOpenBody,
   createPolicyBody,
   updatePolicyBody,
   validatePolicyGoals,
@@ -257,4 +261,35 @@ export const revalidateUpdateSlaPolicyReplay = revalidateIdempotent200(
 export const revalidatePublishSlaPolicyReplay = revalidateIdempotent200(
   unavailableSlaPolicyReplay,
   validatePublish,
+);
+
+export const revalidateApplyOpenReplay = revalidateIdempotent200(
+  unavailableSlaPolicyReplay,
+  async (c, receipt) => {
+    const body = await parseReplayBody(
+      c,
+      applyOpenBody,
+      unavailableSlaPolicyReplay,
+    );
+    const parsed = parseReplayReceipt(
+      applyOpenResponseSchema
+        .extend({ _scopeHash: z.string().regex(/^[0-9a-f]{64}$/) })
+        .strict(),
+      receipt,
+      unavailableSlaPolicyReplay,
+    );
+    if (
+      body.workspaceId !== c.get("workspaceId") ||
+      parsed.dryRun !== body.dryRun ||
+      !(await replayScopeMatches(
+        body.workspaceId,
+        body.projectId,
+        parsed._scopeHash,
+        await identityOf(c),
+      ))
+    )
+      unavailableSlaPolicyReplay();
+    const { _scopeHash, ...response } = parsed;
+    replaceReplayedResponse(c, response);
+  },
 );

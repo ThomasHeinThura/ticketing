@@ -5,6 +5,7 @@ import {
   AGE_BUCKETS,
   bucketCounts,
   bucketOf,
+  classifyDurationMs,
   csvCell,
   csvRow,
   DAY_MS,
@@ -468,6 +469,45 @@ describe("tier 3 grammar", () => {
     expect(
       parse({
         entity: "work_item",
+        aggregate: { fn: "sum", field: "minutes" },
+      }),
+    ).toBe("unsupported_aggregate");
+  });
+});
+
+describe("duration ordering", () => {
+  it("clamps up to one second of skew and excludes larger inversions", () => {
+    expect(classifyDurationMs(1000, 2000)).toBe(0);
+    expect(classifyDurationMs(999, 2000)).toBeNull();
+    expect(classifyDurationMs(3000, 2000)).toBe(1000);
+  });
+});
+
+describe("custom SLA filters", () => {
+  it("accepts SLA grouping and valid state filters while rejecting unsupported filters and aggregates", () => {
+    expect(
+      validateCustomQuery({
+        entity: "sla_event",
+        groupBy: "metric",
+        filter: { stateId: "state-1", stateGroup: "started" },
+        aggregate: { fn: "count" },
+      }),
+    ).toBeNull();
+    expect(
+      validateCustomQuery({
+        entity: "sla_event",
+        filter: { stateGroup: "invalid" },
+      }),
+    ).toBe("unsupported_filter");
+    expect(
+      validateCustomQuery({
+        entity: "time_entry",
+        filter: { stateId: "state-1" },
+      }),
+    ).toBe("unsupported_filter");
+    expect(
+      validateCustomQuery({
+        entity: "sla_event",
         aggregate: { fn: "sum", field: "minutes" },
       }),
     ).toBe("unsupported_aggregate");
