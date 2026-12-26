@@ -239,6 +239,9 @@
           "manageServiceCalendars": {
             "type": "boolean"
           },
+          "manageSlaPolicies": {
+            "type": "boolean"
+          },
           "createSavedViews": {
             "type": "boolean",
             "description": "Strict saved_view:create (also held through saved_view:share): may save a view or a custom report. Absent means denied."
@@ -37107,6 +37110,131 @@
           },
           "422": {
             "description": "Referenced calendar or work-item type is invalid",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sla-policies/apply-open": {
+      "post": {
+        "operationId": "applySlaPoliciesToOpenItems",
+        "tags": [
+          "SLA policies"
+        ],
+        "summary": "Apply published SLA policies to open items",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "workspaceId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dryRun": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500,
+                    "default": 500
+                  }
+                },
+                "required": [
+                  "workspaceId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Application result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dryRun": {
+                      "type": "boolean"
+                    },
+                    "eligibleCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "appliedCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "projectCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "skippedNoPolicyCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "remainingCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dryRun",
+                    "eligibleCount",
+                    "appliedCount",
+                    "projectCount",
+                    "skippedNoPolicyCount",
+                    "remainingCount",
+                    "hasMore"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Missing permission",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
             "content": {
               "text/plain": {
                 "schema": {
@@ -135128,6 +135256,24 @@
                             "line"
                           ]
                         },
+                        "display": {
+                          "type": "string"
+                        },
+                        "targetLine": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "label"
+                          ]
+                        },
                         "unit": {
                           "type": "string",
                           "enum": [
@@ -135308,6 +135454,28 @@
                         "count",
                         "reason"
                       ]
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "actionPath": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "count"
+                        ]
+                      }
                     },
                     "notes": {
                       "type": "array",
@@ -135771,7 +135939,8 @@
                         "type": "string",
                         "enum": [
                           "work_item",
-                          "time_entry"
+                          "time_entry",
+                          "sla_event"
                         ],
                         "default": "work_item"
                       },
@@ -136011,7 +136180,8 @@
                         "type": "string",
                         "enum": [
                           "work_item",
-                          "time_entry"
+                          "time_entry",
+                          "sla_event"
                         ],
                         "default": "work_item"
                       },
@@ -136907,7 +137077,8 @@
                         "type": "string",
                         "enum": [
                           "work_item",
-                          "time_entry"
+                          "time_entry",
+                          "sla_event"
                         ],
                         "default": "work_item"
                       },
@@ -137272,6 +137443,24 @@
                             "line"
                           ]
                         },
+                        "display": {
+                          "type": "string"
+                        },
+                        "targetLine": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "label"
+                          ]
+                        },
                         "unit": {
                           "type": "string",
                           "enum": [
@@ -137452,6 +137641,28 @@
                         "count",
                         "reason"
                       ]
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "actionPath": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "count"
+                        ]
+                      }
                     },
                     "notes": {
                       "type": "array",
@@ -139059,6 +139270,24 @@
                             "line"
                           ]
                         },
+                        "display": {
+                          "type": "string"
+                        },
+                        "targetLine": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "label"
+                          ]
+                        },
                         "unit": {
                           "type": "string",
                           "enum": [
@@ -139239,6 +139468,28 @@
                         "count",
                         "reason"
                       ]
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "actionPath": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "count"
+                        ]
+                      }
                     },
                     "notes": {
                       "type": "array",

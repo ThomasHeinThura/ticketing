@@ -2063,6 +2063,7 @@ them; register a new audit-only action in the maintained catalogue before implem
 | `instance.restored` | A restore completed ([backup-and-restore.md](#pending-05-operationsbackup-and-restore)) |
 | `pending_action.viewed` | The one pending-action transition that is not an event (`PA-11`) |
 | `sla_policy.created` · `sla_policy.updated` · `sla_policy.published` | SLA policy creation, draft edits and publication |
+| `sla_policy.applied_to_open_items` | Bounded, fail-closed audited SLA activation on open items; records the applied count and project ids. |
 
 The twelve ST-5/ST-6 additions approved on 16 November record normal request actor/trace
 metadata only after successful writes, preserving transaction/rollback and pending-deletion

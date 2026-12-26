@@ -215,3 +215,8 @@ export function tstz(date: Date): SQL {
 export function dayOf(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
+
+export {
+  effectiveCreatedAtSql,
+  effectiveStaleAtSql,
+} from "./context-sql.repository";

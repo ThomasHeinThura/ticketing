@@ -3,6 +3,7 @@ import { dayOf, num, selectRows, tsn, tstz } from "../context";
 import { countValue, minutesToHours, ratePercent } from "../logic";
 import { loadFactRows } from "../snapshot.repository";
 import type { ReportContext, ReportDefinition, Row } from "../types";
+import { portfolioTotals } from "./portfolio.repository";
 import {
   cell,
   col,
@@ -93,6 +94,7 @@ const portfolioHealth: ReportDefinition = {
       );
     const count = (rag: string) =>
       table.filter((row) => row.rag === rag).length;
+    const totals = await portfolioTotals(ctx);
     const notes = table.some((row) => row.archived)
       ? ["archived_projects_included"]
       : [];
@@ -122,6 +124,12 @@ const portfolioHealth: ReportDefinition = {
           unit: "count",
           ...countValue(count("unset")),
         },
+        ...(["open", "overdue", "breached"] as const).map((key) => ({
+          key: `total_${key}`,
+          label: `Total ${key}`,
+          unit: "count" as const,
+          ...countValue(totals[key]),
+        })),
       ],
       chart:
         table.length > 0

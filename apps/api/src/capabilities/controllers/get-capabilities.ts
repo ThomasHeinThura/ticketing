@@ -11,6 +11,7 @@ import { CAPABILITY_CHECKS, type CapabilityName } from "../capability-checks";
 
 export type CapabilityMap = Record<CapabilityName, boolean> & {
   manageServiceCalendars: boolean;
+  manageSlaPolicies: boolean;
   // Strict saved_view:create (held through saved_view:share too), exactly what
   // `POST /api/views` enforces: the built-in Viewer role lacks it.
   createSavedViews: boolean;
@@ -152,6 +153,7 @@ async function getCapabilities(c: Context): Promise<CapabilityMap> {
   return {
     ...flags,
     manageServiceCalendars,
+    manageSlaPolicies: manageServiceCalendars,
     createSavedViews,
     shareSavedViews,
     triageIntake: agentOnly(triageIntake),

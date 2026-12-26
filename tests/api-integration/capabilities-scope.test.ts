@@ -499,7 +499,10 @@ describe("GET /api/capabilities", () => {
       `/api/capabilities?workspaceId=${admin.workspace.id}`,
     );
     expect(response.status).toBe(200);
-    expect((await response.json()).manageServiceCalendars).toBe(true);
+    expect(await response.json()).toMatchObject({
+      manageServiceCalendars: true,
+      manageSlaPolicies: true,
+    });
   });
 
   it("denies service-calendar management to a viewer", async () => {
@@ -513,7 +516,10 @@ describe("GET /api/capabilities", () => {
       `/api/capabilities?workspaceId=${viewer.workspace.id}`,
     );
     expect(response.status).toBe(200);
-    expect((await response.json()).manageServiceCalendars).toBe(false);
+    expect(await response.json()).toMatchObject({
+      manageServiceCalendars: false,
+      manageSlaPolicies: false,
+    });
   });
 
   it("reports request type authoring separately from read access for each built-in role", async () => {

@@ -325,7 +325,7 @@ describe("closed periods read from snapshots (RP-9)", () => {
     }
   });
 
-  it("covers every v2 fact family and preserves report parity across filters and privacy scopes", async () => {
+  it("covers every v3 fact family and preserves report parity across filters and privacy scopes", async () => {
     const now = new Date();
     const ownerPersonId = w.ownerPersonId;
     const memberPersonId = await personIdOf(w.member.user.id);
@@ -1284,5 +1284,58 @@ describe("snapshot retention and legal holds", () => {
       ORDER BY dimensions->>'priority'
     `);
     expect(heldFacts.rows.map((row) => row.priority)).toEqual(["high", "low"]);
+  });
+});
+
+describe("imported historical snapshot parity", () => {
+  it("uses v3 facts for imported creation and excludes invalid duration order", async () => {
+    const now = new Date();
+    const imported = await w.addItem({
+      createdDaysAgo: 1,
+      resolvedDaysAgo: 5,
+      title: "Imported history",
+    });
+    await db.insert(schema.activityTable).values({
+      workspaceId: w.workspaceId,
+      workItemId: imported.id,
+      actorType: "system",
+      verb: "created",
+      origin: "imported",
+      importedAt: now,
+      createdAt: daysAgo(10, now),
+    });
+    await w.addItem({
+      createdDaysAgo: 1,
+      resolvedDaysAgo: 5,
+      title: "Inverted duration",
+    });
+    await writeWorkspaceDays(
+      w.workspaceId,
+      [dayKey(daysAgo(10, now)), dayKey(daysAgo(5, now))],
+      now,
+    );
+    for (const key of [
+      "work_mix",
+      "cycle_time",
+      "throughput",
+      "customer_volume_trend",
+    ]) {
+      const stored = await run(w.owner.user, key, {
+        window: "30",
+        snapshots: true,
+        now,
+      });
+      const live = await run(w.owner.user, key, {
+        window: "30",
+        snapshots: false,
+        now,
+      });
+      expect(numbers(stored), key).toEqual(numbers(live));
+      if (key === "cycle_time")
+        expect(stored.excluded).toEqual({
+          count: 1,
+          reason: "invalid_duration_order",
+        });
+    }
   });
 });

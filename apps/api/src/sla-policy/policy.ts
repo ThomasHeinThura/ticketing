@@ -13,6 +13,12 @@ export const slaPolicyPolicies = {
     scopeSource: "request",
     reach: "required",
   },
+  "POST /api/sla-policies/apply-open": {
+    capability: "sla_policy:manage",
+    scope: "workspace",
+    scopeSource: "request",
+    reach: "required",
+  },
   "GET /api/sla-policies/{id}": {
     capability: "sla_policy:read",
     scope: "workspace",

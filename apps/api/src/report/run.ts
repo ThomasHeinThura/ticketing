@@ -9,6 +9,7 @@ import {
   selectRows,
   withReportExecutor,
 } from "./context";
+import { reportDiagnostics } from "./diagnostics.repository";
 import { reportFeatureScope } from "./feature-scope";
 import type { ReportWindow } from "./logic";
 import { type ReportEnvelope, stripRates } from "./present";
@@ -210,6 +211,7 @@ async function runReportInContext(
       : null,
     excluded: body.excluded,
     notes,
+    diagnostics: await reportDiagnostics(ctx, def.key),
     drill: body.drill,
     costVisible: input.caps.showRates,
   };

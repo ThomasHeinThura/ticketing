@@ -94,6 +94,8 @@ export const reportEnvelopeSchema = z.object({
   chart: z
     .object({
       type: z.enum(["bar", "line"]),
+      display: z.string().optional(),
+      targetLine: z.object({ value: z.number(), label: z.string() }).optional(),
       unit,
       categories: z.array(z.string()),
       series: z.array(
@@ -135,6 +137,15 @@ export const reportEnvelopeSchema = z.object({
   excluded: z
     .object({ count: z.number().int(), reason: z.string() })
     .nullable(),
+  diagnostics: z
+    .array(
+      z.object({
+        code: z.string(),
+        count: z.number().int().nonnegative(),
+        actionPath: z.string().optional(),
+      }),
+    )
+    .optional(),
   notes: z.array(z.string()),
   drill: z.boolean(),
   costVisible: z.boolean(),

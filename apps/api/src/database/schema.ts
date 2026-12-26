@@ -5217,6 +5217,9 @@ export const activityTable = pgTable(
       table.createdAt.desc(),
       table.seq.desc(),
     ),
+    index("activity_work_item_imported_created_idx")
+      .on(table.workItemId, table.createdAt)
+      .where(sql`verb = 'created' AND origin = 'imported'`),
     index("activity_workspaceId_idx").on(table.workspaceId),
     unique("activity_seq_unique").on(table.seq),
     check(

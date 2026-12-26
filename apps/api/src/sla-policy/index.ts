@@ -1,6 +1,7 @@
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requireWorkspaceFeature } from "../feature-flag/enforce";
+import { idempotentWriteReservation } from "../middleware/idempotency";
 import {
   apiRouter,
   type BaseVariables,
@@ -8,13 +9,19 @@ import {
   errorResponse,
   jsonResponse,
 } from "../openapi";
+import { identityOf } from "../time-tracking/http";
 import { rejectNulByte } from "../utils/reject-nul-byte";
 import { requireApiKeyPermissionScope } from "../utils/require-api-key-permission-scope";
-import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
+import {
+  capabilityCredential,
+  requireWorkspaceCapability,
+} from "../utils/require-workspace-capability";
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { applyOpenSla } from "./apply-open.repository";
 import { PolicyVersionConflictError } from "./errors";
 import {
+  revalidateApplyOpenReplay,
   revalidateCreateSlaPolicyReplay,
   revalidatePublishSlaPolicyReplay,
   revalidateUpdateSlaPolicyReplay,
@@ -28,11 +35,13 @@ import {
   updatePolicy,
 } from "./repository";
 import {
+  applyOpenResponseSchema,
   slaPolicyListSchema,
   slaPolicySchema,
   slaPolicyVersionConflictSchema,
 } from "./response";
 import {
+  applyOpenBody,
   createPolicyBody,
   optionalPolicyIfMatchHeader,
   policyIdParam,
@@ -109,6 +118,33 @@ const createRouteDef = createRoute({
     403: errorResponse("Missing sla_policy:manage permission"),
     409: errorResponse("An SLA policy with this key already exists"),
     422: errorResponse("Referenced calendar or work-item type is invalid"),
+  },
+});
+
+const applyOpenRoute = createRoute({
+  method: "post",
+  path: "/apply-open",
+  operationId: "applySlaPoliciesToOpenItems",
+  tags: ["SLA policies"],
+  summary: "Apply published SLA policies to open items",
+  middleware: [
+    workspaceAccess.fromBody(),
+    requireApiKeyPermissionScope({ sla_policy: ["manage"] }),
+    requireWorkspaceCapability("sla_policy:manage"),
+    requireWorkspaceFeature("feature.sla"),
+    revalidateApplyOpenReplay,
+  ] as const,
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: applyOpenBody } },
+    },
+  },
+  responses: {
+    200: jsonResponse("Application result", applyOpenResponseSchema),
+    400: errorResponse("Invalid request"),
+    403: errorResponse("Missing permission"),
+    404: errorResponse("Project not found"),
   },
 });
 
@@ -216,6 +252,25 @@ const router = apiRouter<BaseVariables & { workspaceId: string }>()
     );
     if (!result) throw new Error("Created SLA policy could not be read");
     return c.json(slaPolicySchema.parse(result), 200);
+  })
+  .openapi(applyOpenRoute, async (c) => {
+    const identity = await identityOf(c);
+    const apiKey = c.get("apiKey");
+    return c.json(
+      await applyOpenSla({
+        ...c.req.valid("json"),
+        identity,
+        reservation: idempotentWriteReservation(c),
+        credential: capabilityCredential(apiKey),
+        actor: {
+          actorId: c.get("userId"),
+          actorType: apiKey ? "api_key" : "person",
+          apiKeyId: apiKey?.id ?? null,
+          userAgent: c.req.header("user-agent") ?? null,
+        },
+      }),
+      200,
+    );
   })
   .openapi(detailRoute, async (c) => {
     const row = await getPolicy(c.req.valid("param").id, c.get("workspaceId"));

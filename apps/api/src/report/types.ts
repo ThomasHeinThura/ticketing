@@ -57,6 +57,8 @@ export type ChartSeries = {
 
 export type Chart = {
   type: "bar" | "line";
+  display?: string;
+  targetLine?: { value: number; label: string };
   unit: MetricUnit;
   categories: string[];
   series: ChartSeries[];
