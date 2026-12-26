@@ -1318,8 +1318,32 @@ describe("Stale Work after an import", () => {
       pluginId: "plane",
       origin: "imported",
       sourceUpdatedAt: new Date("2035-01-01T00:00:00.000Z"),
+      lastSeenAt: new Date(),
     });
     expect(await staleKeys(30)).toContain(item.key);
+  });
+
+  it("honors a refreshed source update time from a repeat import", async () => {
+    const item = await importedItem();
+    const sixtyDaysAgo = daysAgo(60);
+    await db
+      .update(schema.workItemTable)
+      .set({ createdAt: sixtyDaysAgo, updatedAt: sixtyDaysAgo })
+      .where(eq(schema.workItemTable.id, item.id));
+    await db.insert(schema.externalLinkTable).values({
+      resourceType: "import",
+      externalId: `plane:${item.id}`,
+      workspaceId: w.workspaceId,
+      workItemId: item.id,
+      entityType: "work_item",
+      entityId: item.id,
+      system: "plane",
+      pluginId: "plane",
+      origin: "imported",
+      sourceUpdatedAt: daysAgo(1),
+      lastSeenAt: new Date(),
+    });
+    expect(await staleKeys(30)).not.toContain(item.key);
   });
 
   it("stops listing an imported item the moment it is ranked after the import", async () => {

@@ -40,8 +40,8 @@ export function effectiveStaleAtSql(alias = "w"): SQL {
       (SELECT max(a.created_at) FROM activity a WHERE a.work_item_id = ${item}.id AND a.origin = 'imported'),
       (SELECT max(ip.source_updated_at) FROM external_link ip WHERE ip.work_item_id = ${item}.id
         AND ip.entity_type = 'work_item' AND ip.origin = 'imported'
-        -- The source-time bounds of imports/writer/time.ts; never later than the import itself.
+        -- The source-time bounds of imports/writer/time.ts; never later than the import that wrote it.
         AND ip.source_updated_at >= '1990-01-01T00:00:00'::timestamp
-        AND ip.source_updated_at <= ${item}.created_at),
+        AND ip.source_updated_at <= COALESCE(ip.last_seen_at, ${item}.created_at)),
       ${effectiveCreatedAtSql(alias)}) ELSE ${item}.updated_at END`;
 }
