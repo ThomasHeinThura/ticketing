@@ -1,5 +1,12 @@
 import { sql } from "drizzle-orm";
-import { dayOf, num, selectRows, tstz } from "../context";
+import { findInstanceTimezone } from "../../instance/settings/repository";
+import {
+  currentReportExecutor,
+  dayOf,
+  num,
+  selectRows,
+  tstz,
+} from "../context";
 import { countValue, minutesToHours, ratePercent } from "../logic";
 import { loadFactRows } from "../snapshot.repository";
 import type { ReportContext, ReportDefinition, Row } from "../types";
@@ -36,7 +43,13 @@ const portfolioHealth: ReportDefinition = {
   live: true,
   pagedExport: true,
   async compute(ctx) {
-    const rows = await portfolioHealthRows(ctx, projectFilterSql(ctx));
+    // Read once, so the rows and the totals judge overdue in the same zone.
+    const timeZone = await findInstanceTimezone(currentReportExecutor());
+    const rows = await portfolioHealthRows(
+      ctx,
+      projectFilterSql(ctx),
+      timeZone,
+    );
     const page = pageRows(ctx, rows, 500);
     const table: Row[] = page.rows
       .map((row) => ({
@@ -56,7 +69,7 @@ const portfolioHealth: ReportDefinition = {
       );
     const count = (rag: string) =>
       table.filter((row) => row.rag === rag).length;
-    const totals = await portfolioTotals(ctx);
+    const totals = await portfolioTotals(ctx, timeZone);
     const notes = table.some((row) => row.archived)
       ? ["archived_projects_included"]
       : [];

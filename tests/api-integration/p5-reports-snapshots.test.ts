@@ -1380,7 +1380,42 @@ describe("imported historical snapshot parity", () => {
     expect(new Set(result.rows.map((row) => row._drill)).size).toBe(
       result.rows.length,
     );
+    // The world has one "Task" type per project: colliding names carry the type key.
+    expect(result.rows.length).toBeGreaterThan(1);
+    expect(new Set(result.rows.map((row) => row.type)).size).toBe(
+      result.rows.length,
+    );
   });
+
+  it.each(["delete", "reclassify"] as const)(
+    "reopens the next effective day on %s of the earliest imported creation",
+    async (change) => {
+      const now = new Date();
+      const first = dayKey(daysAgo(80, now));
+      const next = dayKey(daysAgo(70, now));
+      const item = await w.addItem({ createdDaysAgo: 60, priority: "high" });
+      const [earliest] = await importedCreation(
+        item.id,
+        daysAgo(80, now),
+        now,
+      ).returning();
+      if (!earliest) throw new Error("activity");
+      await importedCreation(item.id, daysAgo(70, now), now);
+      await writeWorkspaceDays(w.workspaceId, [first, next], now);
+      expect(await markers(next)).toBe(1);
+      const onNext = { window: "custom", from: next, to: next };
+      expect(created(await bothWays("work_mix", now, onNext))).toBe(0);
+      const row = eq(schema.activityTable.id, earliest.id);
+      if (change === "delete") await db.delete(schema.activityTable).where(row);
+      else
+        await db
+          .update(schema.activityTable)
+          .set({ verb: "updated" })
+          .where(row);
+      expect(await markers(next)).toBe(0);
+      expect(created(await bothWays("work_mix", now, onNext))).toBe(1);
+    },
+  );
 
   it("reopens the imported day when the item is later deleted, moved or re-prioritised", async () => {
     const now = new Date();

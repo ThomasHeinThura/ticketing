@@ -5,6 +5,7 @@ import {
   availableMinutes,
 } from "../../time-tracking/cost-logic";
 import {
+  currentReportExecutor,
   dayOf,
   effectiveStaleAtSql,
   itemFrom,
@@ -38,7 +39,10 @@ const workload: ReportDefinition = {
   live: true,
   pagedExport: true,
   async compute(ctx) {
-    const overdue = overdueDueDateSql(ctx.now, await findInstanceTimezone());
+    const overdue = overdueDueDateSql(
+      ctx.now,
+      await findInstanceTimezone(currentReportExecutor()),
+    );
     const [totals] = await selectRows<{
       open: string;
       overdue: string;

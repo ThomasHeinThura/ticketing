@@ -1,11 +1,10 @@
 import { type SQL, sql } from "drizzle-orm";
-import { findInstanceTimezone } from "../../instance/settings/repository";
 import { num, overdueDueDateSql, selectRows } from "../context";
 import type { ReportContext } from "../types";
 import { pageLimit } from "./shared";
 
-export async function portfolioTotals(ctx: ReportContext) {
-  const overdue = overdueDueDateSql(ctx.now, await findInstanceTimezone());
+export async function portfolioTotals(ctx: ReportContext, timeZone: string) {
+  const overdue = overdueDueDateSql(ctx.now, timeZone);
   const [row] = await selectRows<{
     open: string;
     overdue: string;
@@ -30,8 +29,9 @@ export async function portfolioTotals(ctx: ReportContext) {
 export async function portfolioHealthRows(
   ctx: ReportContext,
   projectFilter: SQL,
+  timeZone: string,
 ) {
-  const overdue = overdueDueDateSql(ctx.now, await findInstanceTimezone());
+  const overdue = overdueDueDateSql(ctx.now, timeZone);
   return await selectRows<{
     slug: string;
     name: string;

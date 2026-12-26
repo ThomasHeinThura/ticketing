@@ -1,18 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { isPastDue } from "@taskdesk/domain";
-import { and, eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { and, eq, type SQL, sql } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listWorkspaceAuditRows } from "../../apps/api/src/audit/repository";
-import db, { schema } from "../../apps/api/src/database";
-import type { Transaction } from "../../apps/api/src/database/executor";
+import db, { getDatabase, schema } from "../../apps/api/src/database";
+import type {
+  Executor,
+  Transaction,
+} from "../../apps/api/src/database/executor";
 import { reportExportTable } from "../../apps/api/src/database/schema-p5-reports";
 import { acquireFlagWriteLock } from "../../apps/api/src/feature-flag/repository";
+import * as instanceSettings from "../../apps/api/src/instance/settings/repository";
 import { resolveRequestIdentity } from "../../apps/api/src/permissions/resolve-request-identity";
 import { overdueDueDateSql } from "../../apps/api/src/report/context-sql.repository";
 import { validateCustomQuery } from "../../apps/api/src/report/custom.repository";
+import { resolveWindow } from "../../apps/api/src/report/logic";
+import { reportByKey } from "../../apps/api/src/report/registry";
+import { runReport } from "../../apps/api/src/report/run";
 import { dayKey } from "../../apps/api/src/report/snapshot.logic";
 import { writeWorkspaceDays } from "../../apps/api/src/report/snapshot.repository";
 import { runReportExport } from "../../apps/api/src/scheduler/report-jobs";
+import { removeMember } from "../../apps/api/src/team/repository";
 import { getWorkItemSla } from "../../apps/api/src/work-item/controllers/get-work-item-sla";
 import { loadWorkItemRowSla } from "../../apps/api/src/work-item/row-sla";
 import { lockWorkspaceRoleAssignment } from "../../apps/api/src/workspace/workspace-role-assignment.repository";
@@ -650,7 +659,9 @@ const appliedOf = async (response: Response) =>
   (await response.json()) as Applied;
 
 const holders: Array<{ release: () => void; done: Promise<void> }> = [];
+const spies: Array<{ mockRestore: () => void }> = [];
 afterEach(async () => {
+  for (const spy of spies.splice(0)) spy.mockRestore();
   // A failed assertion must not leave a lock held over the next test's reset.
   for (const holder of holders.splice(0)) {
     holder.release();
@@ -698,6 +709,55 @@ async function blockedOn(pattern: string) {
       { timeout: 10_000, interval: 50 },
     )
     .toBeGreaterThan(0);
+}
+
+/** Runs `between` once, inside the activation's transaction, right after it selected versions. */
+function afterSelection(between: () => Promise<void>) {
+  const database = getDatabase();
+  const transaction = database.transaction.bind(database);
+  let ran = false;
+  spies.push(
+    vi.spyOn(database, "transaction").mockImplementation((run, config) =>
+      transaction((tx) => {
+        const execute = tx.execute.bind(tx);
+        vi.spyOn(tx, "execute").mockImplementation((async (query: SQL) => {
+          const result = await execute(query);
+          if (
+            !ran &&
+            new PgDialect().sqlToQuery(query).sql.includes("AS version_id")
+          ) {
+            ran = true;
+            await between();
+          }
+          return result;
+        }) as unknown as typeof tx.execute);
+        return run(tx);
+      }, config),
+    ),
+  );
+}
+
+/** A `sla_policy:manage` holder whose only path to project A is its owning team. */
+async function teamManager() {
+  const manager = await addMember(w.workspaceId, "manager");
+  await assignProjectLimitedRole(manager.user.id, w.workspaceId, "manager");
+  const teamId = `team-${randomUUID()}`;
+  await db.insert(schema.teamTable).values({
+    id: teamId,
+    workspaceId: w.workspaceId,
+    name: "Owners",
+    createdAt: new Date(),
+  });
+  await db.insert(schema.teamMemberTable).values({
+    id: `tm-${randomUUID()}`,
+    teamId,
+    userId: manager.user.id,
+  });
+  await db
+    .update(schema.projectTable)
+    .set({ ownerTeamId: teamId })
+    .where(eq(schema.projectTable.id, w.projectA.id));
+  return { ...manager, teamId };
 }
 
 const slaVersionOf = async (id: string) =>
@@ -846,6 +906,76 @@ describe("SLA activation: authority, order and counts under concurrency", () => 
     const last = bodies.find((body) => body.appliedCount === 1);
     expect(last).toMatchObject({ remainingCount: 0, hasMore: false });
     expect(bodies.find((body) => body.appliedCount === 2)).toMatchObject({
+      remainingCount: 1,
+      hasMore: true,
+    });
+  });
+
+  it("holds team-derived reach until the batch commits, so a member removal waits for it", async () => {
+    const { version } = await seedPolicy();
+    const item = await w.addItem({ createdDaysAgo: 2, priority: "high" });
+    const manager = await teamManager();
+    let removal: Promise<true | undefined> | undefined;
+    afterSelection(async () => {
+      removal = removeMember(manager.teamId, w.workspaceId, manager.personId, {
+        userId: w.owner.user.id,
+        actorType: "person",
+      });
+      await blockedOn('%from "team"%for update%');
+    });
+    const response = await apply({ projectId: w.projectA.id }, manager.user);
+    expect(response.status).toBe(200);
+    expect((await appliedOf(response)).appliedCount).toBe(1);
+    expect((await slaVersionOf(item.id))?.slaPolicyVersionId).toBe(version.id);
+    expect(await removal).toBe(true);
+    const later = await w.addItem({ createdDaysAgo: 2, priority: "high" });
+    expect(
+      (await apply({ projectId: w.projectA.id }, manager.user)).status,
+    ).toBe(404);
+    expect((await slaVersionOf(later.id))?.slaPolicyVersionId).toBeNull();
+  });
+
+  it("pins and records nothing when team reach is gone after the items were selected", async () => {
+    await seedPolicy();
+    const item = await w.addItem({ createdDaysAgo: 2, priority: "high" });
+    const manager = await teamManager();
+    // A writer that takes no team lock: only the pinning UPDATE can still refuse.
+    afterSelection(async () => {
+      await db
+        .delete(schema.teamMemberTable)
+        .where(eq(schema.teamMemberTable.teamId, manager.teamId));
+    });
+    const response = await apply({ projectId: w.projectA.id }, manager.user);
+    expect(response.status).toBe(200);
+    expect(await appliedOf(response)).toMatchObject({
+      eligibleCount: 0,
+      appliedCount: 0,
+      projectCount: 0,
+      remainingCount: 0,
+    });
+    expect((await slaVersionOf(item.id))?.slaPolicyVersionId).toBeNull();
+    const audit = await db
+      .select()
+      .from(schema.auditLogTable)
+      .where(
+        eq(schema.auditLogTable.action, "sla_policy.applied_to_open_items"),
+      );
+    expect(audit).toHaveLength(0);
+  });
+
+  it("previews one snapshot when another activation pins an item mid-preview", async () => {
+    await seedPolicy();
+    for (let i = 0; i < 3; i += 1)
+      await w.addItem({ createdDaysAgo: 2, priority: "high" });
+    let concurrent: Applied | undefined;
+    afterSelection(async () => {
+      concurrent = await appliedOf(await apply({ limit: 1 }));
+    });
+    const preview = await appliedOf(await apply({ dryRun: true, limit: 2 }));
+    expect(concurrent?.appliedCount).toBe(1);
+    expect(preview).toMatchObject({
+      dryRun: true,
+      eligibleCount: 2,
       remainingCount: 1,
       hasMore: true,
     });
@@ -1085,6 +1215,48 @@ describe("prospective activation and answers given before the start", () => {
       .from(schema.outboxTable)
       .where(sql`${schema.outboxTable.kind} LIKE 'sla.%'`);
     expect(outbox).toHaveLength(0);
+    // The custom SLA-events report counts the running clock, never the one that did not run.
+    await db
+      .update(schema.workItemSlaCacheTable)
+      .set({ dueAt: daysAgo(0.1) })
+      .where(
+        and(
+          eq(schema.workItemSlaCacheTable.workItemId, item.id),
+          eq(schema.workItemSlaCacheTable.metric, "resolution"),
+        ),
+      );
+    const body = {
+      workspaceId: w.workspaceId,
+      name: "SLA events",
+      query: {
+        entity: "sla_event",
+        filter: { window: "30" },
+        groupBy: "metric",
+        aggregate: { fn: "count" },
+      },
+    };
+    const post = (path: string, extra = {}) =>
+      w.get(w.owner.user, `/api/reports/custom/${path}`, {
+        method: "POST",
+        body: { ...body, ...extra },
+      });
+    const preview = (await (await post("preview")).json()) as {
+      rows: Array<{ group: string; value: number }>;
+    };
+    expect(preview.rows.map((row) => [row.group, row.value])).toEqual([
+      ["resolution", 1],
+    ]);
+    const csv = await (await post("export")).text();
+    expect(csv).toContain("resolution");
+    expect(csv).not.toContain("first_response");
+    const drill = async (handle: string) =>
+      (
+        (await (await post("items", { handle })).json()) as {
+          data: Array<{ key: string }>;
+        }
+      ).data.map((row) => row.key);
+    expect(await drill("resolution")).toContain(item.key);
+    expect(await drill("first_response")).toEqual([]);
   });
 });
 
@@ -1131,6 +1303,23 @@ describe("Stale Work after an import", () => {
     expect(await staleKeys(30)).toContain(item.key);
     // Its last source change was 60 days ago, so a 90-day threshold does not list it.
     expect(await staleKeys(90)).not.toContain(item.key);
+  });
+
+  it("ignores a source update time that could not have preceded the import", async () => {
+    const item = await importedItem();
+    await db.insert(schema.externalLinkTable).values({
+      resourceType: "import",
+      externalId: `plane:${item.id}`,
+      workspaceId: w.workspaceId,
+      workItemId: item.id,
+      entityType: "work_item",
+      entityId: item.id,
+      system: "plane",
+      pluginId: "plane",
+      origin: "imported",
+      sourceUpdatedAt: new Date("2035-01-01T00:00:00.000Z"),
+    });
+    expect(await staleKeys(30)).toContain(item.key);
   });
 
   it("stops listing an imported item the moment it is ranked after the import", async () => {
@@ -1218,6 +1407,128 @@ describe("overdue follows the instance timezone", () => {
   });
 });
 
+describe("overdue at local midnight changes and under one timezone read", () => {
+  beforeEach(clearSeededItems);
+
+  const setZone = (timezone: string) =>
+    db
+      .insert(schema.instanceSettingTable)
+      .values({ id: "singleton", timezone })
+      .onConflictDoUpdate({
+        target: schema.instanceSettingTable.id,
+        set: { timezone },
+      });
+  const dueOn = async (day: string) => {
+    const item = await w.addItem({ createdDaysAgo: 5 });
+    await db
+      .update(schema.workItemTable)
+      .set({ dueDate: new Date(`${day}T00:00:00.000Z`) })
+      .where(eq(schema.workItemTable.id, item.id));
+  };
+  const reportAt = async (key: string, now: Date, executor?: Executor) => {
+    const identity = await resolveRequestIdentity({ userId: w.owner.user.id });
+    const def = reportByKey(key);
+    const window = resolveWindow({ window: "30" }, now);
+    if (!identity || !def || !window.ok) throw new Error("report input");
+    const envelope = await runReport({
+      def,
+      workspaceId: w.workspaceId,
+      identity,
+      caps: { readAll: true, showRates: false, readAnyTime: true },
+      window: window.window,
+      filters: {},
+      now,
+      ...(executor ? { executor } : {}),
+    });
+    const metric = key === "workload" ? "overdue" : "total_overdue";
+    return {
+      total: envelope.metrics.find((entry) => entry.key === metric)?.value,
+      rows: envelope.rows.reduce((sum, row) => sum + Number(row.overdue), 0),
+    };
+  };
+
+  it.each([
+    [
+      "Atlantic/Azores",
+      "2026-10-24",
+      [
+        ["2026-10-24T23:59:59Z", 0],
+        ["2026-10-25T00:00:00Z", 1],
+        ["2026-10-25T00:30:00Z", 1],
+        ["2026-10-25T01:00:00Z", 1],
+      ],
+    ],
+    [
+      "America/Havana",
+      "2026-03-07",
+      [
+        ["2026-03-08T04:59:59Z", 0],
+        ["2026-03-08T05:00:00Z", 1],
+      ],
+    ],
+    [
+      "America/Havana",
+      "2026-10-31",
+      [
+        ["2026-11-01T03:59:59Z", 0],
+        ["2026-11-01T04:00:00Z", 1],
+        ["2026-11-01T04:30:00Z", 1],
+        ["2026-11-01T05:00:00Z", 1],
+      ],
+    ],
+  ] as const)(
+    "matches isPastDue in %s for an item due %s in Workload and Portfolio Health",
+    async (zone, due, instants) => {
+      await setZone(zone);
+      await dueOn(due);
+      for (const [at, expected] of instants) {
+        const now = new Date(at);
+        expect(isPastDue(new Date(`${due}T00:00:00.000Z`), now, zone), at).toBe(
+          expected === 1,
+        );
+        for (const key of ["workload", "portfolio_health"])
+          expect(await reportAt(key, now), `${key} at ${at}`).toEqual({
+            total: expected,
+            rows: expected,
+          });
+      }
+    },
+  );
+
+  const due = "2026-10-24";
+  const now = new Date("2026-10-25T00:30:00Z"); // still 24 October in New York
+
+  it("reads the timezone once, so Portfolio rows and totals agree", async () => {
+    await dueOn(due);
+    const read = vi
+      .spyOn(instanceSettings, "findInstanceTimezone")
+      .mockResolvedValue("America/New_York")
+      .mockResolvedValueOnce("UTC");
+    spies.push(read);
+    expect(await reportAt("portfolio_health", now)).toEqual({
+      total: 1,
+      rows: 1,
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the timezone from the report's own repeatable-read snapshot", async () => {
+    await setZone("UTC");
+    await dueOn(due);
+    await db.transaction(
+      async (tx) => {
+        for (const key of ["workload", "portfolio_health"])
+          expect((await reportAt(key, now, tx)).total, key).toBe(1);
+        await setZone("America/New_York"); // commits on another connection
+        for (const key of ["workload", "portfolio_health"])
+          expect((await reportAt(key, now, tx)).total, key).toBe(1);
+      },
+      { isolationLevel: "repeatable read" },
+    );
+    expect((await reportAt("workload", now)).total).toBe(0);
+  });
+});
+
 describe("throughput raised column and drill", () => {
   it("shows raised work in the table, the CSV and the drill for a week without completions", async () => {
     const item = await w.addItem({ createdDaysAgo: 3, title: "Raised only" });
@@ -1261,7 +1572,7 @@ describe("custom SLA exports", () => {
     },
     chartType: "table",
   };
-  async function queue() {
+  async function queue(filter: Record<string, string> = {}) {
     const personId = await personIdOf(w.owner.user.id);
     const [row] = await db
       .insert(reportExportTable)
@@ -1271,7 +1582,13 @@ describe("custom SLA exports", () => {
         userId: w.owner.user.id,
         kind: "custom",
         title: "SLA events",
-        spec,
+        spec: {
+          ...spec,
+          query: {
+            ...spec.query,
+            filter: { ...spec.query.filter, ...filter },
+          },
+        },
         caps: { readAll: false, showRates: false, readAnyTime: true },
         status: "queued",
       })
@@ -1325,6 +1642,34 @@ describe("custom SLA exports", () => {
     expect((await download(id)).status).toBe(200);
     await setFeature(w.workspaceId, "feature.sla", false);
     expect((await download(id)).status).toBe(409);
+  });
+
+  it("requires SLA only in the projects the file was filtered to", async () => {
+    await seedPolicy();
+    await w.addItem({ createdDaysAgo: 2, priority: "high" });
+    await w.addItem({
+      createdDaysAgo: 2,
+      priority: "high",
+      projectId: w.projectB.id,
+    });
+    await apply();
+    const id = await queue({ projectId: w.projectA.id });
+    await runReportExport();
+    expect((await exportOf(id))?.caps).toMatchObject({
+      slaProjectIds: [w.projectA.id],
+    });
+    const disable = (projectId: string) =>
+      db.insert(schema.projectFeatureFlagTable).values({
+        projectId,
+        featureKey: "feature.sla",
+        enabled: false,
+      });
+    await disable(w.projectB.id);
+    expect((await download(id)).status).toBe(200);
+    await disable(w.projectA.id);
+    const refused = await download(id);
+    expect(refused.status).toBe(409);
+    expect(await refused.text()).toContain("feature_disabled");
   });
 });
 

@@ -99,6 +99,10 @@ BEGIN
     ] || COALESCE((SELECT array_agg(d) FROM (
       SELECT taskdesk_snapshot_day_of(w.created_at::text) AS d FROM work_item w WHERE w.id IN (v_old ->> 'work_item_id', v_new ->> 'work_item_id')
       UNION SELECT taskdesk_snapshot_day_of(w.resolved_at::text) FROM work_item w WHERE w.id IN (v_old ->> 'work_item_id', v_new ->> 'work_item_id')
+      -- Removing one imported creation moves the effective day to the next one.
+      UNION SELECT taskdesk_snapshot_day_of(a.created_at::text) FROM activity a
+        WHERE a.work_item_id IN (v_old ->> 'work_item_id', v_new ->> 'work_item_id')
+          AND a.verb = 'created' AND a.origin = 'imported'
     ) item_days), ARRAY[]::date[]);
   ELSIF TG_TABLE_NAME = 'work_item_sla_cache' THEN
     SELECT array_agg(DISTINCT w.workspace_id) INTO v_workspaces FROM work_item w

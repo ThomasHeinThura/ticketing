@@ -394,7 +394,7 @@ export async function runCustomReport(input: {
     } else if (query.entity === "sla_event") {
       groups = await selectRows(sql`SELECT ${label} AS label, count(*) AS value
         ${itemFrom(ctx, sql`JOIN work_item_sla_cache c ON c.work_item_id = w.id ${joins}`)}
-        AND ${stateFilter(query)} AND COALESCE(c.due_at, c.computed_at) >= ${tstz(ctx.window.from)}
+        AND c.state <> 'none' AND ${stateFilter(query)} AND COALESCE(c.due_at, c.computed_at) >= ${tstz(ctx.window.from)}
         AND COALESCE(c.due_at, c.computed_at) < ${tstz(ctx.window.to)}
         GROUP BY 1 ORDER BY count(*) DESC, 1 ${pageLimit(ctx, 200)}`);
     } else if (timeOn) {
@@ -585,7 +585,7 @@ export async function drillCustomReport(input: {
     return itemsOf(
       ctx,
       sql`${stateFilter(query)} AND EXISTS (SELECT 1 FROM work_item_sla_cache c
-      WHERE c.work_item_id = w.id AND COALESCE(c.due_at, c.computed_at) >= ${tstz(ctx.window.from)}
+      WHERE c.work_item_id = w.id AND c.state <> 'none' AND COALESCE(c.due_at, c.computed_at) >= ${tstz(ctx.window.from)}
       AND COALESCE(c.due_at, c.computed_at) < ${tstz(ctx.window.to)} AND ${narrowed})`,
       input.limit,
       sql`w.updated_at DESC`,

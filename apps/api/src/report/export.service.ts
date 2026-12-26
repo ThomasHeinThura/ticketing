@@ -11,6 +11,7 @@ import {
 import { holdsAtProject } from "../time-tracking/http";
 import { assertCallerHasCapability } from "../utils/require-workspace-capability";
 import {
+  cleanFilters,
   currentReportExecutor,
   reachPredicate,
   selectRows,
@@ -371,21 +372,28 @@ export async function coveredProjectIds(
   workspaceId: string,
   identity: ResolvedIdentity,
   executor: Executor,
+  { projectId, organisationId }: ReportFilters = {},
 ): Promise<string[]> {
-  const rows = await selectRows<{ id: string }>(
-    sql`SELECT p.id
+  const rows = await selectRows<{ id: string; organisation_id: string | null }>(
+    sql`SELECT p.id, p.organisation_id
     FROM project p
     WHERE p.workspace_id = ${workspaceId} AND p.deleted_at IS NULL
       AND ${reachPredicate(identity, false, executor)}`,
     executor,
   );
-  return rows.map((row) => row.id);
+  return rows
+    .filter(
+      (row) =>
+        (!projectId || row.id === projectId) &&
+        (!organisationId || row.organisation_id === organisationId),
+    )
+    .map((row) => row.id);
 }
 
 /**
  * A file of SLA rows (a fixed SLA report or a custom `sla_event` query) records that it needs
- * `feature.sla` and the SLA-enabled projects it drew from, so a download can be refused once
- * SLA is off for the workspace or for one of them.
+ * `feature.sla` and the SLA-enabled projects it drew from (within its project and customer
+ * filters), so a download can be refused once SLA is off for the workspace or for one of them.
  */
 async function slaExportCoverage(
   spec: ExportSpec,
@@ -402,7 +410,14 @@ async function slaExportCoverage(
   if (feature !== "feature.sla") return {};
   const scope = await reportFeatureScope(feature, workspaceId, executor);
   const reached = new Set(
-    await coveredProjectIds(workspaceId, identity, executor),
+    await coveredProjectIds(
+      workspaceId,
+      identity,
+      executor,
+      spec.kind === "custom"
+        ? cleanFilters(spec.query.filter ?? {})
+        : spec.filters,
+    ),
   );
   return {
     requiredFeature: "feature.sla",

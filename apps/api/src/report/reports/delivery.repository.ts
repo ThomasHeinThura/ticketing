@@ -183,11 +183,21 @@ const workMix: ReportDefinition = {
       ),
     ];
     const typeNames = typeIds.length
-      ? await selectRows<{ id: string; name: string }>(
-          sql`SELECT id,name FROM work_item_type WHERE id = ANY(${textArray(typeIds)})`,
+      ? await selectRows<{ id: string; name: string; key: string }>(
+          sql`SELECT id,name,key FROM work_item_type WHERE id = ANY(${textArray(typeIds)})`,
         )
       : [];
-    const nameById = new Map(typeNames.map((row) => [row.id, row.name]));
+    const nameCounts = new Map<string, number>();
+    for (const row of typeNames)
+      nameCounts.set(row.name, (nameCounts.get(row.name) ?? 0) + 1);
+    const nameById = new Map(
+      typeNames.map((row) => [
+        row.id,
+        (nameCounts.get(row.name) ?? 0) > 1
+          ? `${row.name} (${row.key})`
+          : row.name,
+      ]),
+    );
     const grouped = new Map<
       string,
       {

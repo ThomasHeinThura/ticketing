@@ -11,7 +11,8 @@ export function effectiveCreatedAtSql(alias = "w"): SQL {
 /**
  * `isPastDue(dueDate, now, timeZone)` in SQL: a due date is overdue from the first instant of the
  * calendar day after it in the instance zone. A date-only value is stored as UTC midnight and keeps
- * its literal date (`dueCalendarDate`); any other instant keeps its date in the zone.
+ * its literal date (`dueCalendarDate`); any other instant keeps its date in the zone. Local
+ * calendar dates are compared because a local midnight can be skipped or repeated.
  */
 export function overdueDueDateSql(
   now: Date,
@@ -19,10 +20,9 @@ export function overdueDueDateSql(
   alias = "w",
 ): SQL {
   const due = sql`${sql.identifier(alias)}.due_date`;
-  return sql`(${due} IS NOT NULL AND ${now.toISOString()}::timestamptz >=
-    (((CASE WHEN ${due}::time = '00:00:00' THEN ${due}::date
-      ELSE ((${due} AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone}::text)::date END) + 1)::timestamp
-      AT TIME ZONE ${timeZone}::text))`;
+  return sql`(${due} IS NOT NULL AND (${now.toISOString()}::timestamptz AT TIME ZONE ${timeZone}::text)::date >
+    (CASE WHEN ${due}::time = '00:00:00' THEN ${due}::date
+      ELSE ((${due} AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone}::text)::date END))`;
 }
 
 /**
@@ -39,6 +39,9 @@ export function effectiveStaleAtSql(alias = "w"): SQL {
     THEN GREATEST(
       (SELECT max(a.created_at) FROM activity a WHERE a.work_item_id = ${item}.id AND a.origin = 'imported'),
       (SELECT max(ip.source_updated_at) FROM external_link ip WHERE ip.work_item_id = ${item}.id
-        AND ip.entity_type = 'work_item' AND ip.origin = 'imported'),
+        AND ip.entity_type = 'work_item' AND ip.origin = 'imported'
+        -- The source-time bounds of imports/writer/time.ts; never later than the import itself.
+        AND ip.source_updated_at >= '1990-01-01T00:00:00'::timestamp
+        AND ip.source_updated_at <= ${item}.created_at),
       ${effectiveCreatedAtSql(alias)}) ELSE ${item}.updated_at END`;
 }

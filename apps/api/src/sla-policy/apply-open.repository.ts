@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
 import db from "../database";
-import type { Executor } from "../database/executor";
+import type { Executor, Transaction } from "../database/executor";
 import { currentProjectReachPredicate } from "../database/repositories/identity-scope.repository";
 import { workItemSlaCacheTable, workItemTable } from "../database/schema";
 import {
@@ -76,11 +76,17 @@ function effectiveVersion(now: Date, policyIds?: readonly string[]) {
 
 async function applyOnce(input: Input) {
   const { workspaceId, projectId, identity, dryRun } = input;
-  return db.transaction(async (tx) => {
-    // Lock order: workspace role/membership -> projects (by id) -> flag writes -> work items (by id)
-    // -> policies (by id). Project and workflow writers take project before work item, so the
-    // order never inverts against them; the advisory locks fence role and flag writers.
-    if (!dryRun) await lockWorkspaceRoleAssignment(tx, workspaceId);
+  const run = async (tx: Transaction) => {
+    // Lock order: workspace role/membership -> caller's teams (by id) -> projects (by id) -> flag
+    // writes -> work items (by id) -> policies (by id). Project and workflow writers take project
+    // before work item, so the order never inverts against them; the advisory locks fence role and
+    // flag writers, and the team locks fence team-membership writers.
+    if (!dryRun) {
+      await lockWorkspaceRoleAssignment(tx, workspaceId);
+      await tx.execute(sql`SELECT t.id FROM team t JOIN team_member tm ON tm.team_id = t.id
+        WHERE t.workspace_id = ${workspaceId} AND tm.user_id = ${identity.userId}
+        ORDER BY t.id FOR SHARE OF t`);
+    }
     const projects = await tx.execute<{
       id: string;
     }>(sql`SELECT p.id FROM project p WHERE p.workspace_id = ${workspaceId}
@@ -156,6 +162,10 @@ async function applyOnce(input: Input) {
           and(
             eq(workItemTable.id, row.id),
             sql`${workItemTable.slaPolicyVersionId} IS NULL`,
+            // Reach is re-read by the write itself: it may be gone since the selection.
+            sql`EXISTS (SELECT 1 FROM project p WHERE p.id = ${workItemTable.projectId}
+              AND p.workspace_id = ${workspaceId} AND p.deleted_at IS NULL
+              AND p.archived_at IS NULL AND ${reach(identity, tx)})`,
           ),
         )
         .returning();
@@ -238,7 +248,12 @@ async function applyOnce(input: Input) {
       _scopeHash: scopeHash(true, enabled),
     });
     return response;
-  });
+  };
+  // A preview takes no locks, so its selection and totals must share one snapshot.
+  return db.transaction(
+    run,
+    dryRun ? { isolationLevel: "repeatable read" } : undefined,
+  );
 }
 
 export const applyOpenSla = (input: Input) =>
