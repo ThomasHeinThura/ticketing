@@ -1366,13 +1366,14 @@ describe("overdue follows the instance timezone", () => {
       "UTC",
       "Asia/Yangon",
       "America/New_York",
-      "America/Havana",
+      "Atlantic/Azores",
       "Pacific/Kiritimati",
     ];
     const dues = [
       "2026-03-10T00:00:00.000Z",
       "2026-03-10T15:00:00.000Z",
       "2026-03-08T00:00:00.000Z",
+      "2026-10-24T00:00:00.000Z",
       "2026-11-01T00:00:00.000Z",
       "2026-03-09T23:30:00.000Z",
     ];
@@ -1382,6 +1383,7 @@ describe("overdue follows the instance timezone", () => {
       for (const due of dues)
         for (const base of [
           "2026-03-11T00:00:00.000Z",
+          "2026-10-25T00:00:00.000Z",
           "2026-11-02T00:00:00.000Z",
           "2026-03-09T12:00:00.000Z",
         ])
@@ -1484,20 +1486,20 @@ describe("overdue at local midnight changes and under one timezone read", () => 
     ],
     [
       "America/Havana",
-      "2026-03-07",
+      "2025-03-08",
       [
-        ["2026-03-08T04:59:59Z", 0],
-        ["2026-03-08T05:00:00Z", 1],
+        ["2025-03-09T04:59:59Z", 0],
+        ["2025-03-09T05:00:00Z", 1],
       ],
     ],
     [
       "America/Havana",
-      "2026-10-31",
+      "2025-11-01",
       [
-        ["2026-11-01T03:59:59Z", 0],
-        ["2026-11-01T04:00:00Z", 1],
-        ["2026-11-01T04:30:00Z", 1],
-        ["2026-11-01T05:00:00Z", 1],
+        ["2025-11-02T03:59:59Z", 0],
+        ["2025-11-02T04:00:00Z", 1],
+        ["2025-11-02T04:30:00Z", 1],
+        ["2025-11-02T05:00:00Z", 1],
       ],
     ],
   ] as const)(
