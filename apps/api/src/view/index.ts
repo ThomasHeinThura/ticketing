@@ -23,7 +23,10 @@ import type { ApiKeyPermissionScope } from "../utils/require-api-key-permission-
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { workItemListResponseSchema } from "../work-item/response";
-import { assertCanEditView } from "./assert-can-edit-view";
+import {
+  assertCanDeleteView,
+  savedViewEditGrants,
+} from "./assert-can-edit-view";
 import type { SavedViewAuditActor } from "./audit";
 import createView from "./controllers/create-view";
 import getView from "./controllers/get-view";
@@ -201,13 +204,14 @@ const updateViewRoute = createRoute({
   summary: "Update saved view",
   description:
     "A caller with workspace:manage_settings, or the owner with saved_view:create, may " +
-    "edit a view. " +
+    "edit a view. A lead of the team a view is shared with may edit its name, layout and " +
+    "query in a browser session with saved_view:create, but not its audience. " +
     "Changing a view's team audience additionally requires saved_view:share and " +
     "membership in the target team. Paired intake queue views must be edited through their queue.",
   middleware: [
     workspaceAccess.fromSavedView(),
     requireSavedViewQueryReach,
-    requireSavedViewEditAccess(),
+    requireSavedViewEditAccess({ allowTeamLead: true }),
     revalidateUpdateViewReplay,
   ] as const,
   request: {
@@ -221,7 +225,8 @@ const updateViewRoute = createRoute({
     200: jsonResponse("The updated saved view", savedViewSchema),
     400: errorResponse("Invalid body"),
     403: errorResponse(
-      "Missing workspace:manage_settings and not the owner with saved_view:create, " +
+      "Missing workspace:manage_settings and not the owner with saved_view:create or a " +
+        "lead of the shared team, a team lead changing the audience, or missing " +
         "saved_view:share permission / membership in the target team",
     ),
     409: errorResponse(
@@ -353,6 +358,7 @@ const view = apiRouter()
         personId,
         c.get("userId"),
         await reach.reachableProjectIds([workspaceId]),
+        c.get("apiKey") as ApiKeyPermissionScope | undefined,
       );
     const freshReach = await callerReach(c, c.get("userId") as string);
     const currentIds = new Set(
@@ -381,7 +387,7 @@ const view = apiRouter()
       c.get("apiKey") as ApiKeyPermissionScope | undefined,
       listReachOf(c),
     );
-    return c.json(response, 200);
+    return c.json({ ...response, canEdit: true }, 200);
   })
   .openapi(getViewRoute, async (c) => {
     const { id } = c.req.valid("param");
@@ -393,7 +399,19 @@ const view = apiRouter()
       userId,
     );
     await assertSavedViewQueryReach(c, response);
-    return c.json(response, 200);
+    const grantFor = await savedViewEditGrants(
+      response.workspaceId,
+      personId,
+      userId,
+      c.get("apiKey") as ApiKeyPermissionScope | undefined,
+    );
+    return c.json(
+      {
+        ...response,
+        canEdit: !response.queuePairId && grantFor(response) !== null,
+      },
+      200,
+    );
   })
   .openapi(updateViewRoute, async (c) => {
     const { id } = c.req.valid("param");
@@ -410,7 +428,7 @@ const view = apiRouter()
       c.get("apiKey") as ApiKeyPermissionScope | undefined,
       (row, tx) => assertSavedViewQueryReach(c, row, tx),
     );
-    return c.json(response, 200);
+    return c.json({ ...response, canEdit: true }, 200);
   })
   .openapi(pinViewRoute, async (c) => {
     const { id } = c.req.valid("param");
@@ -503,7 +521,13 @@ const view = apiRouter()
         const locked = await lockSavedViewByIdInTransaction(tx, id);
         if (!locked)
           throw new HTTPException(404, { message: "Saved view not found" });
-        await assertCanEditView(locked, requesterPersonId, userId, apiKey, tx);
+        await assertCanDeleteView(
+          locked,
+          requesterPersonId,
+          userId,
+          apiKey,
+          tx,
+        );
         await assertSavedViewQueryReach(c, locked, tx);
       },
     );

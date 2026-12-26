@@ -48,6 +48,7 @@ export function SavedViewEditor({
   onTeamChange,
   canShare,
   canManageSettings,
+  audienceLocked,
   currentVisibility,
   teams,
   query,
@@ -61,6 +62,7 @@ export function SavedViewEditor({
   onTeamChange: (teamId: string) => void;
   canShare: boolean;
   canManageSettings: boolean;
+  audienceLocked?: boolean;
   workspaceId?: string;
   currentVisibility?: SavedViewVisibility;
   teams: {
@@ -117,6 +119,7 @@ export function SavedViewEditor({
           canManageSettings={canManageSettings}
           currentVisibility={currentVisibility}
           teams={teams}
+          disabled={audienceLocked}
         />
         {query ? (
           <>
