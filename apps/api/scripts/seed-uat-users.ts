@@ -220,7 +220,6 @@ export const UAT_FEATURE_FLAGS = [
   "feature.timeline",
   "feature.calendar",
   "feature.pages",
-  "feature.dev_links",
 ] as const satisfies readonly FeatureFlag[];
 
 const PROJECT_ROLES: Record<

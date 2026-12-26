@@ -1,6 +1,7 @@
 import { formatSubmissionReference } from "@taskdesk/domain";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
-import db, { schema } from "../database";
+import { schema } from "../database";
+import type { Executor } from "../database/executor";
 import {
   type CustomerPortalScope,
   customerPortalOnFor,
@@ -15,6 +16,7 @@ import {
   findPortalSubmissionScopes,
   listVisibleNotificationInbox,
 } from "./inbox.repository";
+import { findPrerequisiteProjects } from "./prerequisite-reach.repository";
 
 type InboxRow = {
   notification: {
@@ -28,9 +30,10 @@ type InboxRow = {
 export type PortalNotificationTarget = {
   /**
    * What the row opens: an accepted or open submission (`/submissions/{ref}`), a request staff
-   * raised for the customer (`/requests/{ref}`, U-12), or the portal Approvals screen.
+   * raised for the customer (`/requests/{ref}`, U-12), the portal Approvals screen, or a
+   * project (an overdue prerequisite; `requestRef` is the project key).
    */
-  targetKind: "submission" | "request" | "approval";
+  targetKind: "submission" | "request" | "approval" | "project";
   /** Null for an approval row, which links to the portal Approvals screen (AP-19/AP-21). */
   requestRef: string | null;
   commentId: string | null;
@@ -44,6 +47,8 @@ export type PortalNotificationTarget = {
 export async function resolvePortalNotificationTargets(
   rows: readonly InboxRow[],
   requesterId: string,
+  executor: Executor,
+  flags?: CustomerPortalScope | null,
 ): Promise<Map<string, PortalNotificationTarget>> {
   const directSubmissionIds = new Set<string>();
   const commentIds = new Set<string>();
@@ -58,59 +63,57 @@ export async function resolvePortalNotificationTargets(
       workItemRefs.add(notification.resourceId);
   }
 
-  const [directSubmissions, comments, referencedWorkItems] = await Promise.all([
-    directSubmissionIds.size
-      ? db
-          .select({
-            id: schema.submissionTable.id,
-            number: schema.submissionTable.number,
-          })
-          .from(schema.submissionTable)
-          .where(
-            and(
-              inArray(schema.submissionTable.id, [...directSubmissionIds]),
-              eq(schema.submissionTable.requesterId, requesterId),
-              portalSubmissionProjectPredicateForActor(requesterId, db),
-            ),
-          )
-      : [],
-    commentIds.size
-      ? db
-          .select({
-            id: schema.commentTable.id,
-            workItemId: schema.commentTable.workItemId,
-          })
-          .from(schema.commentTable)
-          .where(
-            and(
-              inArray(schema.commentTable.id, [...commentIds]),
-              eq(schema.commentTable.visibility, "public"),
-              isNull(schema.commentTable.deletedAt),
-            ),
-          )
-      : [],
-    workItemRefs.size
-      ? db
-          .select({
-            id: schema.workItemTable.id,
-            key: schema.workItemTable.key,
-          })
-          .from(schema.workItemTable)
-          .where(
-            or(
-              inArray(schema.workItemTable.id, [...workItemRefs]),
-              inArray(schema.workItemTable.key, [...workItemRefs]),
-            ),
-          )
-      : [],
-  ]);
+  const directSubmissions = directSubmissionIds.size
+    ? await executor
+        .select({
+          id: schema.submissionTable.id,
+          number: schema.submissionTable.number,
+        })
+        .from(schema.submissionTable)
+        .where(
+          and(
+            inArray(schema.submissionTable.id, [...directSubmissionIds]),
+            eq(schema.submissionTable.requesterId, requesterId),
+            portalSubmissionProjectPredicateForActor(requesterId, executor),
+          ),
+        )
+    : [];
+  const comments = commentIds.size
+    ? await executor
+        .select({
+          id: schema.commentTable.id,
+          workItemId: schema.commentTable.workItemId,
+        })
+        .from(schema.commentTable)
+        .where(
+          and(
+            inArray(schema.commentTable.id, [...commentIds]),
+            eq(schema.commentTable.visibility, "public"),
+            isNull(schema.commentTable.deletedAt),
+          ),
+        )
+    : [];
+  const referencedWorkItems = workItemRefs.size
+    ? await executor
+        .select({
+          id: schema.workItemTable.id,
+          key: schema.workItemTable.key,
+        })
+        .from(schema.workItemTable)
+        .where(
+          or(
+            inArray(schema.workItemTable.id, [...workItemRefs]),
+            inArray(schema.workItemTable.key, [...workItemRefs]),
+          ),
+        )
+    : [];
 
   const itemIds = new Set([
     ...referencedWorkItems.map((row) => row.id),
     ...comments.map((row) => row.workItemId),
   ]);
   const linkedSubmissions = itemIds.size
-    ? await db
+    ? await executor
         .select({
           id: schema.submissionTable.id,
           number: schema.submissionTable.number,
@@ -122,7 +125,7 @@ export async function resolvePortalNotificationTargets(
             eq(schema.submissionTable.requesterId, requesterId),
             eq(schema.submissionTable.state, "accepted"),
             inArray(schema.submissionTable.workItemId, [...itemIds]),
-            portalSubmissionProjectPredicateForActor(requesterId, db),
+            portalSubmissionProjectPredicateForActor(requesterId, executor),
           ),
         )
     : [];
@@ -161,15 +164,40 @@ export async function resolvePortalNotificationTargets(
   );
   const directRefByWorkItemId = directCandidates.length
     ? await findReadableDirectCaseRefs(
-        await loadPortalViewer(requesterId),
+        await loadPortalViewer(requesterId, executor),
         directCandidates,
+        executor,
+        flags,
       )
     : new Map<string, string>();
 
+  const prerequisiteKeys = new Map(
+    (
+      await findPrerequisiteProjects(
+        rows.flatMap(({ notification }) =>
+          notification.resourceType === "prerequisite" &&
+          notification.resourceId
+            ? [notification.resourceId]
+            : [],
+        ),
+        executor,
+      )
+    ).map((row) => [row.id, row.key]),
+  );
   const result = new Map<string, PortalNotificationTarget>();
   for (const { notification } of rows) {
     const resourceId = notification.resourceId;
     if (!resourceId) continue;
+    if (notification.resourceType === "prerequisite") {
+      const key = prerequisiteKeys.get(resourceId);
+      if (key)
+        result.set(notification.id, {
+          targetKind: "project",
+          requestRef: key,
+          commentId: null,
+        });
+      continue;
+    }
     // `P2R1-04`: the inbox read predicate already admits only the addressed customer approver
     // of a reachable customer approval; the row carries no request reference or internal id.
     if (notification.resourceType === "approval") {
@@ -231,6 +259,7 @@ type ScopedNotification = {
  */
 async function portalNotificationScopes(
   rows: readonly ScopedNotification[],
+  executor: Executor,
 ): Promise<Map<string, { workspaceId: string; projectId: string | null }>> {
   const ids = (type: string) => [
     ...new Set(
@@ -243,53 +272,57 @@ async function portalNotificationScopes(
   const commentIds = ids("comment");
   const submissionIds = ids("submission");
   const approvalIds = ids("approval");
-  const [items, comments, submissions, approvals] = await Promise.all([
-    workItemRefs.length
-      ? db
-          .select({
-            id: schema.workItemTable.id,
-            key: schema.workItemTable.key,
-            workspaceId: schema.workItemTable.workspaceId,
-            projectId: schema.workItemTable.projectId,
-          })
-          .from(schema.workItemTable)
-          .where(
-            or(
-              inArray(schema.workItemTable.id, workItemRefs),
-              inArray(schema.workItemTable.key, workItemRefs),
-            ),
-          )
-      : [],
-    commentIds.length
-      ? db
-          .select({
-            id: schema.commentTable.id,
-            workspaceId: schema.workItemTable.workspaceId,
-            projectId: schema.workItemTable.projectId,
-          })
-          .from(schema.commentTable)
-          .innerJoin(
-            schema.workItemTable,
-            eq(schema.workItemTable.id, schema.commentTable.workItemId),
-          )
-          .where(inArray(schema.commentTable.id, commentIds))
-      : [],
-    submissionIds.length ? findPortalSubmissionScopes(submissionIds) : [],
-    approvalIds.length
-      ? db
-          .select({
-            id: schema.approvalTable.id,
-            workspaceId: schema.approvalTable.workspaceId,
-            projectId: schema.workItemTable.projectId,
-          })
-          .from(schema.approvalTable)
-          .innerJoin(
-            schema.workItemTable,
-            eq(schema.workItemTable.id, schema.approvalTable.workItemId),
-          )
-          .where(inArray(schema.approvalTable.id, approvalIds))
-      : [],
-  ]);
+  const items = workItemRefs.length
+    ? await executor
+        .select({
+          id: schema.workItemTable.id,
+          key: schema.workItemTable.key,
+          workspaceId: schema.workItemTable.workspaceId,
+          projectId: schema.workItemTable.projectId,
+        })
+        .from(schema.workItemTable)
+        .where(
+          or(
+            inArray(schema.workItemTable.id, workItemRefs),
+            inArray(schema.workItemTable.key, workItemRefs),
+          ),
+        )
+    : [];
+  const comments = commentIds.length
+    ? await executor
+        .select({
+          id: schema.commentTable.id,
+          workspaceId: schema.workItemTable.workspaceId,
+          projectId: schema.workItemTable.projectId,
+        })
+        .from(schema.commentTable)
+        .innerJoin(
+          schema.workItemTable,
+          eq(schema.workItemTable.id, schema.commentTable.workItemId),
+        )
+        .where(inArray(schema.commentTable.id, commentIds))
+    : [];
+  const submissions = submissionIds.length
+    ? await findPortalSubmissionScopes(submissionIds, executor)
+    : [];
+  const approvals = approvalIds.length
+    ? await executor
+        .select({
+          id: schema.approvalTable.id,
+          workspaceId: schema.approvalTable.workspaceId,
+          projectId: schema.workItemTable.projectId,
+        })
+        .from(schema.approvalTable)
+        .innerJoin(
+          schema.workItemTable,
+          eq(schema.workItemTable.id, schema.approvalTable.workItemId),
+        )
+        .where(inArray(schema.approvalTable.id, approvalIds))
+    : [];
+  const prerequisites = await findPrerequisiteProjects(
+    ids("prerequisite"),
+    executor,
+  );
   const byKey = new Map<string, { workspaceId: string; projectId: string }>();
   for (const item of items) {
     byKey.set(item.id, item);
@@ -323,6 +356,7 @@ async function portalNotificationScopes(
       ),
     ],
     ["approval", new Map(approvals.map((row) => [row.id, row]))],
+    ["prerequisite", new Map(prerequisites.map((row) => [row.id, row]))],
   ]);
   for (const row of rows) {
     if (!row.resourceType || !row.resourceId) continue;
@@ -339,13 +373,13 @@ async function portalNotificationScopes(
  */
 export async function admitPortalNotifications(
   rows: ReadonlyArray<{ notification: ScopedNotification }>,
-  scope?: CustomerPortalScope | null,
+  executor: Executor,
+  flags: CustomerPortalScope | null,
 ): Promise<Set<string>> {
-  if (rows.length === 0) return new Set();
-  const flags = scope === undefined ? await customerPortalScope() : scope;
-  if (!flags) return new Set();
+  if (rows.length === 0 || !flags) return new Set();
   const placed = await portalNotificationScopes(
     rows.map((row) => row.notification),
+    executor,
   );
   const admitted = new Set<string>();
   for (const [id, where] of placed)
@@ -365,12 +399,14 @@ const RECENT_NOTIFICATION_WINDOW_MS = 60_000;
 export async function portalRealtimeAdmitted(userId: string): Promise<boolean> {
   try {
     const cutoff = new Date(Date.now() - RECENT_NOTIFICATION_WINDOW_MS);
+    // Read before the inbox transaction opens, so a cold cache takes no second connection.
+    const flags = await customerPortalScope();
     const inbox = await listVisibleNotificationInbox({
       userId,
       credentialCanReadTask: false,
       filter: "all",
       limit: 20,
-      admit: (rows) => admitPortalNotifications(rows),
+      admit: (rows, tx) => admitPortalNotifications(rows, tx, flags),
     });
     const recent = inbox.rows.filter(
       ({ notification }) => notification.createdAt >= cutoff,

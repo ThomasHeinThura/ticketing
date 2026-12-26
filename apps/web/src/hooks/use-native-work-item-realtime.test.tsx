@@ -270,6 +270,7 @@ function wrapperFor(client: QueryClient) {
 }
 
 beforeEach(() => {
+  vi.spyOn(Math, "random").mockReturnValue(0);
   vi.stubGlobal("WebSocket", MockWebSocket);
   MockWebSocket.instances = [];
   mocks.useSession.mockReset();
@@ -305,6 +306,142 @@ afterEach(() => {
 });
 
 describe("work-item list realtime composition", () => {
+  it("jitter separates invalidation flushes for two tabs", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0.8);
+    const firstClient = new QueryClient();
+    const secondClient = new QueryClient();
+    const firstInvalidation = vi.spyOn(firstClient, "invalidateQueries");
+    const secondInvalidation = vi.spyOn(secondClient, "invalidateQueries");
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(firstClient),
+    });
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(secondClient),
+    });
+    const [first, second] = MockWebSocket.instances;
+    if (!first || !second) throw new Error("Expected two sockets");
+    act(() => {
+      first.open();
+      second.open();
+      first.frame({ type: "subscribed", topic: "project:project-1" });
+      second.frame({ type: "subscribed", topic: "project:project-1" });
+    });
+    firstInvalidation.mockClear();
+    secondInvalidation.mockClear();
+    act(() => {
+      const event = {
+        type: "work_item.updated",
+        topic: "project:project-1",
+        eventId: "evt-jitter",
+        payload: { key: "WI-1" },
+      };
+      first.frame(event);
+      second.frame(event);
+      vi.advanceTimersByTime(150);
+    });
+    expect(firstInvalidation).toHaveBeenCalled();
+    expect(secondInvalidation).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(280));
+    expect(secondInvalidation).toHaveBeenCalled();
+  });
+
+  it("lets a slow reread finish, then runs one trailing pass, and unmounts cleanly", async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    const queryKey = ["work-items", "project-1"];
+    client.setQueryData(queryKey, 0);
+    const startedAt: number[] = [];
+    let aborts = 0;
+    const read = renderHook(
+      () =>
+        useQuery({
+          queryKey,
+          staleTime: Number.POSITIVE_INFINITY,
+          queryFn: ({ signal }) =>
+            new Promise<number>((resolve) => {
+              const version = startedAt.push(Date.now());
+              signal.addEventListener("abort", () => {
+                aborts += 1;
+              });
+              setTimeout(() => resolve(version), 400);
+            }),
+        }).data,
+      { wrapper: wrapperFor(client) },
+    );
+    const realtime = renderHook(
+      () => useNativeWorkItemRealtime(["project:project-1"]),
+      { wrapper: wrapperFor(client) },
+    );
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected a socket");
+    act(() => {
+      socket.open();
+      socket.frame({ type: "subscribed", topic: "project:project-1" });
+    });
+    let sent = 0;
+    const event = async (ms: number) => {
+      await act(async () => {
+        socket.frame({
+          type: "work_item.updated",
+          topic: "project:project-1",
+          eventId: `evt-slow-${sent++}`,
+        });
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    };
+    // One event every 100 ms against a 400 ms read and a 150 ms delay.
+    for (let index = 0; index < 15; index += 1) await event(100);
+    const lastEventAt = Date.now() - 100;
+    expect(read.result.current).toBeGreaterThan(0);
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(aborts).toBe(0);
+    expect(startedAt.at(-1)).toBeGreaterThan(lastEventAt);
+    expect(read.result.current).toBe(startedAt.length);
+
+    // Unmount with a reread running and another event pending.
+    await event(150);
+    await event(0);
+    const reads = startedAt.length;
+    realtime.unmount();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(startedAt).toHaveLength(reads);
+    expect(aborts).toBe(0);
+    expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+  });
+
+  it("still flushes while events keep arriving faster than the delay", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.8);
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(client),
+    });
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected a socket");
+    act(() => {
+      socket.open();
+      socket.frame({ type: "subscribed", topic: "project:project-1" });
+    });
+    invalidate.mockClear();
+    // One event every 100 ms; the delay is 430 ms.
+    for (let index = 0; index < 6; index += 1)
+      act(() => {
+        socket.frame({
+          type: "work_item.updated",
+          topic: "project:project-1",
+          eventId: `evt-steady-${index}`,
+          payload: { key: "WI-1" },
+        });
+        vi.advanceTimersByTime(100);
+      });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ["work-items", "project-1"],
+      refetchType: "active",
+    });
+  });
+
   it("refreshes the original grouped item's detail after the project changes while saving", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },

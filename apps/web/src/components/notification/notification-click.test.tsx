@@ -210,3 +210,37 @@ describe("budget threshold notification", () => {
     });
   });
 });
+
+describe("overdue prerequisite notification", () => {
+  it("opens the project's Prerequisites tab", async () => {
+    mocks.notifications = [
+      {
+        ...base,
+        id: "n-prerequisite",
+        type: "info",
+        kind: "prerequisite.overdue",
+        resourceType: "prerequisite",
+        resourceId: "prerequisite-1",
+        title: "Prerequisite overdue",
+        content: "Sign the contract is overdue.",
+        eventData: {
+          projectKey: "atlas",
+          prerequisiteTitle: "Sign the contract",
+        },
+      },
+    ];
+    const menu = await openMenu();
+    expect(
+      within(menu).getByText(
+        "notifications:events.prerequisite_overdue.content",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(
+      within(menu).getByText("notifications:events.prerequisite_overdue.title"),
+    );
+    expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({
+      href: "/agent/projects/atlas/prerequisites",
+    });
+    expect(mocks.markAsRead).toHaveBeenCalledExactlyOnceWith("n-prerequisite");
+  });
+});

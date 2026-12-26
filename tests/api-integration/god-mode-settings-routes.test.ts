@@ -69,6 +69,19 @@ describe("God Mode settings, features and health routes", () => {
     }
   });
 
+  it("reports whether any workspace exists, including one outside the admin membership", async () => {
+    const admin = await seedAdmin();
+    mockAuthenticatedSession(admin);
+    const { app } = createApp();
+    expect(
+      await (await request(app, "/api/instance/settings")).json(),
+    ).toMatchObject({ hasWorkspaces: false });
+    await createWorkspaceMember({ role: "owner" });
+    expect(
+      await (await request(app, "/api/instance/settings")).json(),
+    ).toMatchObject({ hasWorkspaces: true });
+  });
+
   it("health lists database, secrets and outbox checks with counts only", async () => {
     const admin = await seedAdmin();
     mockAuthenticatedSession(admin);

@@ -56,6 +56,7 @@ async function updatePrerequisite(
       projectId,
       prerequisiteId,
       changes,
+      before,
     );
 
     if (!updated) {

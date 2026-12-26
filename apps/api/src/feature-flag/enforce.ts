@@ -1,4 +1,8 @@
-import { type FeatureFlag, resolveFeatureFlag } from "@taskdesk/permissions";
+import {
+  type FeatureFlag,
+  RESERVED_FEATURE_FLAGS,
+  resolveFeatureFlag,
+} from "@taskdesk/permissions";
 import {
   and,
   eq,
@@ -357,7 +361,7 @@ async function cachedLookup(
 async function enabledSomewhere(feature: FeatureFlag): Promise<boolean> {
   const instance = await instanceView(feature);
   if (resolveFeatureFlag({ feature, instance }).enabled) return true;
-  if (instance?.locked) return false;
+  if (instance?.locked || RESERVED_FEATURE_FLAGS.has(feature)) return false;
   const workspaces = await db
     .select({
       workspaceId: schema.workspaceFeatureFlagTable.workspaceId,
@@ -553,36 +557,55 @@ let portalScopeCache: { value: CustomerPortalScope; expiresAt: number } | null =
  * The stored portal flag values, cached for {@link FEATURE_CACHE_TTL_MS}. `null` when they
  * cannot be read: callers then show nothing (fail closed).
  */
-export async function customerPortalScope(): Promise<CustomerPortalScope | null> {
+export async function customerPortalScope(
+  executor: Executor = db,
+): Promise<CustomerPortalScope | null> {
   const now = Date.now();
-  if (portalScopeCache && portalScopeCache.expiresAt > now)
+  if (executor === db && portalScopeCache && portalScopeCache.expiresAt > now)
     return portalScopeCache.value;
   const feature = "feature.customer_portal" as const;
   const generation = cacheGeneration;
   try {
-    const [instance, workspaceRows, projectRows] = await Promise.all([
-      instanceView(feature),
-      db
-        .select({
-          id: schema.workspaceFeatureFlagTable.workspaceId,
-          enabled: schema.workspaceFeatureFlagTable.enabled,
-        })
-        .from(schema.workspaceFeatureFlagTable)
-        .where(eq(schema.workspaceFeatureFlagTable.featureKey, feature)),
-      db
-        .select({
-          id: schema.projectFeatureFlagTable.projectId,
-          enabled: schema.projectFeatureFlagTable.enabled,
-        })
-        .from(schema.projectFeatureFlagTable)
-        .where(eq(schema.projectFeatureFlagTable.featureKey, feature)),
-    ]);
-    const value: CustomerPortalScope = {
-      instance,
-      workspaces: new Map(workspaceRows.map((row) => [row.id, row.enabled])),
-      projects: new Map(projectRows.map((row) => [row.id, row.enabled])),
-    };
-    if (generation === cacheGeneration)
+    const value = await readFlags(
+      executor,
+      async (reader): Promise<CustomerPortalScope> => {
+        // Query builders run when awaited. A transaction is one connection, so it takes one
+        // query at a time.
+        const workspaceQuery = reader
+          .select({
+            id: schema.workspaceFeatureFlagTable.workspaceId,
+            enabled: schema.workspaceFeatureFlagTable.enabled,
+          })
+          .from(schema.workspaceFeatureFlagTable)
+          .where(eq(schema.workspaceFeatureFlagTable.featureKey, feature));
+        const projectQuery = reader
+          .select({
+            id: schema.projectFeatureFlagTable.projectId,
+            enabled: schema.projectFeatureFlagTable.enabled,
+          })
+          .from(schema.projectFeatureFlagTable)
+          .where(eq(schema.projectFeatureFlagTable.featureKey, feature));
+        const [instance, workspaces, projects] =
+          executor === db
+            ? await Promise.all([
+                instanceView(feature, reader),
+                workspaceQuery,
+                projectQuery,
+              ])
+            : ([
+                await instanceView(feature, reader),
+                await workspaceQuery,
+                await projectQuery,
+              ] as const);
+        return {
+          instance,
+          workspaces: new Map(workspaces.map((row) => [row.id, row.enabled])),
+          projects: new Map(projects.map((row) => [row.id, row.enabled])),
+        };
+      },
+    );
+    // A transaction's snapshot may predate a flag write, so only a pool read is cached.
+    if (executor === db && generation === cacheGeneration)
       portalScopeCache = { value, expiresAt: now + FEATURE_CACHE_TTL_MS };
     return value;
   } catch {

@@ -1,11 +1,5 @@
-import { addDays } from "date-fns";
 import { describe, expect, it } from "vitest";
-import { dayToIso, isoToDay } from "@/lib/work-item-date";
-import {
-  rescheduledFields,
-  resolveCalendarMove,
-  shiftStoredDate,
-} from "./calendar-reschedule";
+import { rescheduledFields, resolveCalendarMove } from "./calendar-reschedule";
 
 const weekRects = [0, 1, 2, 3].map((index) => ({
   top: index * 100,
@@ -71,34 +65,7 @@ describe("resolveCalendarMove (VW-26)", () => {
   });
 });
 
-describe("shiftStoredDate and rescheduledFields", () => {
-  it("shifts the day, keeps the stored UTC time and matches the detail pane's write", () => {
-    expect(shiftStoredDate("2026-10-14T09:30:00.000Z", 3)).toBe(
-      "2026-10-17T09:30:00.000Z",
-    );
-    expect(shiftStoredDate("2026-10-14T09:30:00.000Z", 3)).toBe(
-      dayToIso(
-        addDays(isoToDay("2026-10-14T09:30:00.000Z") as Date, 3),
-        "2026-10-14T09:30:00.000Z",
-      ),
-    );
-  });
-
-  it("is not moved by a daylight-saving change in the span", () => {
-    // 29 Mar 2026 is the European spring-forward day.
-    expect(shiftStoredDate("2026-03-28T23:30:00.000Z", 3)).toBe(
-      "2026-03-31T23:30:00.000Z",
-    );
-    expect(shiftStoredDate("2026-03-31T00:00:00.000Z", -3)).toBe(
-      "2026-03-28T00:00:00.000Z",
-    );
-  });
-
-  it("keeps a plain date plain", () => {
-    expect(shiftStoredDate("2026-10-30", 3)).toBe("2026-11-02");
-    expect(shiftStoredDate("2026-03-01", -1)).toBe("2026-02-28");
-  });
-
+describe("rescheduledFields", () => {
   it("moves only the dates the item has and keeps a spanning item's length", () => {
     expect(
       rescheduledFields({ startDate: null, dueDate: "2026-10-14" }, 2),
@@ -109,5 +76,36 @@ describe("shiftStoredDate and rescheduledFields", () => {
     expect(
       rescheduledFields({ startDate: "2026-10-10", dueDate: "2026-10-14" }, 7),
     ).toEqual({ startDate: "2026-10-17", dueDate: "2026-10-21" });
+  });
+});
+
+describe("instance timezone schedule moves", () => {
+  it("refuses a skipped calendar day and a reversed persisted range", () => {
+    expect(
+      rescheduledFields(
+        { dueDate: "2011-12-29T10:00:00.000Z" },
+        1,
+        "Pacific/Apia",
+      ),
+    ).toBeNull();
+    expect(
+      rescheduledFields(
+        {
+          startDate: "2026-01-01T23:00:00.000Z",
+          dueDate: "2026-01-01T02:00:00.000Z",
+        },
+        1,
+        "UTC",
+      ),
+    ).toBeNull();
+  });
+  it("moves a timed due date according to the instance day", () => {
+    expect(
+      rescheduledFields(
+        { dueDate: "2026-01-01T18:00:00.000Z" },
+        1,
+        "Asia/Tokyo",
+      ),
+    ).toEqual({ dueDate: "2026-01-02T18:00:00.000Z" });
   });
 });

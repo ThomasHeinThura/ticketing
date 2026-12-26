@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { isPastDue, type JsonValue } from "@taskdesk/domain";
 import {
   and,
@@ -18,6 +19,8 @@ import { slaPauseTable } from "../database/migration-schema";
 import {
   columnTable,
   personTable,
+  prerequisiteReminderSentTable,
+  prerequisiteTable,
   projectTable,
   serviceCalendarTable,
   slaPolicyVersionTable,
@@ -30,8 +33,92 @@ import {
   workItemSlaCacheTable,
   workItemTable,
 } from "../database/schema";
+import { shareInstanceTimezone } from "../instance/settings/repository";
+import { enqueueNotificationEvent } from "../notification/fanout";
+import { resolvePrerequisiteRecipients } from "../notification/prerequisite-reach.repository";
 import { dbClockUtc, dbNowUtc } from "../utils/db-time";
 import { overdueThresholdInScanWindow } from "./overdue-scan";
+
+export async function listOverduePrerequisiteCandidates(now: Date) {
+  return db
+    .select({
+      id: prerequisiteTable.id,
+      projectId: prerequisiteTable.projectId,
+    })
+    .from(prerequisiteTable)
+    .innerJoin(projectTable, eq(projectTable.id, prerequisiteTable.projectId))
+    .leftJoin(
+      prerequisiteReminderSentTable,
+      eq(prerequisiteReminderSentTable.prerequisiteId, prerequisiteTable.id),
+    )
+    .where(
+      and(
+        eq(prerequisiteTable.isBlocking, true),
+        isNull(prerequisiteTable.completedAt),
+        isNotNull(prerequisiteTable.dueDate),
+        lte(prerequisiteTable.dueDate, now),
+        isNull(prerequisiteReminderSentTable.prerequisiteId),
+        isNull(projectTable.deletedAt),
+        isNull(projectTable.archivedAt),
+      ),
+    );
+}
+
+export async function processOverduePrerequisite(
+  id: string,
+  projectId: string,
+  now: Date,
+) {
+  await db.transaction(async (tx) => {
+    const timezone = await shareInstanceTimezone(tx);
+    if (!(await lockLiveReminderProject(projectId, tx))) return;
+    const [row] = await tx
+      .select({
+        id: prerequisiteTable.id,
+        dueDate: prerequisiteTable.dueDate,
+        workspaceId: projectTable.workspaceId,
+        organisationId: projectTable.organisationId,
+      })
+      .from(prerequisiteTable)
+      .innerJoin(projectTable, eq(projectTable.id, prerequisiteTable.projectId))
+      .where(
+        and(
+          eq(prerequisiteTable.id, id),
+          eq(prerequisiteTable.projectId, projectId),
+          eq(prerequisiteTable.isBlocking, true),
+          isNull(prerequisiteTable.completedAt),
+        ),
+      )
+      .for("update", { of: prerequisiteTable })
+      .limit(1);
+    if (!row?.dueDate || !isPastDue(row.dueDate, now, timezone)) return;
+    const [claim] = await tx
+      .insert(prerequisiteReminderSentTable)
+      .values({ prerequisiteId: id })
+      .onConflictDoNothing()
+      .returning({ id: prerequisiteReminderSentTable.prerequisiteId });
+    if (!claim) return;
+    await enqueueNotificationEvent(
+      tx,
+      {
+        id: `evt_${randomUUID()}`,
+        kind: "prerequisite.overdue",
+        occurredAt: now.toISOString(),
+        actor: { type: "system", id: null, name: "TaskDesk" },
+        scope: {
+          workspaceId: row.workspaceId,
+          projectId,
+          ...(row.organisationId ? { organisationId: row.organisationId } : {}),
+        },
+        payload: { prerequisiteId: id, dueDate: row.dueDate.toISOString() },
+        causationId: null,
+        depth: 0,
+        originAutomationId: null,
+      },
+      { resolveRecipients: resolvePrerequisiteRecipients },
+    );
+  });
+}
 
 /** Bounded idle-time cleanup of expired ingress budgets; active budgets remain intact. */
 export async function purgeExpiredRequestRateCounters(): Promise<number> {

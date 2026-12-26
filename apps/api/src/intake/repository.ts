@@ -1788,8 +1788,9 @@ export type PortalViewer = { personId: string; organisationId: string };
 
 export async function loadPortalViewer(
   personId: string,
+  executor: Executor = db,
 ): Promise<PortalViewer> {
-  const [row] = await db
+  const [row] = await executor
     .select({ organisationId: schema.personTable.organisationId })
     .from(schema.personTable)
     .where(
