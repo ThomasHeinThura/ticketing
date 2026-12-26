@@ -200,6 +200,49 @@ describe("report builder keeps what it has no picker for", () => {
     expect(chip(savedPriority)).toBeNull();
   });
 
+  it("keeps a stored time entry priority when Time entries is reselected", async () => {
+    const update = await open(timeQuery);
+    await waitFor(() =>
+      expect(previewed()?.query.filter).toEqual(timeQuery.filter),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "reports:builder.entity" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "reports:builder.entities.time_entry",
+      }),
+    );
+    expect(chip(savedPriority)).toBeInTheDocument();
+    expect(previewed()?.query.filter).toEqual(timeQuery.filter);
+    expect((await savedQuery(update)).filter).toEqual(timeQuery.filter);
+  });
+
+  it("keeps a stored state when All projects is reselected", async () => {
+    const update = await open({
+      entity: "work_item",
+      filter: { window: "30", stateId: "state-9" },
+    });
+    await waitFor(() =>
+      expect(chip("reports:builder.filters.savedState")).not.toBeNull(),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "reports:filters.project" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "reports:filters.allProjects" }),
+    );
+    expect(chip("reports:builder.filters.savedState")).toBeInTheDocument();
+    expect(previewed()?.query.filter).toMatchObject({
+      window: "30",
+      stateId: "state-9",
+    });
+    expect((await savedQuery(update)).filter).toEqual({
+      window: "30",
+      stateId: "state-9",
+    });
+  });
+
   it("shows a stored state without a project and lets it be removed", async () => {
     const update = await open({
       entity: "work_item",

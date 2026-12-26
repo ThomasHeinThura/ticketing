@@ -559,6 +559,7 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                   const chosen =
                     ENTITIES.find((candidate) => candidate === next) ??
                     "work_item";
+                  if (chosen === entity) return;
                   setEntity(chosen);
                   setGroupBy("");
                   setMeasure("count");
@@ -672,7 +673,9 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                   })),
                 ]}
                 onChange={(next) => {
-                  setProjectId(next || NONE);
+                  const chosen = next || NONE;
+                  if (chosen === projectId) return;
+                  setProjectId(chosen);
                   setStateId(NONE);
                 }}
               />
