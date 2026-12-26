@@ -667,6 +667,26 @@ describe("horizontal label column (wide Latin and CJK)", () => {
     },
   );
 
+  it("never splits a conjunct across wrapped lines", () => {
+    const label = `${"W".repeat(21)}क्षEnterprise`;
+    const [lines] = layoutOf(640, [label]).lines;
+    expect(lines?.join("")).toBe(label);
+    expect(lines?.length).toBeGreaterThan(1);
+    expect(lines?.some((line) => line.includes("क्ष"))).toBe(true);
+  });
+
+  it.each(["ကျောင်းသား", "က္ခ"])(
+    "keeps the marks of %s on their base wherever the line breaks",
+    (word) => {
+      for (let lead = 10; lead <= 22; lead += 1) {
+        const label = `${"W".repeat(lead)}${word.repeat(6)}`;
+        const [lines] = layoutOf(640, [label]).lines;
+        expect(lines?.join("")).toBe(label);
+        expect(lines?.filter((line) => /^\p{M}/u.test(line))).toEqual([]);
+      }
+    },
+  );
+
   it("widens the drawing past a narrow frame instead of clipping the label", () => {
     const layout = layoutOf(200, [wide]);
     expect(layout.scrolls).toBe(true);

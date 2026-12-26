@@ -150,6 +150,24 @@ export function horizontalTextWidth(text: string): number {
   return Math.max(Math.ceil(estimate), measuredWidth(text));
 }
 
+let segmenter: Intl.Segmenter | undefined;
+
+/** Characters as read: a conjunct, combining mark or joined emoji is never split. */
+function graphemes(text: string): string[] {
+  let parts: string[];
+  if (typeof Intl.Segmenter === "function") {
+    segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    parts = Array.from(segmenter.segment(text), (part) => part.segment);
+  } else parts = [...text];
+  // Some marks (Burmese U+102C, U+1038) are clusters of their own to the segmenter.
+  return parts.reduce<string[]>((joined, part) => {
+    if (joined.length && /^\p{M}/u.test(part))
+      joined[joined.length - 1] += part;
+    else joined.push(part);
+    return joined;
+  }, []);
+}
+
 /** `wrapLabel` by pixel width, breaking a word wider than a whole line. Nothing is cut off. */
 function wrapToWidth(label: string, maxWidth: number): string[] {
   const lines: string[] = [];
@@ -162,7 +180,7 @@ function wrapToWidth(label: string, maxWidth: number): string[] {
     }
     if (current) lines.push(current);
     current = "";
-    for (const char of word) {
+    for (const char of graphemes(word)) {
       if (current && horizontalTextWidth(current + char) > maxWidth) {
         lines.push(current);
         current = char;

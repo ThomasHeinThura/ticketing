@@ -34,10 +34,11 @@ describe("tier 3 report builder sla events and filters", () => {
     ]);
   });
 
-  it("never sends item filters for time entries", () => {
+  it("sends project and priority but never state filters for time entries", () => {
     expect(reportBuilderFilter("time_entry", chosen)).toEqual({
       window: "30",
       projectId: "project-1",
+      priority: "high",
     });
   });
 

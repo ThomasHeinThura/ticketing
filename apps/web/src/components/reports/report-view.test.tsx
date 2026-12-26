@@ -685,7 +685,10 @@ describe("chart marks drill only what they draw", () => {
 
   it.each([
     ["sla_attainment", "priority", ["urgent"], ["urgent"], ["met", "missed"]],
-    ["workload", "assignee", ["Ada"], ["Ada"], ["open", "overdue"]],
+    ["breach_analysis", "reason", ["Waiting"], ["Waiting"], ["breaches"]],
+    ["customer_performance", "customer", ["Acme"], ["Acme"], ["raised"]],
+    ["sla_trend", "week", ["2026-10-12"], ["2026-10-12"], ["attainment"]],
+    ["custom", "group", ["High"], ["High"], ["value"]],
     ["work_mix", "type", ["Bug"], ["Bug"], ["high", "low"]],
     ["flow", "state", ["Open"], ["Open"], ["w1", "m1", "over"]],
     [
@@ -694,6 +697,14 @@ describe("chart marks drill only what they draw", () => {
       ["Northwind"],
       ["2026-10-12"],
       ["org-1", "org-2"],
+    ],
+    // One customer named like a week: its row matches the category, and still must not drill.
+    [
+      "customer_volume_trend",
+      "week",
+      ["2026-10-12"],
+      ["2026-10-12"],
+      ["org-1"],
     ],
     ["portfolio_health", "project", ["Help desk"], ["red"], ["projects"]],
   ])(
@@ -727,6 +738,51 @@ describe("chart marks drill only what they draw", () => {
       expect(onDrill).not.toHaveBeenCalled();
     },
   );
+
+  it("drills the workload open bar by assignee, never the overdue bar", () => {
+    const onDrill = vi.fn();
+    const { container } = render(
+      <ReportVisual
+        view="chart"
+        onDrill={onDrill}
+        report={report({
+          key: "workload",
+          chart: chart(["Ada"], ["open", "overdue"]),
+          columns: columns("assignee"),
+          rows: rows("assignee", ["Ada"]),
+        })}
+      />,
+    );
+    const marks = container.querySelectorAll('svg[role="img"] rect');
+    expect(marks).toHaveLength(2);
+    expect(marks[0]?.getAttribute("class")).toContain("cursor-pointer");
+    expect(marks[1]?.getAttribute("class")).not.toContain("cursor-pointer");
+    for (const mark of marks) fireEvent.click(mark);
+    expect(onDrill.mock.calls).toEqual([["id-Ada"]]);
+  });
+
+  it.each([
+    ["cycle_time", "bucket", "items"],
+    ["stale_work", "assignee", "stale"],
+  ])("drills %s marks with their own row's handle", (key, first, series) => {
+    const onDrill = vi.fn();
+    const { container } = render(
+      <ReportVisual
+        view="chart"
+        onDrill={onDrill}
+        report={report({
+          key,
+          chart: chart(["a", "b"], [series]),
+          columns: columns(first),
+          rows: rows(first, ["a", "b"]),
+        })}
+      />,
+    );
+    const marks = container.querySelectorAll('svg[role="img"] rect');
+    expect(marks[1]?.getAttribute("class")).toContain("cursor-pointer");
+    fireEvent.click(marks[1] as SVGRectElement);
+    expect(onDrill.mock.calls).toEqual([["id-b"]]);
+  });
 
   it("drills a single-series mark with its own row's handle, and refuses a mismatch", () => {
     const onDrill = vi.fn();

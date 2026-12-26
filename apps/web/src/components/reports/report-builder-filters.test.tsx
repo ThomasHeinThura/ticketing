@@ -153,6 +153,53 @@ describe("report builder keeps what it has no picker for", () => {
     expect((await savedQuery(update)).filter).toEqual(kept);
   });
 
+  const savedPriority =
+    "reports:builder.filters.preservedFilter reports:filters.priority · reports:priorities.high";
+  const timeQuery = {
+    entity: "time_entry",
+    filter: { window: "30", priority: "high" },
+  };
+
+  it("keeps a stored time entry priority through save and reopen", async () => {
+    const update = await open(timeQuery);
+    await waitFor(() =>
+      expect(previewed()?.query.filter).toEqual(timeQuery.filter),
+    );
+    expect(chip(savedPriority)).toBeInTheDocument();
+    const saved = await savedQuery(update);
+    expect(saved.filter).toEqual(timeQuery.filter);
+    cleanup();
+    await open(saved);
+    await waitFor(() => expect(chip(savedPriority)).toBeInTheDocument());
+    expect(previewed()?.query.filter).toEqual(timeQuery.filter);
+  });
+
+  it("removes a stored time entry priority from its chip", async () => {
+    const update = await open(timeQuery);
+    await waitFor(() => expect(chip(savedPriority)).not.toBeNull());
+    fireEvent.click(chip(savedPriority) as HTMLElement);
+    expect(chip(savedPriority)).toBeNull();
+    expect(previewed()?.query.filter).toEqual({ window: "30" });
+    expect((await savedQuery(update)).filter).toEqual({ window: "30" });
+  });
+
+  it("drops the item priority when the entity is switched to time entries", async () => {
+    await open({ ...timeQuery, entity: "work_item" });
+    await waitFor(() =>
+      expect(previewed()?.query.filter).toEqual(timeQuery.filter),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "reports:builder.entity" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "reports:builder.entities.time_entry",
+      }),
+    );
+    expect(previewed()?.query.filter).toEqual({ window: "30" });
+    expect(chip(savedPriority)).toBeNull();
+  });
+
   it("shows a stored state without a project and lets it be removed", async () => {
     const update = await open({
       entity: "work_item",

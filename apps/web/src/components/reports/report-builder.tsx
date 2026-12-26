@@ -111,7 +111,7 @@ export function reportBuilderGroupsForEntity(
   return entity === "work_item" ? ITEM_GROUPS : TIME_GROUPS;
 }
 
-/** The stored and previewed filter. The server refuses item filters on time entries. */
+/** The stored and previewed filter. The server refuses state filters on time entries. */
 export function reportBuilderFilter(
   entity: Entity,
   chosen: {
@@ -130,7 +130,7 @@ export function reportBuilderFilter(
     window,
     ...(window === "custom" ? { from, to } : {}),
     ...(projectId !== NONE ? { projectId } : {}),
-    ...(items && priority !== NONE ? { priority } : {}),
+    ...(priority !== NONE ? { priority } : {}),
     ...(items && stateGroup !== NONE ? { stateGroup } : {}),
     ...(items && stateId !== NONE ? { stateId } : {}),
   };
@@ -380,6 +380,18 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
       }),
       remove: () => setPreservedFilters(({ [key]: _removed, ...rest }) => rest),
     })),
+    // Time entries have no priority picker, but a stored priority still narrows them.
+    ...(!itemFilters && priority !== NONE
+      ? [
+          {
+            key: "priority",
+            label: t("reports:builder.filters.preservedFilter", {
+              filter: `${t("reports:filters.priority")} · ${t(`reports:priorities.${priority}`)}`,
+            }),
+            remove: () => setPriority(NONE),
+          },
+        ]
+      : []),
     ...(itemFilters &&
     stateId !== NONE &&
     (projectId === NONE || stateKnown === false)
@@ -550,7 +562,10 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                   setEntity(chosen);
                   setGroupBy("");
                   setMeasure("count");
-                  if (chosen === "time_entry") setStateId(NONE);
+                  if (chosen === "time_entry") {
+                    setStateId(NONE);
+                    setPriority(NONE);
+                  }
                 }}
               />
               <Pick

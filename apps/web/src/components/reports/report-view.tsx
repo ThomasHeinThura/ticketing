@@ -301,10 +301,17 @@ export function ReportEmpty({
   );
 }
 
+/** Single-series reports whose items API lists exactly what each bar draws. */
+const EXACT_SINGLE_SERIES_DRILL = new Set([
+  "cycle_time",
+  "ageing",
+  "stale_work",
+]);
+
 /**
  * The drill handle behind one chart mark, only when the items API lists exactly what it draws:
- * a throughput series and week, or the matching row of a single-series chart. A report with
- * several series cannot be narrowed to one of them, so its marks do not drill.
+ * a throughput series and week, a workload open bar, or a bar of an allowlisted single-series
+ * report. Every other mark does not drill.
  */
 export function markDrillHandle(
   report: ReportEnvelope,
@@ -317,7 +324,12 @@ export function markDrillHandle(
     return (seriesKey === "completed" || seriesKey === "raised") && category
       ? `${seriesKey}:${category}`
       : null;
-  if (report.chart.series.length !== 1) return null;
+  const exact =
+    report.key === "workload"
+      ? seriesKey === "open"
+      : EXACT_SINGLE_SERIES_DRILL.has(report.key) &&
+        report.chart.series.length === 1;
+  if (!exact) return null;
   const row = report.rows[categoryIndex];
   const first = report.columns[0]?.key;
   return typeof row?._drill === "string" &&
