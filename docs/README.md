@@ -1,6 +1,6 @@
 # TaskDesk: current direction
 
-**25 December 2026:** `v2.1.1` is the current release (hotfix on `v2.1.0`), verified and deployed across Technexus UAT and Production; see [status](status.md).
+**26 December 2026:** **`v2.1.1` remains the live UAT and Production release.** Six post-`v2.1.1` PRs (`#1546`, `#1543`, `#1545`, `#1544`, `#1548`, `#1547`) are merged on `main` (`f61e8af8c`, `migrations=270`) and verified on Local SIT; `#1549` and `#1550` are open PRs awaiting owner acceptance before `v2.2.0` / UAT release. See [status](status.md) and [roadmap](roadmap.md).
 
 | Read | Purpose |
 | --- | --- |

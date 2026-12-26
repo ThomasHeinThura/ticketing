@@ -1,6 +1,28 @@
 # Current status
 
-**Current (25 Dec 2026).** **`v2.1.1` is released and deployed** from `f75162823` (Release run `51815267508`, signed multi-arch digest `sha256:bd091a416dab50810df54538402648cc6b23f915569121f1f5493833747e2c3d`, `cosign verify` and `gh attestation verify` passed). It is a hotfix on top of `v2.1.0` (`4477151d1`, Release run `51800159924`, signed multi-arch digest `sha256:d1fe081c4046072749d4c87194aef1531da72b4b1208ccb80370f6cd2339d95d`, zero new DB migrations) containing:
+**Current (26 Dec 2026).** **`v2.1.1` remains the live release on Technexus UAT and Production** (`f75162823`, signed multi-arch digest `sha256:bd091a416dab50810df54538402648cc6b23f915569121f1f5493833747e2c3d`, `migrations=269`). On `main` (`f61e8af8c`, `migrations=270`), **six post-`v2.1.1` PRs are merged, dual high-tier reviewed, CI-green (`45/45`), and Local SIT verified** ahead of cutting `v2.2.0` (awaiting owner approval and decisions on two held PRs):
+
+| PR | Commit | Change | Review |
+| --- | --- | --- | --- |
+| `#1546` | `7a016cd9d` | Webhook list and delivery history resolve workspace service keys consistently | Dual R2 Approved (`0H / 0M`) |
+| `#1543` | `e38991bed` | Lockless SLA scan pre-check, ticket `customerCanRead`, and staff-only Page link enforcement (`PG-2`) | Dual R2 complete (3 Mediums deferred by Thomas) |
+| `#1545` | `90fc12960` | Import Resume/Finish lifecycle, operator anomaly alerts, and held-email CLI | Dual R3 Approved (`0H / 0M`) |
+| `#1544` | `4437b9d59` | Instance-timezone Calendar/Timeline/Workspace Timeline, realtime jitter, Onboarding timezone, reserved flags hidden, `project:archive` copy, serious axe sweep gate, PA-15/launch docs, and General request type seeding | Dual R2 Approved (`0H / 0M`) |
+| `#1548` | `058ac8fd9` | Allow a succeeding suite to supersede a cancelled suite for the same required check in `release.yml` (documented `CI - full` limit in [ci-gates](technical/ci-gates.md)) | Dual Approved (`0H / 0M`) |
+| `#1547` | `f61e8af8c` | Overdue blocking-prerequisite reminders (`prerequisite.overdue`), migration `0269` backfill, and contract-compatible portal inbox/read-all v2 routes (`Deprecation`/`Sunset`/`Link` on v1) | Dual R2/R4 Approved (`0H / 0M`) |
+
+**Open PRs held unmerged awaiting Thomas's decision:**
+- **`#1549` (`16d9350ee`, Item 6 — prospective `'resolved'` SLA pause):** Opus R2 Approved (`0H / 0M / 3L`); Sol R3 `STOP: decision needed` (2 completion-boundary edge-case Mediums: backward clock-step waiting row and key collision jumping past unrelated future row / `.xxx999` rollover, plus legacy open `waiting_customer` rows on plain reopen). Hosted CI: `44/45` pass (`contract - OpenAPI drift` only from `#1544` advancing `main`).
+- **`#1550` (`fb8bfe8cf`, Item 7 — team leads editing team-shared views):** Opus R2 Approved (`0H / 0M / 4L`); Sol R2 closed all Item 7 findings including `M3` (strict-mode fail-closed alignment accepted), `STOP: decision needed` only on a pre-existing `origin/main` roster-vs-deactivation audit deadlock (6 untouched files). Hosted CI: `43/45` pass (all 8 PG 18 integration shards, e2e, G4, and G8 passed; `contract - OpenAPI drift` from `#1544` and report-only G11 failed).
+
+**Local SIT verification on `main` (`f61e8af8c`, `deploy/compose.testing.yml`, image `taskdesk:v22-sit`, `VITE_API_URL=''`):**
+- DB backed up locally before migrating `269` → `270` (`prerequisite_reminder_sent` table created); both `https://ticketing.localhost/api/public/health/ready` and `https://portal.localhost/api/public/health/ready` return `200`.
+- `scripts/sit/release-smoke.mjs`: `88/88` passed across all 7 roles (`owner`, `admin`, `manager`, `lead`, `member`, `viewer`, `customer`).
+- Real Chromium checks (`1440×900`, `768×1024`, `390×844`, light/dark, keyboard `Tab`, `owner`/`admin`/`lead`/`member`/`viewer`/`customer`): `0` console errors, `0` page errors, `0` `5xx` responses, `0` horizontal overflow across all visited screens (Agent Inbox, Workspace Timeline, Project Calendar, Project Timeline, Project Documents, Ticket Detail with `customerCanRead`, Webhooks Settings, God Mode Health & Imports, Portal Home & Notifications on v2 with v1 `Deprecation`/`Sunset`/`Link` headers). All 3 admin feature-flag list endpoints (`instance`, `workspace`, `project`) omit `feature.public_boards` and `feature.dev_links`, while `/features/resolved` resolves both `enabled: false`.
+
+**Security / secret scan note:** `gitleaks protect --staged` passed cleanly across all PRs (`0` leaks in changed diffs). A full-tree `gitleaks detect` reports 33 pre-existing matches in unchanged generated bundles, archived reports, and test fixtures; triaged separately in [roadmap](roadmap.md).
+
+**Previous baseline (25 Dec 2026).** **`v2.1.1` released and deployed** from `f75162823` (Release run `51815267508`, signed multi-arch digest `sha256:bd091a416dab50810df54538402648cc6b23f915569121f1f5493833747e2c3d`, `cosign verify` and `gh attestation verify` passed). It is a hotfix on top of `v2.1.0` (`4477151d1`, Release run `51800159924`, signed multi-arch digest `sha256:d1fe081c4046072749d4c87194aef1531da72b4b1208ccb80370f6cd2339d95d`, zero new DB migrations) containing:
 
 | PR | Branch | Change |
 | --- | --- | --- |
