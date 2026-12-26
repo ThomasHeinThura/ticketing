@@ -19,6 +19,7 @@ import { SettingsAccessChecking } from "@/components/settings/settings-access";
 import { exportReport, ReportsDisabledError } from "@/fetchers/report";
 import { useReport, useReportCatalogue } from "@/hooks/queries/report";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
+import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { HttpError } from "@/lib/http-error";
 import type { ReportSearch } from "@/lib/report-search";
 import { routes } from "@/lib/routes";
@@ -92,6 +93,7 @@ function ReportDetailScreen({
   const { data: workspace } = useActiveWorkspace();
   const workspaceId = workspace?.id ?? "";
   const catalogue = useReportCatalogue(workspaceId);
+  const permissions = useWorkspacePermission();
   const entry = catalogue.data?.data.find((report) => report.key === reportKey);
   const report = useReport(workspaceId, reportKey, search);
   const placeholderVisible = useDelayedPending(report.isLoading || !workspace, {
@@ -189,7 +191,14 @@ function ReportDetailScreen({
               onDrill={report.data.drill ? setDrilling : undefined}
             />
             <ReportNotes notes={report.data.notes} />
-            <ReportDiagnostics diagnostics={report.data.diagnostics} />
+            <ReportDiagnostics
+              diagnostics={report.data.diagnostics}
+              canManageSlaPolicies={
+                !permissions.isPermissionError &&
+                !permissions.isCheckingPermissions &&
+                permissions.canManageSlaPolicies()
+              }
+            />
             <ReportEmpty report={report.data} />
             <ReportVisual
               report={report.data}

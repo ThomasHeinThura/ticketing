@@ -79635,6 +79635,8 @@
       "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dd[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dt[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#1",
@@ -83147,6 +83149,30 @@
         "id": "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dd[0]::text-muted-foreground#0",
         "surfaceContext": "imported-opaque-wrapper",
         "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "jsx:Card[0]/CardContent[0]/p[0]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "jsx:Card[0]/CardContent[0]/p[1]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
       },
       {
         "backdropLayers": [],
@@ -87038,6 +87064,8 @@
       "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dd[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dt[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#1",
@@ -90550,6 +90578,30 @@
         "id": "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dd[0]::text-muted-foreground#0",
         "surfaceContext": "imported-opaque-wrapper",
         "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "jsx:Card[0]/CardContent[0]/p[0]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "jsx:Card[0]/CardContent[0]/p[1]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
       },
       {
         "backdropLayers": [],

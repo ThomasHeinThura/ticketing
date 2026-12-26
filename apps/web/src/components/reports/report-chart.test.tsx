@@ -5,6 +5,8 @@ import {
   chartLayout,
   FALLBACK_WIDTH,
   formatChartValue,
+  horizontalChartLayout,
+  horizontalTextWidth,
   integerTicks,
   legendHeight,
   lineSegments,
@@ -525,40 +527,85 @@ describe("ReportChart variants", () => {
     },
   );
 
-  it("reads out the hovered mark with its share, and hides it again", () => {
-    const { container, rerender } = render(
-      <ReportChart chart={two} label="Hover" />,
-    );
-    const readout = screen.getByTestId("chart-hover-readout");
-    const first = () => container.querySelector("rect") as SVGRectElement;
-    expect(readout.className).toContain("hidden");
-    fireEvent.mouseEnter(first());
-    // 3 of the series' 8.
-    expect(readout.textContent).toBe(
-      "urgent · Met: 3 · reports:chart.share 38",
-    );
-    fireEvent.mouseLeave(first());
-    expect(readout.textContent).toBe("");
-    rerender(
+  it("states a stacked segment's share of its own category, and hides it again", () => {
+    const { container } = render(
       <ReportChart chart={{ ...two, display: "stacked" }} label="Hover" />,
     );
-    fireEvent.mouseEnter(first());
-    // 3 of the category's 4.
-    expect(readout.textContent).toContain("reports:chart.share 75");
-    rerender(<ReportChart chart={two} label="Hover" shareKnown={false} />);
-    fireEvent.mouseEnter(first());
-    expect(readout.textContent).toBe("urgent · Met: 3");
+    const readout = screen.getByTestId("chart-hover-readout");
+    const rects = container.querySelectorAll("rect");
+    expect(readout.className).toContain("hidden");
+    fireEvent.mouseEnter(rects[0] as SVGRectElement);
+    // 3 of the "urgent" stack's 4, never of the series' 8.
+    expect(readout.textContent).toBe(
+      "urgent · Met: 3 · reports:chart.share 75",
+    );
+    fireEvent.mouseLeave(rects[0] as SVGRectElement);
+    expect(readout.textContent).toBe("");
+    // 3 of the "high" stack's 8.
+    fireEvent.mouseEnter(rects[3] as SVGRectElement);
+    expect(readout.textContent).toBe(
+      "high · Missed: 3 · reports:chart.share 38",
+    );
   });
 
-  it("reports the clicked mark by category and series", () => {
-    const onMarkClick = vi.fn();
+  it.each(["grouped", "horizontal"])(
+    "claims no share on a %s bar",
+    (display) => {
+      const { container } = render(
+        <ReportChart chart={{ ...two, display }} label="Hover" />,
+      );
+      fireEvent.mouseEnter(container.querySelector("rect") as SVGRectElement);
+      expect(screen.getByTestId("chart-hover-readout").textContent).toBe(
+        "urgent · Met: 3",
+      );
+    },
+  );
+
+  it("claims no share on a line, where days are not parts of a whole", () => {
     const { container } = render(
-      <ReportChart chart={two} label="Click" onMarkClick={onMarkClick} />,
+      <ReportChart
+        label="Burndown"
+        chart={{
+          type: "line",
+          unit: "count",
+          categories: ["d1", "d2", "d3", "d4", "d5"],
+          series: [
+            { key: "scope", label: "Scope", values: [10, 10, 10, 10, 10] },
+          ],
+        }}
+      />,
     );
-    const rects = container.querySelectorAll("rect");
-    fireEvent.click(rects[3] as SVGRectElement);
-    expect(onMarkClick).toHaveBeenCalledWith(1, "missed");
-    expect(rects[0]?.getAttribute("class")).toContain("cursor-pointer");
+    fireEvent.mouseEnter(container.querySelector("circle") as SVGCircleElement);
+    expect(screen.getByTestId("chart-hover-readout").textContent).toBe(
+      "d1 · Scope: 10",
+    );
+  });
+
+  it("drills only the marks that have a handle, and shows a pointer only there", () => {
+    const onMarkDrill = vi.fn();
+    const getMarkHandle = vi.fn((category: number, series: string) =>
+      category === 1 && series === "missed" ? "handle-1" : null,
+    );
+    const { container, rerender } = render(
+      <ReportChart
+        chart={two}
+        label="Click"
+        getMarkHandle={getMarkHandle}
+        onMarkDrill={onMarkDrill}
+      />,
+    );
+    const rects = [...container.querySelectorAll("rect")];
+    for (const rect of rects) fireEvent.click(rect);
+    expect(onMarkDrill.mock.calls).toEqual([["handle-1"]]);
+    expect(
+      rects.map((rect) =>
+        rect.getAttribute("class")?.includes("cursor-pointer"),
+      ),
+    ).toEqual([false, false, false, true]);
+    rerender(
+      <ReportChart chart={two} label="Click" getMarkHandle={getMarkHandle} />,
+    );
+    expect(container.innerHTML).not.toContain("cursor-pointer");
   });
 
   it.each(["grouped", "stacked", "horizontal"])(
@@ -576,4 +623,79 @@ describe("ReportChart variants", () => {
       expect(container.querySelectorAll("rect")).toHaveLength(4);
     },
   );
+});
+
+describe("horizontal label column (wide Latin and CJK)", () => {
+  const wide = "W".repeat(80);
+  const cjk = "基础架构托管服务平台支持";
+  const layoutOf = (containerWidth: number, categories: string[]) =>
+    horizontalChartLayout({
+      containerWidth,
+      categories,
+      seriesCount: 1,
+      valueLabels: ["0", "10"],
+    });
+
+  it("estimates capitals, wide scripts and emoji wider than the axis average", () => {
+    expect(horizontalTextWidth("aaaa")).toBe(26);
+    expect(horizontalTextWidth("AB")).toBe(15);
+    expect(horizontalTextWidth("MW@%#")).toBe(50);
+    expect(horizontalTextWidth(cjk)).toBe(132);
+    expect(horizontalTextWidth("🚀")).toBe(11);
+  });
+
+  it.each([200, 390, 640, 1200])(
+    "breaks an 80-character word inside its column at %i px, cutting nothing",
+    (containerWidth) => {
+      const layout = layoutOf(containerWidth, [wide, "Help Desk"]);
+      const [first] = layout.lines;
+      expect(first?.join("")).toBe(wide);
+      for (const line of layout.lines.flat()) {
+        expect(horizontalTextWidth(line)).toBeLessThanOrEqual(220);
+        expect(
+          layout.padLeft - 8 - horizontalTextWidth(line),
+        ).toBeGreaterThanOrEqual(0);
+      }
+      // Each row holds all its wrapped lines, so no row overlaps the next.
+      expect(layout.rowHeight).toBeGreaterThanOrEqual(
+        (first?.length ?? 0) * 12,
+      );
+      expect(layout.width).toBeGreaterThanOrEqual(
+        layout.padLeft + layout.plotWidth,
+      );
+      expect(layout.scrolls).toBe(layout.width > containerWidth);
+    },
+  );
+
+  it("widens the drawing past a narrow frame instead of clipping the label", () => {
+    const layout = layoutOf(200, [wide]);
+    expect(layout.scrolls).toBe(true);
+    expect(layout.width).toBeGreaterThan(200);
+  });
+
+  it.each([
+    ["W", wide],
+    ["CJK", cjk],
+  ])("draws every %s line inside the drawing, unshortened", (_name, label) => {
+    const { container } = render(
+      <ReportChart
+        label="Side"
+        chart={{
+          type: "bar",
+          unit: "count",
+          display: "horizontal",
+          categories: [label],
+          series: [{ key: "open", label: "Open", values: [3] }],
+        }}
+      />,
+    );
+    const lines = [...container.querySelectorAll("tspan")];
+    expect(lines.map((line) => line.textContent).join("")).toBe(label);
+    for (const line of lines)
+      expect(
+        Number(line.getAttribute("x")) -
+          horizontalTextWidth(line.textContent ?? ""),
+      ).toBeGreaterThanOrEqual(0);
+    expect(container.textContent).not.toContain("\u2026");
+  });
 });

@@ -24,6 +24,7 @@ export function useApplySlaOpen(workspaceId: string) {
       void queryClient.invalidateQueries({
         queryKey: ["sla-policies", workspaceId],
       });
+      void queryClient.invalidateQueries({ queryKey: ["work-items", "sla"] });
     },
   });
 }

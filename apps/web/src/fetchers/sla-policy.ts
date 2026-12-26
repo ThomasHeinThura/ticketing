@@ -30,15 +30,23 @@ async function throwPolicyError(
   response: Response,
   fallback: string,
 ): Promise<never> {
+  const text = await response.text();
   if (response.status === 409) {
-    const body = (await response.json().catch(() => null)) as {
-      message?: string;
-      assertedVersion?: number;
-      currentVersion?: number;
-    } | null;
-    throw new HttpError(409, body?.message ?? fallback);
+    // Version conflicts answer JSON; the other refusals answer their code as plain text.
+    let message = text;
+    try {
+      const body = JSON.parse(text) as {
+        message?: string;
+        error?: string;
+        code?: string;
+      } | null;
+      message = body?.message ?? body?.error ?? body?.code ?? "";
+    } catch {
+      // Not JSON: the text is the message.
+    }
+    throw new HttpError(409, message || fallback);
   }
-  throw new HttpError(response.status, (await response.text()) || fallback);
+  throw new HttpError(response.status, text || fallback);
 }
 
 export async function getSlaPolicies(

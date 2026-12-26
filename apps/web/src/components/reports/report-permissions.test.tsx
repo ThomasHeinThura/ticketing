@@ -93,6 +93,7 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
     canShareSavedViews: () => state.caps.shareSavedViews === true,
     canManageWorkspaceSettings: () =>
       state.caps.manageWorkspaceSettings === true,
+    canManageSlaPolicies: () => state.caps.manageSlaPolicies === true,
   }),
 }));
 vi.mock("@/hooks/use-own-person-id", () => ({

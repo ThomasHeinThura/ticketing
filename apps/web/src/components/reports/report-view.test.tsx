@@ -26,6 +26,7 @@ vi.mock("@/lib/format", () => ({
 import { ReportDrillDialog } from "./report-drill";
 import { ReportTable } from "./report-table";
 import {
+  markDrillHandle,
   ReportContextLine,
   ReportEmpty,
   ReportMetrics,
@@ -659,6 +660,135 @@ describe("drill from headline figures and chart marks", () => {
     expect(onDrill.mock.calls).toEqual([
       ["completed:2026-10-19"],
       ["raised:2026-10-12"],
+    ]);
+  });
+});
+
+describe("chart marks drill only what they draw", () => {
+  const chart = (
+    categories: string[],
+    keys: string[],
+    type: "bar" | "line" = "bar",
+  ): ReportEnvelope["chart"] => ({
+    type,
+    unit: "count",
+    categories,
+    series: keys.map((key) => ({
+      key,
+      label: key,
+      values: categories.map(() => 2),
+    })),
+  });
+  const rows = (first: string, names: string[]) =>
+    names.map((name) => ({ [first]: name, _drill: `id-${name}` }));
+  const columns = (key: string) => [{ key, label: key, kind: "text" as const }];
+
+  it.each([
+    ["sla_attainment", "priority", ["urgent"], ["urgent"], ["met", "missed"]],
+    ["workload", "assignee", ["Ada"], ["Ada"], ["open", "overdue"]],
+    ["work_mix", "type", ["Bug"], ["Bug"], ["high", "low"]],
+    ["flow", "state", ["Open"], ["Open"], ["w1", "m1", "over"]],
+    [
+      "customer_volume_trend",
+      "customer",
+      ["Northwind"],
+      ["2026-10-12"],
+      ["org-1", "org-2"],
+    ],
+    ["portfolio_health", "project", ["Help desk"], ["red"], ["projects"]],
+  ])(
+    "leaves %s marks without a pointer or a drill",
+    (key, first, names, categories, keys) => {
+      const onDrill = vi.fn();
+      const { container } = render(
+        <ReportVisual
+          view="chart"
+          onDrill={onDrill}
+          report={report({
+            key,
+            chart: chart(
+              categories,
+              keys,
+              key === "customer_volume_trend" ? "line" : "bar",
+            ),
+            columns: columns(first),
+            rows: rows(first, names),
+          })}
+        />,
+      );
+      const marks = container.querySelectorAll(
+        'svg[role="img"] rect, svg[role="img"] circle',
+      );
+      expect(marks.length).toBeGreaterThan(0);
+      for (const mark of marks) {
+        fireEvent.click(mark);
+        expect(mark.getAttribute("class")).not.toContain("cursor-pointer");
+      }
+      expect(onDrill).not.toHaveBeenCalled();
+    },
+  );
+
+  it("drills a single-series mark with its own row's handle, and refuses a mismatch", () => {
+    const onDrill = vi.fn();
+    const ageing = report({
+      key: "ageing",
+      chart: chart(["< 1 day", "1-3 days"], ["open"]),
+      columns: columns("bucket"),
+      rows: rows("bucket", ["< 1 day", "1-3 days"]),
+    });
+    const { container } = render(
+      <ReportVisual view="chart" onDrill={onDrill} report={ageing} />,
+    );
+    const marks = container.querySelectorAll('svg[role="img"] rect');
+    expect(marks[1]?.getAttribute("class")).toContain("cursor-pointer");
+    fireEvent.click(marks[1] as SVGRectElement);
+    expect(onDrill.mock.calls).toEqual([["id-1-3 days"]]);
+    const reversed = { ...ageing, rows: [...ageing.rows].reverse() };
+    expect(markDrillHandle(reversed, 0, "open")).toBeNull();
+    expect(markDrillHandle({ ...ageing, drill: false }, 0, "open")).toBeNull();
+    expect(markDrillHandle({ ...ageing, chart: null }, 0, "open")).toBeNull();
+  });
+
+  it("opens each throughput week's completed and raised items from named buttons", () => {
+    const onDrill = vi.fn();
+    render(
+      <ReportVisual
+        view="table"
+        onDrill={onDrill}
+        report={report({
+          key: "throughput",
+          columns: [{ key: "week", label: "Week", kind: "date" }],
+          rows: [
+            { week: "2026-10-12", _drill: "2026-10-12" },
+            { week: "2026-10-19", _drill: "2026-10-19" },
+          ],
+        })}
+      />,
+    );
+    const completed = screen.getAllByRole("button", {
+      name: "reports:drill.openCompletedFor",
+    });
+    const raised = screen.getAllByRole("button", {
+      name: "reports:drill.openRaisedFor",
+    });
+    expect(completed.map((button) => button.textContent)).toEqual([
+      "reports:drill.openCompleted",
+      "reports:drill.openCompleted",
+    ]);
+    expect(raised).toHaveLength(2);
+    expect(
+      screen.queryByRole("button", { name: "reports:drill.open" }),
+    ).toBeNull();
+    for (const button of [...completed, ...raised]) {
+      expect(button.tagName).toBe("BUTTON");
+      expect(button).not.toHaveAttribute("tabindex", "-1");
+      fireEvent.click(button);
+    }
+    expect(onDrill.mock.calls).toEqual([
+      ["completed:2026-10-12"],
+      ["completed:2026-10-19"],
+      ["raised:2026-10-12"],
+      ["raised:2026-10-19"],
     ]);
   });
 });

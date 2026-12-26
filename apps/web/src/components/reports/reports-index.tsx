@@ -80,20 +80,36 @@ const CARD_HOVER_CLASS =
   "h-full transition-colors group-hover:border-foreground/20";
 
 function Kpi({
-  workspaceId,
   report,
   metric,
+  available,
+  result,
 }: {
-  workspaceId: string;
   report: string;
   metric: string;
+  available: boolean;
+  result: ReturnType<typeof useReport>;
 }) {
   const { t } = useTranslation();
-  const result = useReport(workspaceId, report, {});
   const found = result.data?.metrics.find((entry) => entry.key === metric);
   const placeholderVisible = useDelayedPending(result.isLoading, {
     releaseNow: result.isSuccess && (!found || result.data.empty !== null),
   });
+  // A report that is switched off is not asked for (the API would answer 409).
+  if (!available)
+    return (
+      <Card className="h-full">
+        <CardContent className="space-y-2 p-4">
+          <p className="text-muted-foreground text-sm">
+            {t(`reports:metrics.${metric}`, { defaultValue: metric })}
+          </p>
+          <Badge variant="secondary">{t("reports:badges.featureOff")}</Badge>
+          <p className="text-muted-foreground text-xs">
+            {t(`reports:catalogue.${report}.title`)}
+          </p>
+        </CardContent>
+      </Card>
+    );
   return (
     <Link
       to={routes.reportDetail.path}
@@ -160,6 +176,20 @@ function Kpi({
       </Card>
     </Link>
   );
+}
+
+/** A tile that reads its own report; the SLA one shares the screen's read instead. */
+function FetchedKpi({
+  workspaceId,
+  ...props
+}: {
+  workspaceId: string;
+  report: string;
+  metric: string;
+  available: boolean;
+}) {
+  const result = useReport(workspaceId, props.report, {}, props.available);
+  return <Kpi {...props} result={result} />;
 }
 
 function ReportCard({ entry }: { entry: ReportCatalogueEntry }) {
@@ -242,13 +272,11 @@ function ReportsIndexScreen({
   const canCreateReport =
     !permissions.isPermissionError && permissions.canCreateSavedViews();
   const catalogue = useReportCatalogue(workspaceId);
-  // The same query as the SLA tile (one request): its diagnostics say why the numbers are partial.
-  const slaReport = useReport(
-    workspaceId,
-    "sla_attainment",
-    {},
-    Boolean(catalogue.data),
-  );
+  const isAvailable = (key: string) =>
+    catalogue.data?.data.find((entry) => entry.key === key)?.available ?? false;
+  const slaAvailable = isAvailable("sla_attainment");
+  // Also the SLA tile's read: its diagnostics say why the numbers are partial.
+  const slaReport = useReport(workspaceId, "sla_attainment", {}, slaAvailable);
   const views = useQuery({
     queryKey: savedViewKeys.list(workspaceId, user?.id),
     queryFn: () => getSavedViews(workspaceId),
@@ -346,18 +374,36 @@ function ReportsIndexScreen({
                 className="space-y-3"
               >
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {KPIS.map((kpi) => (
-                    <Kpi
-                      key={kpi.report}
-                      workspaceId={workspaceId}
-                      report={kpi.report}
-                      metric={kpi.metric}
-                    />
-                  ))}
+                  {KPIS.map((kpi) =>
+                    kpi.report === "sla_attainment" ? (
+                      <Kpi
+                        key={kpi.report}
+                        report={kpi.report}
+                        metric={kpi.metric}
+                        available={slaAvailable}
+                        result={slaReport}
+                      />
+                    ) : (
+                      <FetchedKpi
+                        key={kpi.report}
+                        workspaceId={workspaceId}
+                        report={kpi.report}
+                        metric={kpi.metric}
+                        available={isAvailable(kpi.report)}
+                      />
+                    ),
+                  )}
                 </div>
                 <ReportDiagnostics
-                  diagnostics={slaReport.data?.diagnostics}
+                  diagnostics={
+                    slaAvailable ? slaReport.data?.diagnostics : undefined
+                  }
                   compact
+                  canManageSlaPolicies={
+                    !permissions.isPermissionError &&
+                    !permissions.isCheckingPermissions &&
+                    permissions.canManageSlaPolicies()
+                  }
                 />
               </section>
               <ToggleGroup

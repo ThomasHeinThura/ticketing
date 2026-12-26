@@ -40,6 +40,7 @@ describe("ReportDiagnostics", () => {
   it("words all five codes with their count, variant and allowlisted link", () => {
     const { container } = render(
       <ReportDiagnostics
+        canManageSlaPolicies
         diagnostics={[
           { code: "sla_policies_unpublished", count: 1, actionPath: SLA },
           { code: "sla_no_policy_assigned", count: 2, actionPath: SLA },
@@ -73,6 +74,32 @@ describe("ReportDiagnostics", () => {
       screen.getAllByText("reports:diagnostics.actions.viewProjects"),
     ).toHaveLength(2);
   });
+
+  it.each([undefined, false])(
+    "keeps the SLA warning but offers no management without sla_policy:manage (%s)",
+    (canManageSlaPolicies) => {
+      const diagnostics = [
+        { code: "sla_no_policy_assigned", count: 2, actionPath: SLA },
+        { code: "projects_without_health", count: 1, actionPath: PROJECTS },
+      ];
+      const { container, rerender } = render(
+        <ReportDiagnostics
+          diagnostics={diagnostics}
+          {...(canManageSlaPolicies === undefined
+            ? {}
+            : { canManageSlaPolicies })}
+        />,
+      );
+      expect(
+        screen.getByText("reports:diagnostics.sla_no_policy_assigned 2"),
+      ).toBeInTheDocument();
+      expect(hrefs(container)).toEqual(["/agent"]);
+      rerender(
+        <ReportDiagnostics diagnostics={diagnostics} canManageSlaPolicies />,
+      );
+      expect(hrefs(container)).toEqual([SLA, "/agent"]);
+    },
+  );
 
   it("never links anywhere the server names outside the allowlist", () => {
     const { container } = render(

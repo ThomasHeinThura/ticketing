@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   reportBuilderFilter,
   reportBuilderGroupsForEntity,
+  validateCustomWindow,
 } from "./report-builder";
 
 describe("tier 3 report builder groups", () => {
@@ -63,5 +64,23 @@ describe("tier 3 report builder sla events and filters", () => {
       from: "2026-10-01",
       to: "2026-10-31",
     });
+  });
+});
+
+describe("custom window rule, as the server applies it", () => {
+  it.each([
+    ["", "", "incomplete"],
+    ["2026-10-01", "", "incomplete"],
+    ["", "2026-10-01", "incomplete"],
+    ["2026-02-30", "2026-03-01", "incomplete"],
+    ["1 Oct 2026", "2026-10-02", "incomplete"],
+    ["2026-10-01", "2026-10-01", null],
+    // 2024 is a leap year: 366 days with both ends.
+    ["2024-01-01", "2024-12-31", null],
+    ["2026-01-01", "2027-01-01", null],
+    ["2026-10-02", "2026-10-01", "window_order"],
+    ["2026-01-01", "2027-01-02", "window_too_long"],
+  ])("from %s to %s is %s", (from, to, expected) => {
+    expect(validateCustomWindow(from, to)).toBe(expected);
   });
 });

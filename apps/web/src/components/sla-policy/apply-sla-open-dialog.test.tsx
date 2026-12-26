@@ -26,6 +26,7 @@ vi.mock("@/fetchers/sla-policy", () => ({
   applySlaPoliciesToOpenItems: apply,
 }));
 
+import { HttpError } from "@/lib/http-error";
 import { ApplySlaOpenDialog } from "./apply-sla-open-dialog";
 
 function result(
@@ -276,5 +277,55 @@ describe("apply SLA policies to open items", () => {
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ["reports", "workspace-1"],
     });
+  });
+
+  it("drops the key of a refused replay and asks for a fresh preview and confirmation", async () => {
+    const fresh = deferred();
+    apply
+      .mockResolvedValueOnce(preview())
+      .mockResolvedValueOnce(result({ appliedCount: 500, hasMore: true }))
+      .mockRejectedValueOnce(
+        new HttpError(409, "sla_policy_replay_result_unavailable"),
+      )
+      .mockReturnValueOnce(fresh.promise)
+      .mockResolvedValueOnce(result({ appliedCount: 3 }));
+    renderDialog();
+    fireEvent.click(await confirm());
+    expect(
+      await screen.findByText("apply.scopeChanged 500"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "list.retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "apply.confirm" })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "apply.refreshPreview" }),
+    );
+    await waitFor(() => expect(apply).toHaveBeenCalledTimes(4));
+    expect(apply.mock.calls[3]?.[0]).toMatchObject({ dryRun: true });
+    expect(screen.queryByRole("button", { name: "apply.confirm" })).toBeNull();
+    await act(async () =>
+      fresh.resolve(
+        preview({ eligibleCount: 3, remainingCount: 0, hasMore: false }),
+      ),
+    );
+    expect(screen.queryByText("apply.scopeChanged 500")).toBeNull();
+    fireEvent.click(await confirm());
+    expect(await screen.findByText("apply.done 3")).toBeInTheDocument();
+    expect(options(4).idempotencyKey).not.toBe(options(2).idempotencyKey);
+  });
+
+  it("keeps the key while the first request with it is still in flight", async () => {
+    apply
+      .mockResolvedValueOnce(preview())
+      .mockRejectedValueOnce(new HttpError(409, "idempotency_key_in_flight"))
+      .mockResolvedValueOnce(result({ appliedCount: 500 }));
+    renderDialog();
+    fireEvent.click(await confirm());
+    expect(await screen.findByText("apply.failed 0")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "apply.refreshPreview" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "list.retry" }));
+    expect(await screen.findByText("apply.done 500")).toBeInTheDocument();
+    expect(options(2).idempotencyKey).toBe(options(1).idempotencyKey);
   });
 });

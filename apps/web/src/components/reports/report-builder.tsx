@@ -14,7 +14,7 @@ import {
   ToggleGroupItem,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { ChevronLeft, Download, Save } from "lucide-react";
+import { ChevronLeft, Download, Save, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NoAccessPage } from "@/components/common/page-states";
@@ -98,6 +98,11 @@ const STATE_GROUPS = [
   "cancelled",
 ] as const;
 const NONE = "__none__";
+/** Stored filters this screen has no picker for: kept, shown and removable, never dropped. */
+const PRESERVED_FILTERS = ["organisationId", "teamId", "typeId"] as const;
+type PreservedFilters = Partial<
+  Record<(typeof PRESERVED_FILTERS)[number], string>
+>;
 
 export function reportBuilderGroupsForEntity(
   entity: Entity,
@@ -129,6 +134,26 @@ export function reportBuilderFilter(
     ...(items && stateGroup !== NONE ? { stateGroup } : {}),
     ...(items && stateId !== NONE ? { stateId } : {}),
   };
+}
+
+/** The server's custom window rule (`resolveWindow`), checked before anything is asked. */
+export function validateCustomWindow(
+  from: string,
+  to: string,
+): "incomplete" | "window_order" | "window_too_long" | null {
+  const day = (value: string) => {
+    const time = Date.parse(`${value}T00:00:00.000Z`);
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      !Number.isNaN(time) &&
+      new Date(time).toISOString().startsWith(value)
+      ? time
+      : null;
+  };
+  const start = day(from);
+  const end = day(to);
+  if (start === null || end === null) return "incomplete";
+  if (start > end) return "window_order";
+  return (end - start) / 86_400_000 + 1 > 366 ? "window_too_long" : null;
 }
 
 function Pick({
@@ -236,6 +261,9 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
   const [priority, setPriority] = useState(NONE);
   const [stateGroup, setStateGroup] = useState(NONE);
   const [stateId, setStateId] = useState(NONE);
+  const [preservedFilters, setPreservedFilters] = useState<PreservedFilters>(
+    {},
+  );
   const [visibility, setVisibility] = useState<Visibility>("private");
   const [teamId, setTeamId] = useState("");
 
@@ -293,6 +321,13 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
     setPriority(filter.priority ?? NONE);
     setStateGroup(filter.stateGroup ?? NONE);
     setStateId(filter.stateId ?? NONE);
+    setPreservedFilters(
+      Object.fromEntries(
+        PRESERVED_FILTERS.flatMap((key) =>
+          filter[key] ? [[key, filter[key]]] : [],
+        ),
+      ),
+    );
     setVisibility(view.visibility as Visibility);
     setTeamId(view.sharedWithTeamId ?? "");
   }, [loadedId]);
@@ -307,6 +342,16 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
           .filter((field) => field.deletedAt === null)
           .map((field) => ({ value: `field:${field.id}`, label: field.name }))
       : [];
+  // A stored field grouping stays while the fields load, or after its field is deleted.
+  if (
+    entity === "work_item" &&
+    groupBy.startsWith("field:") &&
+    !fieldGroups.some((option) => option.value === groupBy)
+  )
+    fieldGroups.push({
+      value: groupBy,
+      label: t("reports:builder.groups.savedField"),
+    });
   const groupOptions = [
     { value: "", label: t("reports:builder.groups.none") },
     ...groups,
@@ -322,20 +367,46 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
     projectId === NONE ? undefined : projectId,
     itemFilters,
   );
-  // The server refuses a custom window without both days, so nothing is asked for until then.
-  const incompleteWindow = window === "custom" && !(from && to);
+  // The server refuses these windows, so nothing is asked for or saved until it is fixed.
+  const windowProblem =
+    window === "custom" ? validateCustomWindow(from, to) : null;
+  const stateKnown = states.data?.some((state) => state.id === stateId);
+  // The state picker needs a project: a stored state without one (or gone from it) is a chip.
+  const savedChips = [
+    ...PRESERVED_FILTERS.filter((key) => preservedFilters[key]).map((key) => ({
+      key,
+      label: t("reports:builder.filters.preservedFilter", {
+        filter: t(`reports:filters.${key.slice(0, -2)}`),
+      }),
+      remove: () => setPreservedFilters(({ [key]: _removed, ...rest }) => rest),
+    })),
+    ...(itemFilters &&
+    stateId !== NONE &&
+    (projectId === NONE || stateKnown === false)
+      ? [
+          {
+            key: "stateId",
+            label: t("reports:builder.filters.savedState"),
+            remove: () => setStateId(NONE),
+          },
+        ]
+      : []),
+  ];
 
   const query: CustomQueryInput = {
     entity,
-    filter: reportBuilderFilter(entity, {
-      window,
-      from,
-      to,
-      projectId,
-      priority,
-      stateGroup,
-      stateId,
-    }),
+    filter: {
+      ...reportBuilderFilter(entity, {
+        window,
+        from,
+        to,
+        projectId,
+        priority,
+        stateGroup,
+        stateId,
+      }),
+      ...preservedFilters,
+    },
     ...(effectiveGroup ? { groupBy: effectiveGroup } : {}),
     aggregate:
       entity === "time_entry" && measure === "sum"
@@ -349,7 +420,7 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
   };
   const preview = useCustomPreview(
     workspaceId,
-    incompleteWindow ? null : previewBody,
+    windowProblem ? null : previewBody,
   );
   const placeholderVisible = useDelayedPending(
     preview.isLoading || !workspace,
@@ -567,6 +638,13 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                   </div>
                 </>
               ) : null}
+              {windowProblem && windowProblem !== "incomplete" ? (
+                <Alert variant="error" className="w-full">
+                  <AlertDescription>
+                    {t(`reports:builder.windowErrors.${windowProblem}`)}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
               <Pick
                 id="builder-project"
                 label={t("reports:filters.project")}
@@ -628,11 +706,37 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                           value: state.id,
                           label: state.name,
                         })),
+                        ...(stateId !== NONE && !stateKnown
+                          ? [
+                              {
+                                value: stateId,
+                                label: t("reports:builder.filters.savedState"),
+                              },
+                            ]
+                          : []),
                       ]}
                       onChange={setStateId}
                     />
                   ) : null}
                 </>
+              ) : null}
+              {savedChips.length > 0 ? (
+                <div className="flex w-full flex-wrap items-center gap-2">
+                  {savedChips.map((chip) => (
+                    <Button
+                      key={chip.key}
+                      size="xs"
+                      variant="secondary"
+                      aria-label={t("reports:filters.removeFilter", {
+                        label: chip.label,
+                      })}
+                      onClick={chip.remove}
+                    >
+                      {chip.label}
+                      <X aria-hidden="true" />
+                    </Button>
+                  ))}
+                </div>
               ) : null}
             </Section>
             <Section
@@ -668,13 +772,13 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
           </CardContent>
         </Card>
         <div className="space-y-4" aria-live="polite">
-          {incompleteWindow ? (
+          {windowProblem === "incomplete" ? (
             <Alert variant="info" data-testid="report-builder-choose-dates">
               <AlertDescription>
                 {t("reports:builder.chooseDates")}
               </AlertDescription>
             </Alert>
-          ) : !preview.isError &&
+          ) : windowProblem ? null : !preview.isError &&
             (preview.isLoading || !workspace || placeholderVisible) ? (
             <LoadingStatus
               visible={placeholderVisible}
@@ -785,7 +889,7 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                   !sameWorkspace ||
                   !name.trim() ||
                   !workspace ||
-                  incompleteWindow ||
+                  windowProblem !== null ||
                   (visibility === "team" && !teamId)
                 }
                 onClick={() => save.mutate()}

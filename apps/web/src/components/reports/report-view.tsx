@@ -301,27 +301,30 @@ export function ReportEmpty({
   );
 }
 
-/** The drill handle behind one chart mark: the same one its table row carries. */
-function markHandle(
+/**
+ * The drill handle behind one chart mark, only when the items API lists exactly what it draws:
+ * a throughput series and week, or the matching row of a single-series chart. A report with
+ * several series cannot be narrowed to one of them, so its marks do not drill.
+ */
+export function markDrillHandle(
   report: ReportEnvelope,
   categoryIndex: number,
-  series: string,
+  seriesKey: string,
 ): string | null {
-  const category = report.chart?.categories[categoryIndex];
-  if (category === undefined) return null;
-  if (
-    report.key === "throughput" &&
-    (series === "raised" || series === "completed")
-  )
-    return `${series}:${category}`;
-  const first = report.columns[0]?.key ?? "";
-  const matches = (row: Record<string, ReportCell> | undefined) =>
-    row !== undefined && String(row[first]) === category;
-  // Rows follow the categories; the name is checked, and searched for when they do not.
-  const row = matches(report.rows[categoryIndex])
-    ? report.rows[categoryIndex]
-    : report.rows.find(matches);
-  return typeof row?._drill === "string" ? row._drill : null;
+  if (!report.drill || !report.chart) return null;
+  const category = report.chart.categories[categoryIndex];
+  if (report.key === "throughput")
+    return (seriesKey === "completed" || seriesKey === "raised") && category
+      ? `${seriesKey}:${category}`
+      : null;
+  if (report.chart.series.length !== 1) return null;
+  const row = report.rows[categoryIndex];
+  const first = report.columns[0]?.key;
+  return typeof row?._drill === "string" &&
+    first !== undefined &&
+    String(row[first] ?? "") === category
+    ? row._drill
+    : null;
 }
 
 /**
@@ -344,6 +347,26 @@ export function ReportVisual({
   const hasChart = report.chart !== null;
   const showing = hasChart ? (view ?? "chart") : "table";
   const drill = report.drill ? onDrill : undefined;
+  // A throughput week counts two things, so its row opens each by name (the chart is pointer-only).
+  const rowDrillActions =
+    report.key === "throughput" && drill
+      ? (row: Record<string, ReportCell>) => {
+          const week = row._drill;
+          if (typeof week !== "string") return [];
+          return [
+            {
+              handle: `completed:${week}`,
+              label: t("reports:drill.openCompleted"),
+              ariaLabel: t("reports:drill.openCompletedFor", { week }),
+            },
+            {
+              handle: `raised:${week}`,
+              label: t("reports:drill.openRaised"),
+              ariaLabel: t("reports:drill.openRaisedFor", { week }),
+            },
+          ];
+        }
+      : undefined;
   const table = (
     <Card>
       <CardContent className="min-w-0 p-0">
@@ -352,6 +375,7 @@ export function ReportVisual({
           rows={report.rows}
           label={t("reports:tableLabel", { title: report.title })}
           onDrill={drill}
+          rowDrillActions={rowDrillActions}
         />
       </CardContent>
     </Card>
@@ -378,22 +402,10 @@ export function ReportVisual({
               <ReportChart
                 chart={report.chart}
                 label={t("reports:chartLabel", { title: report.title })}
-                shareKnown={
-                  !report.truncated &&
-                  report.rows.length <= report.chart.categories.length
+                getMarkHandle={(categoryIndex, series) =>
+                  markDrillHandle(report, categoryIndex, series)
                 }
-                onMarkClick={
-                  drill
-                    ? (categoryIndex, series) => {
-                        const handle = markHandle(
-                          report,
-                          categoryIndex,
-                          series,
-                        );
-                        if (handle) drill(handle);
-                      }
-                    : undefined
-                }
+                onMarkDrill={drill}
               />
             </CardContent>
           </Card>

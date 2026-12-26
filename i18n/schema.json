@@ -23817,6 +23817,27 @@
 						},
 						"partial_other": {
 							"type": "string"
+						},
+						"refreshPreview": {
+							"type": "string"
+						},
+						"scopeChanged_one": {
+							"type": "string"
+						},
+						"scopeChanged_zero": {
+							"type": "string"
+						},
+						"scopeChanged_two": {
+							"type": "string"
+						},
+						"scopeChanged_few": {
+							"type": "string"
+						},
+						"scopeChanged_many": {
+							"type": "string"
+						},
+						"scopeChanged_other": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -23830,7 +23851,8 @@
 						"skipped",
 						"none",
 						"confirm",
-						"progress"
+						"progress",
+						"refreshPreview"
 					]
 				}
 			},
@@ -42675,6 +42697,18 @@
 						},
 						"article": {
 							"type": "string"
+						},
+						"openCompleted": {
+							"type": "string"
+						},
+						"openRaised": {
+							"type": "string"
+						},
+						"openCompletedFor": {
+							"type": "string"
+						},
+						"openRaisedFor": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -42694,7 +42728,11 @@
 						"workItem",
 						"note",
 						"hours",
-						"article"
+						"article",
+						"openCompleted",
+						"openRaised",
+						"openCompletedFor",
+						"openRaisedFor"
 					]
 				},
 				"export": {
@@ -43046,6 +43084,9 @@
 								},
 								"metric": {
 									"type": "string"
+								},
+								"savedField": {
+									"type": "string"
 								}
 							},
 							"required": [
@@ -43059,7 +43100,8 @@
 								"person",
 								"activity",
 								"epic",
-								"metric"
+								"metric",
+								"savedField"
 							]
 						},
 						"measure": {
@@ -43155,6 +43197,32 @@
 						},
 						"slaOff": {
 							"type": "string"
+						},
+						"filters": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"preservedFilter": {
+									"type": "string"
+								},
+								"savedState": {
+									"type": "string"
+								}
+							},
+							"required": ["preservedFilter", "savedState"]
+						},
+						"windowErrors": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"window_order": {
+									"type": "string"
+								},
+								"window_too_long": {
+									"type": "string"
+								}
+							},
+							"required": ["window_order", "window_too_long"]
 						}
 					},
 					"required": [
@@ -43178,7 +43246,9 @@
 						"readOnly",
 						"sections",
 						"chooseDates",
-						"slaOff"
+						"slaOff",
+						"filters",
+						"windowErrors"
 					]
 				},
 				"dashboard": {

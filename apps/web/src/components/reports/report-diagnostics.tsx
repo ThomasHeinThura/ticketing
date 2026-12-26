@@ -33,9 +33,12 @@ const ACTIONS = new Map<
 export function ReportDiagnostics({
   diagnostics,
   compact,
+  canManageSlaPolicies,
 }: {
   diagnostics?: ReportDiagnostic[] | undefined;
   compact?: boolean;
+  /** `sla_policy:manage`: without it the SLA warnings show with no way in that would be refused. */
+  canManageSlaPolicies?: boolean;
 }) {
   const { t } = useTranslation();
   const known = (diagnostics ?? []).filter((entry) =>
@@ -47,7 +50,11 @@ export function ReportDiagnostics({
       {known.map(({ code, count, actionPath }) => {
         const variant = VARIANTS[code];
         const Icon = variant === "warning" ? TriangleAlert : Info;
-        const action = ACTIONS.get(actionPath ?? "");
+        const found = ACTIONS.get(actionPath ?? "");
+        const action =
+          found?.to === routes.slaPolicies.path && !canManageSlaPolicies
+            ? undefined
+            : found;
         return (
           <Alert
             key={code}

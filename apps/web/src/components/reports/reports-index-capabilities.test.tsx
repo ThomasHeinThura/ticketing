@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   member: { role: "owner" } as { role: string } | undefined,
   memberLoading: false,
   capabilitiesResponse: vi.fn(),
+  report: vi.fn(),
   catalogue: {
     data: {
       data: [
@@ -79,13 +80,16 @@ vi.mock("@/fetchers/saved-views", () => ({
 vi.mock("@/hooks/queries/report", () => ({
   reportKeys: { all: (id: string) => ["reports", id] },
   useReportCatalogue: () => state.catalogue,
-  useReport: () => ({
-    data: undefined,
-    isLoading: false,
-    isSuccess: true,
-    isError: false,
-    error: null,
-  }),
+  useReport: (...args: unknown[]) => {
+    state.report(...args);
+    return {
+      data: undefined,
+      isLoading: false,
+      isSuccess: true,
+      isError: false,
+      error: null,
+    };
+  },
 }));
 
 const clients: QueryClient[] = [];
@@ -265,4 +269,38 @@ describe("ReportsIndex with real useWorkspacePermission", () => {
       ).toBeInTheDocument();
     },
   );
+});
+
+describe("ReportsIndex KPI tiles follow the catalogue's switches", () => {
+  const show = () =>
+    render(
+      <QueryClientProvider client={createClient()}>
+        <ReportsIndex search={{}} onSearchChange={vi.fn()} />
+      </QueryClientProvider>,
+    );
+  /** The keys a `useReport` call would actually fetch (its fourth argument is `enabled`). */
+  const fetched = () =>
+    state.report.mock.calls.flatMap((call) =>
+      call[3] === false ? [] : [call[1]],
+    );
+
+  it("asks only for the reports the catalogue marks available", async () => {
+    show();
+    await screen.findByRole("link", { name: "reports:index.dashboards" });
+    expect(new Set(fetched())).toEqual(new Set(["sla_attainment"]));
+  });
+
+  it("shows SLA as off and makes no SLA request when SLA is unavailable", async () => {
+    const entry = state.catalogue.data.data[0] as { available: boolean };
+    entry.available = false;
+    try {
+      show();
+      await screen.findByRole("link", { name: "reports:index.dashboards" });
+      expect(fetched()).toEqual([]);
+      // Four KPI tiles and the SLA catalogue card.
+      expect(screen.getAllByText("reports:badges.featureOff")).toHaveLength(5);
+    } finally {
+      entry.available = true;
+    }
+  });
 });

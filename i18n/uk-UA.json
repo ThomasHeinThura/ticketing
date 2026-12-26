@@ -5778,19 +5778,19 @@
 		"apply": {
 			"action": "Apply to open items",
 			"title": "Apply SLA policies to open items",
-			"description": "Starts SLA clocks now on open {{term_work_item_other}} that have none. Existing clocks are not changed. Closing stops further batches.",
+			"description": "Applies active SLA policies to open {{term_work_item_other}} that have none. Clocks run only for items whose type and priority have a matching goal in the policy. Existing clocks are not changed. Closing stops further batches.",
 			"checking": "Checking open items",
 			"previewError": "The open items could not be checked.",
 			"eligible": "Items to update",
 			"projects": "{{term_project_other}}",
 			"skipped": "Skipped, no published policy",
-			"none": "No open items need an SLA clock.",
+			"none": "No open items are waiting for an SLA policy.",
 			"confirm": "Apply policies",
 			"progress": "Applying: {{applied}} of {{total}} items updated",
-			"done_one": "SLA clocks started on {{count}} item.",
-			"done_few": "SLA clocks started on {{count}} items.",
-			"done_many": "SLA clocks started on {{count}} items.",
-			"done_other": "SLA clocks started on {{count}} items.",
+			"done_one": "SLA policies applied to {{count}} item. Clocks run only where a goal matches the type and priority.",
+			"done_few": "SLA policies applied to {{count}} items. Clocks run only where a goal matches the type and priority.",
+			"done_many": "SLA policies applied to {{count}} items. Clocks run only where a goal matches the type and priority.",
+			"done_other": "SLA policies applied to {{count}} items. Clocks run only where a goal matches the type and priority.",
 			"failed_one": "The update stopped. {{count}} item was updated and stays updated. Retry to continue.",
 			"failed_few": "The update stopped. {{count}} items were updated and stay updated. Retry to continue.",
 			"failed_many": "The update stopped. {{count}} items were updated and stay updated. Retry to continue.",
@@ -5798,7 +5798,12 @@
 			"partial_one": "{{count}} item was updated, but others are still waiting. Retry to continue.",
 			"partial_few": "{{count}} items were updated, but others are still waiting. Retry to continue.",
 			"partial_many": "{{count}} items were updated, but others are still waiting. Retry to continue.",
-			"partial_other": "{{count}} items were updated, but others are still waiting. Retry to continue."
+			"partial_other": "{{count}} items were updated, but others are still waiting. Retry to continue.",
+			"refreshPreview": "Refresh preview",
+			"scopeChanged_one": "The SLA setup for this workspace or its {{term_project_other}} changed, so the last batch may already have been saved. {{count}} item was confirmed updated. Refresh the preview before applying again.",
+			"scopeChanged_few": "The SLA setup for this workspace or its {{term_project_other}} changed, so the last batch may already have been saved. {{count}} items were confirmed updated. Refresh the preview before applying again.",
+			"scopeChanged_many": "The SLA setup for this workspace or its {{term_project_other}} changed, so the last batch may already have been saved. {{count}} items were confirmed updated. Refresh the preview before applying again.",
+			"scopeChanged_other": "The SLA setup for this workspace or its {{term_project_other}} changed, so the last batch may already have been saved. {{count}} items were confirmed updated. Refresh the preview before applying again."
 		}
 	},
 	"serviceCalendars": {
@@ -9740,7 +9745,8 @@
 				"type": "Type",
 				"week": "Week",
 				"epic": "{{term_epic_one}}",
-				"metric": "Clock"
+				"metric": "Clock",
+				"savedField": "Saved custom field"
 			},
 			"measure": "Measure",
 			"measures": {
@@ -9766,7 +9772,15 @@
 				"visualization": "Visualization"
 			},
 			"chooseDates": "Choose a start and end date to preview this report.",
-			"slaOff": "SLA is turned off, so there are no SLA clocks to report on."
+			"slaOff": "SLA is turned off, so there are no SLA clocks to report on.",
+			"filters": {
+				"preservedFilter": "Saved filter: {{filter}}",
+				"savedState": "Saved state filter"
+			},
+			"windowErrors": {
+				"window_order": "The start date is after the end date. Change one of them.",
+				"window_too_long": "The window can cover at most 366 days. Choose a shorter one."
+			}
 		},
 		"catalogue": {
 			"ageing": {
@@ -10060,7 +10074,11 @@
 			"note": "Note",
 			"person": "Person",
 			"project": "{{term_project_one}}",
-			"workItem": "{{term_work_item_one}}"
+			"workItem": "{{term_work_item_one}}",
+			"openCompleted": "View completed",
+			"openRaised": "View raised",
+			"openCompletedFor": "View completed items for the week of {{week}}",
+			"openRaisedFor": "View raised items for the week of {{week}}"
 		},
 		"editor": {
 			"add": "Add",

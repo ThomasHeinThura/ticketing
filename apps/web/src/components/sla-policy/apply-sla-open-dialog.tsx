@@ -16,15 +16,23 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApplySlaOpenResult } from "@/fetchers/sla-policy";
 import { useApplySlaOpen } from "@/hooks/mutations/sla-policy/use-apply-sla-open";
+import { HttpError } from "@/lib/http-error";
 
 const BATCH_LIMIT = 500;
 const MAX_BATCHES = 100;
 
 /**
  * `idle`: nothing written yet. `partial`: batches stopped with items still waiting. `failed`: a
- * batch errored; what earlier batches committed stays committed.
+ * batch errored; what earlier batches committed stays committed. `scope_changed`: the server
+ * refused the batch for good (its key cannot be replayed), so only a new preview can go on.
  */
-type Phase = "idle" | "running" | "done" | "partial" | "failed";
+type Phase =
+  | "idle"
+  | "running"
+  | "done"
+  | "partial"
+  | "failed"
+  | "scope_changed";
 
 /**
  * Starts SLA clocks on open items that have none: a dry run first, then batches of at most 500
@@ -97,8 +105,16 @@ export function ApplySlaOpenDialog({
         if (result.appliedCount === 0) break;
       }
       setPhase("partial");
-    } catch {
-      if (!controller.signal.aborted) setPhase("failed");
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (
+        error instanceof HttpError &&
+        error.status === 409 &&
+        error.message !== "idempotency_key_in_flight"
+      ) {
+        batchKey.current = null;
+        setPhase("scope_changed");
+      } else setPhase("failed");
     } finally {
       running.current = null;
     }
@@ -121,6 +137,13 @@ export function ApplySlaOpenDialog({
       ]
     : [];
   const canApply = eligible > 0 && phase !== "done";
+
+  function refreshPreview() {
+    batchKey.current = null;
+    setApplied(0);
+    setPhase("idle");
+    setAttempt((value) => value + 1);
+  }
 
   return (
     <Dialog
@@ -197,10 +220,17 @@ export function ApplySlaOpenDialog({
                 ? t("apply.done", { count: applied })
                 : ""}
           </p>
-          {phase === "failed" || phase === "partial" ? (
+          {phase === "failed" ||
+          phase === "partial" ||
+          phase === "scope_changed" ? (
             <Alert variant={phase === "failed" ? "error" : "warning"}>
               <AlertDescription>
-                {t(`apply.${phase}`, { count: applied })}
+                {t(
+                  phase === "scope_changed"
+                    ? "apply.scopeChanged"
+                    : `apply.${phase}`,
+                  { count: applied },
+                )}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -209,7 +239,11 @@ export function ApplySlaOpenDialog({
           <Button variant="outline" onClick={onClose}>
             {canApply ? t("common:actions.cancel") : t("common:actions.close")}
           </Button>
-          {canApply ? (
+          {phase === "scope_changed" ? (
+            <Button onClick={refreshPreview}>
+              {t("apply.refreshPreview")}
+            </Button>
+          ) : canApply ? (
             <Button disabled={phase === "running"} onClick={() => void apply()}>
               {phase === "failed" || phase === "partial"
                 ? t("list.retry")

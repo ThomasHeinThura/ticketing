@@ -50,6 +50,11 @@ const LEGEND_SWATCH = 16;
 const MIN_ROW = 20;
 /** Horizontal bars: the shortest value axis before the chart scrolls sideways. */
 const MIN_PLOT_WIDTH = 80;
+/** Horizontal bars: the widest line of the label column; a longer word breaks. */
+const MAX_HORIZONTAL_LABEL_PX = 220;
+/** CJK, Hangul and fullwidth characters: about one em wider than Latin text. */
+const WIDE_SCRIPT =
+  /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]/u;
 
 /**
  * Height of a wrapping legend (with the gap above it) in a container `width` pixels wide: items
@@ -111,6 +116,61 @@ export function wrapLabel(label: string, maxChars: number): string[] {
 /** Estimated width of a line of axis text, in pixels. */
 export function textWidth(text: string): number {
   return Math.ceil(text.length * CHAR_WIDTH);
+}
+
+let measureContext: CanvasRenderingContext2D | null | undefined;
+
+/** The browser's own width of the axis font; 0 where there is no canvas (tests, server). */
+function measuredWidth(text: string): number {
+  if (measureContext === undefined) {
+    measureContext =
+      typeof CanvasRenderingContext2D === "undefined"
+        ? null
+        : document.createElement("canvas").getContext("2d");
+    if (measureContext)
+      measureContext.font = '10px "Geist Variable", "Geist", sans-serif';
+  }
+  return measureContext
+    ? Math.ceil(measureContext.measureText(text).width) + 4
+    : 0;
+}
+
+/**
+ * A width the horizontal label column can rely on: `textWidth`'s average is too narrow for
+ * capitals and CJK, which would push a label off the drawing's left edge.
+ */
+export function horizontalTextWidth(text: string): number {
+  let estimate = 0;
+  for (const char of text) {
+    if ((char.codePointAt(0) ?? 0) > 0xffff || WIDE_SCRIPT.test(char))
+      estimate += 11;
+    else if (/[MW@%#]/u.test(char)) estimate += 10;
+    else estimate += /\p{Lu}/u.test(char) ? 7.5 : 6.5;
+  }
+  return Math.max(Math.ceil(estimate), measuredWidth(text));
+}
+
+/** `wrapLabel` by pixel width, breaking a word wider than a whole line. Nothing is cut off. */
+function wrapToWidth(label: string, maxWidth: number): string[] {
+  const lines: string[] = [];
+  let current = "";
+  for (const word of label.split(/\s+/u).filter(Boolean)) {
+    const next = current ? `${current} ${word}` : word;
+    if (horizontalTextWidth(next) <= maxWidth) {
+      current = next;
+      continue;
+    }
+    if (current) lines.push(current);
+    current = "";
+    for (const char of word) {
+      if (current && horizontalTextWidth(current + char) > maxWidth) {
+        lines.push(current);
+        current = char;
+      } else current += char;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length ? lines : [label];
 }
 
 /**
@@ -250,8 +310,8 @@ export type HorizontalChartLayout = {
 
 /**
  * Where everything goes when categories run down the side (`display: "horizontal"`). The label
- * column takes at most 40% of the container unless a single word needs more; rows grow to hold
- * wrapped labels. Pure, like `chartLayout`.
+ * column takes at most 40% of the container unless a single word needs more, up to
+ * `MAX_HORIZONTAL_LABEL_PX`; rows grow to hold wrapped labels. Like `chartLayout`.
  */
 export function horizontalChartLayout({
   containerWidth,
@@ -275,20 +335,20 @@ export function horizontalChartLayout({
 }): HorizontalChartLayout {
   const count = Math.max(1, categories.length);
   const container = Math.max(0, Math.floor(containerWidth));
-  const longest = Math.max(0, ...categories.map(textWidth));
   const longestWord = Math.max(
     0,
-    ...categories.flatMap((label) => label.split(/\s+/u).map(textWidth)),
-  );
-  const padLeft = Math.max(
-    32,
-    Math.min(
-      longest + 10,
-      Math.max(longestWord + 10, Math.floor(container * 0.4)),
+    ...categories.flatMap((label) =>
+      label.split(/\s+/u).map(horizontalTextWidth),
     ),
   );
-  const lines = categories.map((label) =>
-    wrapLabel(label, Math.floor((padLeft - 10) / CHAR_WIDTH)),
+  const column = Math.min(
+    MAX_HORIZONTAL_LABEL_PX,
+    Math.max(longestWord, Math.floor(container * 0.4) - 14),
+  );
+  const lines = categories.map((label) => wrapToWidth(label, column));
+  const padLeft = Math.max(
+    32,
+    ...lines.flat().map((line) => horizontalTextWidth(line) + 14),
   );
   const most = Math.max(1, ...lines.map((label) => label.length));
   const padRight = Math.max(
@@ -405,8 +465,8 @@ export function ReportChart({
   label,
   className,
   fitHeight,
-  shareKnown = true,
-  onMarkClick,
+  getMarkHandle,
+  onMarkDrill,
 }: {
   chart: ReportChartData;
   /** The accessible name: what the chart shows. */
@@ -414,12 +474,12 @@ export function ReportChart({
   className?: string;
   /** Fit the whole figure into this height (a dashboard widget); natural height when omitted. */
   fitHeight?: number | undefined;
-  /** False when the chart shows only some of the rows, so no share of the total is claimed. */
-  shareKnown?: boolean;
-  /** A pointer shortcut only: the table next to the chart offers the same drill by keyboard. */
-  onMarkClick?:
-    | ((categoryIndex: number, seriesKey: string) => void)
+  /** The drill handle behind one mark, or `null` when the items API cannot list exactly it. */
+  getMarkHandle?:
+    | ((categoryIndex: number, seriesKey: string) => string | null)
     | undefined;
+  /** A pointer shortcut only: the table next to the chart offers the same drill by keyboard. */
+  onMarkDrill?: ((handle: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { width: measured, measureRef } = useElementWidth();
@@ -495,16 +555,21 @@ export function ReportChart({
     scrolls: boolean;
   };
 
-  const markProps = (category: number, series: number) => ({
-    onMouseEnter: () => setHover({ category, series }),
-    onMouseLeave: () => setHover(null),
-    ...(onMarkClick
-      ? {
-          onClick: () => onMarkClick(category, chart.series[series]?.key ?? ""),
-        }
-      : {}),
-  });
-  const markClass = (fill: string) => cn(fill, onMarkClick && "cursor-pointer");
+  const markProps = (category: number, series: number) => {
+    const handle =
+      getMarkHandle && onMarkDrill
+        ? getMarkHandle(category, chart.series[series]?.key ?? "")
+        : null;
+    return {
+      className: cn(
+        seriesClasses(series).fill,
+        handle !== null && "cursor-pointer",
+      ),
+      onMouseEnter: () => setHover({ category, series }),
+      onMouseLeave: () => setHover(null),
+      ...(handle !== null ? { onClick: () => onMarkDrill?.(handle) } : {}),
+    };
+  };
   const title = (series: number, category: number, value: number) => (
     <title>
       {`${legendLabels[series]}, ${chart.categories[category]}: ${valueText(value)}`}
@@ -599,7 +664,6 @@ export function ReportChart({
                       width={mark}
                       height={Math.max(0, y(base) - top)}
                       rx={stacked && !isTop(seriesIndex, index) ? 0 : 3}
-                      className={markClass(seriesClasses(seriesIndex).fill)}
                       {...markProps(index, seriesIndex)}
                     >
                       {title(seriesIndex, index, value)}
@@ -647,7 +711,6 @@ export function ReportChart({
                       cx={centre(index)}
                       cy={y(value)}
                       r={hover?.category === index ? 4.5 : 3}
-                      className={markClass(seriesClasses(seriesIndex).fill)}
                       {...markProps(index, seriesIndex)}
                     >
                       {title(seriesIndex, index, value)}
@@ -734,7 +797,7 @@ export function ReportChart({
           <text
             // biome-ignore lint/suspicious/noArrayIndexKey: categories are positional and may repeat
             key={`${category}-${index}`}
-            x={padLeft - 6}
+            x={padLeft - 8}
             y={
               middle(index) -
               (((lines[index]?.length ?? 1) - 1) * WRAP_LINE) / 2
@@ -747,7 +810,7 @@ export function ReportChart({
               <tspan
                 // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
                 key={lineIndex}
-                x={padLeft - 6}
+                x={padLeft - 8}
                 dy={lineIndex === 0 ? 0 : WRAP_LINE}
               >
                 {line}
@@ -773,7 +836,6 @@ export function ReportChart({
                   width={Math.max(0, x(base + value) - x(base))}
                   height={thickness}
                   rx={stacked && !isTop(seriesIndex, index) ? 0 : 3}
-                  className={markClass(seriesClasses(seriesIndex).fill)}
                   {...markProps(index, seriesIndex)}
                 >
                   {title(seriesIndex, index, value)}
@@ -845,12 +907,12 @@ export function ReportChart({
     const series = chart.series[hover.series];
     const value = series?.values[hover.category];
     if (!series || value === null || value === undefined) return null;
-    // Stacked bars are parts of their category; other marks are parts of their series.
-    const whole = stacked ? (totals[hover.category] ?? 0) : sum(series.values);
+    // Only a stacked bar is part of a whole: its own category's stack.
+    const whole = stacked ? (totals[hover.category] ?? 0) : 0;
     return {
       text: `${chart.categories[hover.category]} · ${legendLabels[hover.series]}: ${valueText(value)}`,
       share:
-        shareKnown && chart.unit !== "percent" && whole > 0
+        chart.unit !== "percent" && whole > 0
           ? Math.round((value / whole) * 100)
           : null,
     };
