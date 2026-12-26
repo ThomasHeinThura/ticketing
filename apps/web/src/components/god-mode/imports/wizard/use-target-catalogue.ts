@@ -6,6 +6,7 @@ import { getProjectLabels } from "@/fetchers/label/project-labels";
 import getProjects from "@/fetchers/project/get-projects";
 import getAssignablePeople from "@/fetchers/work-item/get-assignable-people";
 import getWorkItemTypes from "@/fetchers/work-item/get-work-item-types";
+import { useProjectFeatureState } from "@/hooks/queries/feature-flag/use-project-pages-feature";
 import type { TargetCatalogue } from "./wizard-model";
 
 /**
@@ -53,10 +54,14 @@ export function useTargetCatalogue(
     retry: false,
   });
   const slug = (projects.data ?? []).find((p) => p.id === projectId)?.slug;
+  const cyclesEnabled = useProjectFeatureState(
+    projectId ?? undefined,
+    "feature.cycles",
+  );
   const cycles = useQuery({
     queryKey: key("cycle"),
     queryFn: () => getCycles(slug ?? ""),
-    enabled: domains.has("cycle") && Boolean(slug),
+    enabled: domains.has("cycle") && Boolean(slug) && cyclesEnabled === true,
     retry: false,
   });
   const modules = useQuery({
@@ -98,16 +103,13 @@ export function useTargetCatalogue(
   if (labels.isError) failed.push("label");
   if (fields.isError) failed.push("custom_field");
   if (projects.isError) failed.push("project");
-  if (cycles.isError) failed.push("cycle");
+  if (cycles.isError || (domains.has("cycle") && cyclesEnabled === false))
+    failed.push("cycle");
   if (modules.isError) failed.push("module");
-  const loading = [
-    types,
-    people,
-    labels,
-    fields,
-    projects,
-    cycles,
-    modules,
-  ].some((q) => q.isFetching);
+  const loading =
+    [types, people, labels, fields, projects, cycles, modules].some(
+      (q) => q.isFetching,
+    ) ||
+    (domains.has("cycle") && Boolean(projectId) && cyclesEnabled === undefined);
   return { catalogue, failed, loading };
 }

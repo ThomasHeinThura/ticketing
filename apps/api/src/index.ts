@@ -1268,20 +1268,32 @@ export function createApp(
       const connectionHeader = c.req.header("connection")?.toLowerCase() ?? "";
       const isWebSocketUpgrade =
         upgradeHeader === "websocket" && connectionHeader.includes("upgrade");
+      let wsUpgradeRejectionReason:
+        | Exclude<WsUpgradeReason, "none" | "limit">
+        | undefined;
       if (c.req.method === "GET" && isWebSocketEndpointPath(c.req.path)) {
         if (!isWebSocketUpgrade) {
           recordWebSocketUpgradeRejection("not_upgrade");
+          if (c.res.status >= 400 && c.res.status < 500)
+            wsUpgradeRejectionReason = "not_upgrade";
         } else {
           recordWebSocketUpgradeAttempt();
           const explicitReason = c.get("wsUpgradeRejectionReason");
-          if (c.res.status === 401) {
-            recordWebSocketUpgradeRejection(
-              explicitReason ?? "unauthenticated",
-            );
-          } else if (c.res.status === 403) {
-            recordWebSocketUpgradeRejection(explicitReason ?? "forbidden");
-          } else if (c.res.status === 404) {
-            recordWebSocketUpgradeRejection(explicitReason ?? "host_mismatch");
+          if (
+            c.res.status === 401 ||
+            c.res.status === 403 ||
+            c.res.status === 404
+          ) {
+            const reason =
+              explicitReason ??
+              (c.res.status === 401
+                ? "unauthenticated"
+                : c.res.status === 403
+                  ? "forbidden"
+                  : "host_mismatch");
+            recordWebSocketUpgradeRejection(reason);
+            if (reason !== "none" && reason !== "limit")
+              wsUpgradeRejectionReason = reason;
           }
         }
       }
@@ -1299,6 +1311,7 @@ export function createApp(
         appOrigin: c.get("appOrigin"),
         attributionClass: c.get("httpAttributionClass"),
         strictPolicyWitness: witness ?? undefined,
+        wsUpgradeRejectionReason,
       });
     }
   };

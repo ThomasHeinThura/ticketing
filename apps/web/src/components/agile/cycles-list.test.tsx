@@ -7,6 +7,7 @@ import { headingLevels } from "@/test/headings";
 const mocks = vi.hoisted(() => ({
   getCycles: vi.fn(),
   kind: "project" as "project" | "managed_service",
+  cyclesEnabled: undefined as boolean | undefined,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -24,6 +25,9 @@ vi.mock("react-i18next", async () => ({
 }));
 vi.mock("@/hooks/queries/agile/use-project-by-key", () => ({
   default: () => ({ project: { kind: mocks.kind } }),
+}));
+vi.mock("@/hooks/queries/feature-flag/use-project-pages-feature", () => ({
+  useProjectFeatureState: () => mocks.cyclesEnabled,
 }));
 vi.mock("@/components/page-title", () => ({ default: () => null }));
 vi.mock("./use-can-manage-project-features", () => ({
@@ -94,6 +98,7 @@ afterEach(() => {
   cleanup();
   mocks.getCycles.mockReset();
   mocks.kind = "project";
+  mocks.cyclesEnabled = undefined;
 });
 
 describe("CyclesList", () => {
@@ -174,6 +179,13 @@ describe("CyclesList", () => {
     expect(await screen.findByTestId("feature-off-cycles")).toBeTruthy();
     // The off state is the whole page, so its title is the page's one h1.
     expect(headingLevels()).toEqual([1]);
+  });
+
+  it("shows the off state without requesting cycles when the feature is known off", () => {
+    mocks.cyclesEnabled = false;
+    renderList();
+    expect(screen.getByTestId("feature-off-cycles")).toBeTruthy();
+    expect(mocks.getCycles).not.toHaveBeenCalled();
   });
 
   it("keeps one level-1 heading while the cycles list is loading", () => {

@@ -31,6 +31,28 @@ class FakeListenerClient extends EventEmitter {
   }
 }
 
+/** LISTEN stays pending until the test settles it; tracks overlapping queries. */
+class PendingListenClient extends FakeListenerClient {
+  inFlight = 0;
+  maxInFlight = 0;
+  settleListen!: { resolve: () => void; reject: (error: Error) => void };
+
+  override async query(query: string) {
+    this.queries.push(query);
+    this.maxInFlight = Math.max(this.maxInFlight, ++this.inFlight);
+    try {
+      if (query.startsWith("LISTEN")) {
+        await new Promise<void>((resolve, reject) => {
+          this.settleListen = { resolve, reject };
+        });
+      }
+      return { rows: [] };
+    } finally {
+      this.inFlight -= 1;
+    }
+  }
+}
+
 function makePool(clients: FakeListenerClient[]) {
   return {
     connect: vi.fn(async () => {
@@ -210,4 +232,64 @@ describe("PostgreSQL inbox realtime listener", () => {
     expect(pool.connect).toHaveBeenCalledTimes(1);
     expect(client.releases).toHaveLength(1);
   });
+
+  it("waits for a pending LISTEN before UNLISTEN on stop, never overlapping queries", async () => {
+    const client = new PendingListenClient();
+    const listener = createInboxPostgresRealtime({
+      pool: makePool([client]),
+      deliverLocalInvalidation: vi.fn(),
+    });
+
+    listener.start();
+    await flushMicrotasks();
+    const stopping = Promise.all([listener.stop(), listener.stop()]);
+    await flushMicrotasks();
+    expect(client.queries).toEqual([`LISTEN ${INBOX_NOTIFICATION_CHANNEL}`]);
+    expect(client.releases).toHaveLength(0);
+
+    client.settleListen.resolve();
+    await stopping;
+
+    expect(client.queries).toEqual([
+      `LISTEN ${INBOX_NOTIFICATION_CHANNEL}`,
+      `UNLISTEN ${INBOX_NOTIFICATION_CHANNEL}`,
+    ]);
+    expect(client.maxInFlight).toBe(1);
+    expect(client.releases).toHaveLength(1);
+  });
+
+  it.each(["error", "end"] as const)(
+    "destroys cleanly with no unhandled rejection when the socket emits %s while LISTEN is pending",
+    async (event) => {
+      vi.useRealTimers();
+      const unhandled: unknown[] = [];
+      const onUnhandled = (reason: unknown) => unhandled.push(reason);
+      process.on("unhandledRejection", onUnhandled);
+      try {
+        const client = new PendingListenClient();
+        const listener = createInboxPostgresRealtime({
+          pool: makePool([client]),
+          deliverLocalInvalidation: vi.fn(),
+          baseRetryDelayMs: 60_000,
+        });
+
+        listener.start();
+        await flushMicrotasks();
+        client.emit(event, new Error("socket lost"));
+        await flushMicrotasks();
+        expect(client.releases).toHaveLength(1);
+        expect(client.releases[0]).toBeInstanceOf(Error);
+
+        client.settleListen.reject(new Error("LISTEN aborted"));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(unhandled).toEqual([]);
+        expect(client.queries).toEqual([
+          `LISTEN ${INBOX_NOTIFICATION_CHANNEL}`,
+        ]);
+        listener.forceStop();
+      } finally {
+        process.off("unhandledRejection", onUnhandled);
+      }
+    },
+  );
 });

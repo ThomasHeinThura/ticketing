@@ -226,6 +226,7 @@ export function observeRequest(input: {
   /** Explicit marker set at the exact serving branch; wins over path/status inference. */
   attributionClass?: HttpAttributionClass;
   strictPolicyWitness?: TaskDeskLogEvent["strictPolicyWitness"];
+  wsUpgradeRejectionReason?: TaskDeskLogEvent["wsUpgradeRejectionReason"];
 }): void {
   const attributionClass =
     input.attributionClass ?? classifyHttpAttribution(input);
@@ -253,6 +254,9 @@ export function observeRequest(input: {
     route: input.strictPolicyWitness?.route ?? route,
     attributionClass,
     traceId: input.requestId,
+    ...(input.wsUpgradeRejectionReason
+      ? { wsUpgradeRejectionReason: input.wsUpgradeRejectionReason }
+      : {}),
     ...(input.strictPolicyWitness
       ? { strictPolicyWitness: input.strictPolicyWitness }
       : {}),

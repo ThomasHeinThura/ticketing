@@ -44,6 +44,10 @@ type RealtimePool = Pick<Pool, "connect">;
 type ClientRecord = {
   client: RealtimeClient;
   closed: boolean;
+  listenPromise: Promise<unknown> | null;
+  releasing: Promise<void> | null;
+  fatal: Promise<void>;
+  signalFatal: () => void;
   onNotification: (message: { channel?: string; payload?: string }) => void;
   onError: (error: Error) => void;
   onEnd: () => void;
@@ -101,26 +105,54 @@ export function createInboxPostgresRealtime(options: {
     record.client.off("end", record.onEnd);
   };
 
-  const release = async (
-    record: ClientRecord,
-    options_: { destroy?: Error; unlisten?: boolean } = {},
-  ) => {
+  const close = (record: ClientRecord) => {
     if (record.closed) return;
     record.closed = true;
     removeListeners(record);
     if (current === record) current = null;
-    if (!options_.destroy && options_.unlisten) {
+  };
+
+  const release = async (
+    record: ClientRecord,
+    options_: { destroy?: Error; unlisten?: boolean } = {},
+  ) => {
+    if (options_.destroy) {
+      record.signalFatal();
+      if (record.closed) return;
+      close(record);
       try {
-        await record.client.query(UNLISTEN_SQL);
+        record.client.release(options_.destroy);
       } catch {
-        // Releasing the checked-out connection is still required on failed UNLISTEN.
+        /* pool already closed */
       }
+      return;
     }
-    try {
-      record.client.release(options_.destroy);
-    } catch {
-      // Pool shutdown may race release; connection ownership is already cleared here.
-    }
+    // One release per record: a concurrent stop waits for it, never a second UNLISTEN.
+    if (record.releasing) return record.releasing;
+    if (record.closed) return;
+    record.releasing = (async () => {
+      if (options_.unlisten) {
+        // UNLISTEN must not overlap an in-flight LISTEN on the same connection.
+        await Promise.race([
+          record.listenPromise?.catch(() => {}),
+          record.fatal,
+        ]);
+        if (record.closed) return;
+        close(record);
+        try {
+          await record.client.query(UNLISTEN_SQL);
+        } catch {
+          // Releasing the checked-out connection is still required on failed UNLISTEN.
+        }
+      }
+      close(record);
+      try {
+        record.client.release();
+      } catch {
+        // Pool shutdown may race release; connection ownership is already cleared here.
+      }
+    })();
+    return record.releasing;
   };
 
   const failConnection = (
@@ -149,10 +181,18 @@ export function createInboxPostgresRealtime(options: {
         client = null;
         return;
       }
+      let signalFatal!: () => void;
+      const fatal = new Promise<void>((resolve) => {
+        signalFatal = resolve;
+      });
       let connectionRecord!: ClientRecord;
       connectionRecord = {
         client,
         closed: false,
+        listenPromise: null,
+        releasing: null,
+        fatal,
+        signalFatal,
         onNotification: (message) => {
           const parsed = parseInboxCreatedNotification(
             message.channel,
@@ -183,7 +223,10 @@ export function createInboxPostgresRealtime(options: {
       client.on("notification", connectionRecord.onNotification);
       client.on("error", connectionRecord.onError);
       client.on("end", connectionRecord.onEnd);
-      await client.query(LISTEN_SQL);
+      connectionRecord.listenPromise = client.query(LISTEN_SQL);
+      // A fatal teardown can win the race below; a late LISTEN failure must stay handled.
+      connectionRecord.listenPromise.catch(() => undefined);
+      await Promise.race([connectionRecord.listenPromise, fatal]);
       if (!isCurrentGeneration(candidate) || connectionRecord.closed) {
         await release(connectionRecord, { unlisten: true });
         return;
