@@ -2704,6 +2704,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Een gekoppelde app is afgemeld",
 				"content": "Een vernieuwingstoken voor \"{{clientName}}\" is twee keer gebruikt, daarom is de toegang ingetrokken."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"reminderLeadTime": {
@@ -4726,6 +4730,7 @@
 				"approvalExpiring": "An approval waiting for you expires soon",
 				"approvalRequested": "An approval is waiting for your decision",
 				"approvalWithdrawn": "An approval request was withdrawn",
+				"prerequisiteOverdue": "A prerequisite is overdue",
 				"requestAccepted": "Your {{term_request_one}} was accepted"
 			},
 			"requestReference": "{{term_request_one}} {{ref}}"

@@ -11024,6 +11024,19 @@
 								}
 							},
 							"required": ["title", "content"]
+						},
+						"prerequisite_overdue": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"content": {
+									"type": "string"
+								}
+							},
+							"required": ["title", "content"]
 						}
 					},
 					"required": [
@@ -11037,7 +11050,8 @@
 						"task_overdue",
 						"time_entry_created",
 						"operator_anomaly",
-						"mcp_oauth_refresh_reuse"
+						"mcp_oauth_refresh_reuse",
+						"prerequisite_overdue"
 					]
 				},
 				"clearReadDialogTitle": {
@@ -19307,6 +19321,9 @@
 								"approvalWithdrawn": {
 									"type": "string"
 								},
+								"prerequisiteOverdue": {
+									"type": "string"
+								},
 								"requestAccepted": {
 									"type": "string"
 								}
@@ -19320,6 +19337,7 @@
 								"approvalRequested",
 								"approvalExpiring",
 								"approvalWithdrawn",
+								"prerequisiteOverdue",
 								"requestAccepted"
 							]
 						},

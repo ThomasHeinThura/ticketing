@@ -564,7 +564,7 @@ function portalApiBody(pathname: string): unknown {
           },
         ],
       };
-    case "/api/portal/notification/inbox":
+    case "/api/portal/notification/v2/inbox":
       return { data: [], unreadCount: 0, hasMore: false, nextCursor: null };
     default:
       return undefined;

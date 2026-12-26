@@ -26,6 +26,7 @@ import {
   notificationTable,
   outboxTable,
   personTable,
+  prerequisiteTable,
   projectTable,
   requestTypeTable,
   requestTypeVersionTable,
@@ -65,6 +66,11 @@ import {
   type NativeInboxCandidate,
   nativeInboxResourceKey,
 } from "./native-inbox-reach";
+import {
+  canReadPrerequisiteNotification,
+  findPrerequisiteContexts,
+  findPrerequisiteProjects,
+} from "./prerequisite-reach.repository";
 import {
   findCurrentNotificationResources,
   findCurrentOwnedApiKeyAutoDisableIds,
@@ -291,8 +297,8 @@ function isSerializationFailure(error: unknown) {
 }
 
 /**
- * `admit` needs a second connection while the read's transaction holds one, so as many reads as
- * the pool has connections (10) would wait on each other until they time out. The rest queue.
+ * Admitted reads are the heaviest inbox reads, so only this many hold a connection at once and
+ * the rest queue. `admit` itself runs on the read's transaction and takes no second connection.
  */
 const MAX_ADMITTED_READS = 4;
 const waitingReads: Array<() => void> = [];
@@ -345,6 +351,7 @@ function registeredNotificationResource() {
     eq(notificationTable.resourceType, "person"),
     eq(notificationTable.resourceType, "submission"),
     eq(notificationTable.resourceType, "project"),
+    eq(notificationTable.resourceType, "prerequisite"),
     eq(notificationTable.resourceType, "webhook"),
     eq(notificationTable.resourceType, "api_key"),
     sql`false`,
@@ -621,6 +628,26 @@ async function readableNativeRows(
     identity,
     apiKeyIds,
   );
+  const prerequisiteRows = rows.filter(
+    (row) =>
+      row.resourceType === "prerequisite" &&
+      row.kind === "prerequisite.overdue" &&
+      row.resourceId !== null &&
+      row.personId === identity.personId,
+  );
+  const prerequisites = await findPrerequisiteContexts(
+    tx,
+    prerequisiteRows.map((row) => row.resourceId as string),
+  );
+  const readablePrerequisites = new Set<PolicyCandidate>();
+  for (const row of prerequisiteRows) {
+    const context = prerequisites.get(row.resourceId as string);
+    if (
+      context &&
+      (await canReadPrerequisiteNotification(tx, identity, context))
+    )
+      readablePrerequisites.add(row);
+  }
   return rows.filter((row) => {
     if (
       !identity ||
@@ -629,6 +656,8 @@ async function readableNativeRows(
       !row.resourceId
     )
       return false;
+    if (row.resourceType === "prerequisite")
+      return readablePrerequisites.has(row);
     if (row.resourceType === "task") {
       return [
         "task_created",
@@ -790,6 +819,23 @@ async function readableNativeRows(
   });
 }
 
+/**
+ * The customer candidate filter: own requests and approvals, plus prerequisite rows, whose
+ * whole read rule is `canReadPrerequisiteNotification`. `undefined` for staff.
+ */
+function customerRowPredicate(
+  identity: ResolvedIdentity,
+  executor: InboxExecutor,
+) {
+  const owned = customerOwnedRequestNotificationPredicate(
+    identity,
+    notificationTable.resourceType,
+    notificationTable.resourceId,
+    executor,
+  );
+  return owned && or(eq(notificationTable.resourceType, "prerequisite"), owned);
+}
+
 async function selectCandidatePage(
   tx: InboxExecutor,
   userId: string,
@@ -805,12 +851,7 @@ async function selectCandidatePage(
     registeredNotificationResource(),
     approvalNotificationReadable(userId, tx),
     taskNotificationReadable(userId, tx, credentialCanReadTask),
-    customerOwnedRequestNotificationPredicate(
-      identity,
-      notificationTable.resourceType,
-      notificationTable.resourceId,
-      tx,
-    ),
+    customerRowPredicate(identity, tx),
   );
   const visibleToUser = excludeInstanceAdminRows
     ? and(
@@ -890,6 +931,40 @@ function currentOwnerPredicate(
   executor: InboxExecutor,
   credentialCanReadTask = true,
 ) {
+  if (row.resourceType === "prerequisite") {
+    // SQL mirror of `canReadPrerequisiteNotification`; capability and portal flag stay in JS.
+    return and(
+      eq(notificationTable.personId, identity.personId),
+      eq(notificationTable.kind, "prerequisite.overdue"),
+      exists(
+        executor
+          .select({ one: sql`1` })
+          .from(prerequisiteTable)
+          .innerJoin(
+            projectTable,
+            eq(projectTable.id, prerequisiteTable.projectId),
+          )
+          .where(
+            and(
+              eq(prerequisiteTable.id, notificationTable.resourceId),
+              isNull(projectTable.deletedAt),
+              isNull(projectTable.archivedAt),
+              eq(prerequisiteTable.isBlocking, true),
+              identity.side === "customer"
+                ? inArray(prerequisiteTable.ownerSide, ["customer", "both"])
+                : undefined,
+              currentProjectReachPredicate(
+                identity,
+                projectTable.id,
+                projectTable.workspaceId,
+                projectTable.organisationId,
+                executor,
+              ),
+            ),
+          ),
+      ),
+    );
+  }
   if (row.resourceType === "task") {
     return exists(
       executor
@@ -1277,6 +1352,7 @@ async function bulkMutation(
   userId: string,
   mode: "read" | "delete",
   filter: NotificationInboxFilter = "all",
+  kinds?: ReadonlySet<string>,
 ) {
   await inboxTransaction(async (tx) => {
     const identity = await resolveInboxIdentity(tx, userId);
@@ -1295,7 +1371,10 @@ async function bulkMutation(
       );
       if (page.length === 0) break;
       const rows = page.map(({ notification }) => notification);
-      const allowed = await readableNativeRows(tx, rows, identity);
+      const readable = await readableNativeRows(tx, rows, identity);
+      const allowed = kinds
+        ? readable.filter((row) => kinds.has(row.kind ?? ""))
+        : readable;
       if (allowed.length > 0) {
         const rowGuard = currentOwnerRowsGuard(allowed, identity, tx);
         if (mode === "read") {
@@ -1341,8 +1420,11 @@ export async function deleteReadableNotifications(
   await bulkMutation(userId, "delete", filter);
 }
 
-export async function markReadableNotificationsRead(userId: string) {
-  await bulkMutation(userId, "read");
+export async function markReadableNotificationsRead(
+  userId: string,
+  kinds?: ReadonlySet<string>,
+) {
+  await bulkMutation(userId, "read", "all", kinds);
 }
 
 /** The caller's own notification type, or `undefined` (used to hide admin-only alerts). */
@@ -1414,12 +1496,7 @@ export async function markOwnReadableNotificationRead(
           registeredNotificationResource(),
           approvalNotificationReadable(userId, tx),
           taskNotificationReadable(userId, tx),
-          customerOwnedRequestNotificationPredicate(
-            identity,
-            notificationTable.resourceType,
-            notificationTable.resourceId,
-            tx,
-          ),
+          customerRowPredicate(identity, tx),
         ),
       )
       .limit(1);
@@ -1444,12 +1521,7 @@ export async function markOwnReadableNotificationRead(
           registeredNotificationResource(),
           approvalNotificationReadable(userId, tx),
           taskNotificationReadable(userId, tx),
-          customerOwnedRequestNotificationPredicate(
-            identity,
-            notificationTable.resourceType,
-            notificationTable.resourceId,
-            tx,
-          ),
+          customerRowPredicate(identity, tx),
         ),
       )
       .returning();
@@ -1535,7 +1607,8 @@ export async function listVisibleNotificationRows(params: {
 /**
  * An extra, caller-specific admission applied to both the page and the unread total, so the
  * two never disagree (the portal inbox passes the per-workspace `feature.customer_portal`).
- * Returns the admitted notification ids.
+ * Returns the admitted notification ids. It runs inside the read's transaction, so it must query
+ * through `tx` and never through the shared pool.
  */
 export type NotificationInboxAdmission = (
   rows: ReadonlyArray<{
@@ -1544,6 +1617,8 @@ export type NotificationInboxAdmission = (
       "id" | "kind" | "resourceType" | "resourceId"
     >;
   }>,
+  tx: InboxExecutor,
+  phase: "count" | "page",
 ) => Promise<ReadonlySet<string>>;
 
 export async function listVisibleNotificationInbox(params: {
@@ -1595,6 +1670,8 @@ export async function listVisibleNotificationInbox(params: {
       if (admit) {
         const admitted = await admit(
           readable.map((notification) => ({ notification })),
+          tx,
+          "count",
         );
         unreadCount += readable.filter((row) => admitted.has(row.id)).length;
       } else unreadCount += readable.length;
@@ -1628,7 +1705,7 @@ export async function listVisibleNotificationInbox(params: {
         identity,
         credentialCanReadTask,
       );
-      const admitted = admit ? await admit(fetched) : null;
+      const admitted = admit ? await admit(fetched, tx, "page") : null;
       const contentRows = admitted
         ? fetched.filter((item) => admitted.has(item.notification.id))
         : fetched;
@@ -1708,6 +1785,33 @@ export async function findProjectWorkspaceId(
   return project;
 }
 
+/** Per notification id: what a staff row needs to link and word an overdue prerequisite. */
+export async function resolvePrerequisiteEventData(
+  rows: readonly MaterializedNotificationRow[],
+) {
+  const ids = rows.flatMap((row) =>
+    row.resourceType === "prerequisite" && row.resourceId
+      ? [row.resourceId]
+      : [],
+  );
+  const found = await findPrerequisiteProjects(ids);
+  const byId = new Map(
+    found.map(({ id, key, title }) => [
+      id,
+      { projectKey: key, prerequisiteTitle: title },
+    ]),
+  );
+  return new Map(
+    rows.flatMap((row) => {
+      const data =
+        row.resourceType === "prerequisite" && row.resourceId
+          ? byId.get(row.resourceId)
+          : undefined;
+      return data ? [[row.id, data] as const] : [];
+    }),
+  );
+}
+
 /** The task's project id, or `undefined`. */
 export async function findTaskProjectId(
   taskId: string,
@@ -1722,8 +1826,11 @@ export async function findTaskProjectId(
 }
 
 /** Workspace and candidate projects of portal submissions, to scope their notifications. */
-export async function findPortalSubmissionScopes(submissionIds: string[]) {
-  return await db
+export async function findPortalSubmissionScopes(
+  submissionIds: string[],
+  executor: Executor = db,
+) {
+  return await executor
     .select({
       id: submissionTable.id,
       workspaceId: requestTypeTable.workspaceId,

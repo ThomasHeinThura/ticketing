@@ -2712,6 +2712,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Eine verbundene App wurde abgemeldet",
 				"content": "Ein Refresh-Token für „{{clientName}}“ wurde zweimal verwendet, daher wurde der Zugriff widerrufen."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"clearReadDialogTitle": "Gelesene Benachrichtigungen löschen?",
@@ -4726,6 +4730,7 @@
 				"approvalExpiring": "An approval waiting for you expires soon",
 				"approvalRequested": "An approval is waiting for your decision",
 				"approvalWithdrawn": "An approval request was withdrawn",
+				"prerequisiteOverdue": "A prerequisite is overdue",
 				"requestAccepted": "Your {{term_request_one}} was accepted"
 			},
 			"requestReference": "{{term_request_one}} {{ref}}"

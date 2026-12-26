@@ -2704,6 +2704,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Поврзана апликација беше одјавена",
 				"content": "Токенот за обновување за „{{clientName}}“ беше употребен двапати, па пристапот беше одземен."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"reminderLeadTime": {
@@ -4726,6 +4730,7 @@
 				"approvalExpiring": "An approval waiting for you expires soon",
 				"approvalRequested": "An approval is waiting for your decision",
 				"approvalWithdrawn": "An approval request was withdrawn",
+				"prerequisiteOverdue": "A prerequisite is overdue",
 				"requestAccepted": "Your {{term_request_one}} was accepted"
 			},
 			"requestReference": "{{term_request_one}} {{ref}}"

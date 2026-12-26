@@ -289,7 +289,7 @@ function apiBody(pathname: string): unknown {
       return { data: [] };
     case "/api/portal/announcements":
       return { data: [], nextCursor: null };
-    case "/api/portal/notification/inbox":
+    case "/api/portal/notification/v2/inbox":
       return { data: [], unreadCount: 0, hasMore: false, nextCursor: null };
     default:
       return undefined;

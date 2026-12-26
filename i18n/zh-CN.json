@@ -2703,6 +2703,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "已退出一个已连接的应用",
 				"content": "“{{clientName}}”的刷新令牌被使用了两次，因此其访问权限已被撤销。"
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"clearReadDialogTitle": "清除已读通知？",
@@ -4710,6 +4714,7 @@
 				"approvalExpiring": "An approval waiting for you expires soon",
 				"approvalRequested": "An approval is waiting for your decision",
 				"approvalWithdrawn": "An approval request was withdrawn",
+				"prerequisiteOverdue": "A prerequisite is overdue",
 				"requestAccepted": "Your {{term_request_one}} was accepted"
 			},
 			"requestReference": "{{term_request_one}} {{ref}}"

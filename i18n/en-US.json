@@ -2712,6 +2712,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "A connected app was signed out",
 				"content": "A refresh token for \"{{clientName}}\" was used twice, so its access was revoked."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"clearReadDialogTitle": "Clear read notifications?",
@@ -4730,6 +4734,7 @@
 				"approvalRequested": "An approval is waiting for your decision",
 				"approvalExpiring": "An approval waiting for you expires soon",
 				"approvalWithdrawn": "An approval request was withdrawn",
+				"prerequisiteOverdue": "A prerequisite is overdue",
 				"requestAccepted": "Your {{term_request_one}} was accepted"
 			},
 			"requestReference": "{{term_request_one}} {{ref}}"

@@ -2709,6 +2709,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Une application connectée a été déconnectée",
 				"content": "Un jeton d'actualisation de « {{clientName}} » a été utilisé deux fois ; son accès a donc été révoqué."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"reminderLeadTime": {
@@ -4742,6 +4746,7 @@
 				"approvalExpiring": "An approval waiting for you expires soon",
 				"approvalRequested": "An approval is waiting for your decision",
 				"approvalWithdrawn": "An approval request was withdrawn",
+				"prerequisiteOverdue": "A prerequisite is overdue",
 				"requestAccepted": "Your {{term_request_one}} was accepted"
 			},
 			"unreadCount_many": "{{count}} unread notifications",

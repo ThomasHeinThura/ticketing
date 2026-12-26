@@ -36,6 +36,12 @@ function getReminderLeadTime(eventData: Record<string, unknown>, t: Translate) {
 export function getNotificationTitle(notification: Notification, t: Translate) {
   const eventData = getEventDataRecord(notification.eventData);
   if (eventData) {
+    // Event rows carry `type: "info"`; their event is the `kind`.
+    if (notification.kind === "prerequisite.overdue")
+      return t("notifications:events.prerequisite_overdue.title", {
+        ...eventData,
+        defaultValue: notification.title ?? notification.type,
+      });
     switch (notification.type) {
       case "operator_anomaly":
         return t("notifications:events.operator_anomaly.title", {
@@ -106,6 +112,14 @@ export function getNotificationContent(
 ) {
   const eventData = getEventDataRecord(notification.eventData);
   if (eventData) {
+    if (
+      notification.kind === "prerequisite.overdue" &&
+      typeof eventData.prerequisiteTitle === "string"
+    )
+      return t("notifications:events.prerequisite_overdue.content", {
+        ...eventData,
+        defaultValue: notification.content ?? "",
+      });
     switch (notification.type) {
       case "operator_anomaly":
         return t("notifications:events.operator_anomaly.content", {
@@ -262,6 +276,20 @@ export function useNotificationClick() {
     (notification: Notification) => {
       if (!notification.isRead) {
         markAsRead(notification.id);
+      }
+
+      const eventData = getEventDataRecord(notification.eventData);
+      if (
+        notification.kind === "prerequisite.overdue" &&
+        notification.resourceType === "prerequisite" &&
+        typeof eventData?.projectKey === "string"
+      ) {
+        void navigate({
+          href: routes.projectPrerequisites.build({
+            projectKey: eventData.projectKey,
+          }),
+        });
+        return;
       }
 
       if (

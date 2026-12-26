@@ -111,6 +111,7 @@ export const IN_APP_ONLY_RESOURCE_EVENTS = {
   workspace: ["workspace.created"],
   work_item: ["work_item.unblocked"],
   api_key: ["api_key.auto_disabled"],
+  prerequisite: ["prerequisite.overdue"],
 } as const satisfies Record<string, readonly string[]>;
 
 export function isImmediateEmailResourceEvent(

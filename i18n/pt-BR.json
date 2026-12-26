@@ -2720,6 +2720,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "Um aplicativo conectado foi desconectado",
 				"content": "Um token de atualização de \"{{clientName}}\" foi usado duas vezes, então o acesso foi revogado."
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"newCount_many": "{{count}} novas",
@@ -4742,6 +4746,7 @@
 				"approvalExpiring": "An approval waiting for you expires soon",
 				"approvalRequested": "An approval is waiting for your decision",
 				"approvalWithdrawn": "An approval request was withdrawn",
+				"prerequisiteOverdue": "A prerequisite is overdue",
 				"requestAccepted": "Your {{term_request_one}} was accepted"
 			},
 			"unreadCount_many": "{{count}} unread notifications",

@@ -1,7 +1,10 @@
 import { QUIET_HOURS_HOLD_KEY } from "../../notification-preferences/delivery.repository";
 import type { AuthenticatedApiKey } from "../../permissions/resolve-request-identity";
 import type { MaterializedNotificationRow } from "../inbox.repository";
-import { listVisibleNotificationRows } from "../inbox.repository";
+import {
+  listVisibleNotificationRows,
+  resolvePrerequisiteEventData,
+} from "../inbox.repository";
 import {
   resolveNotificationDeepLinks,
   resolveNotificationSubmissionRefs,
@@ -24,6 +27,9 @@ export async function enrichVisibleNotifications(
   const submissionRefs = await resolveNotificationSubmissionRefs(
     notifications,
   ).catch(() => new Map<string, string>());
+  const prerequisiteData = await resolvePrerequisiteEventData(
+    notifications,
+  ).catch(() => new Map<string, Record<string, string>>());
 
   return rows.map(({ notification: base, projectId, workspaceId }) => {
     // `NO-14`: the owning work item's key (null when the resource has none), `kind` for the
@@ -36,13 +42,17 @@ export async function enrichVisibleNotifications(
         : ({} as Record<string, unknown>);
     // A-09: the submission's triage reference, so a "Customer replied" row can open it.
     const submissionRef = submissionRefs.get(base.id);
-    const visibleEventData = submissionRef
-      ? { ...storedEventData, submissionRef }
-      : storedEventData;
+    const prerequisite = prerequisiteData.get(base.id);
+    const visibleEventData = {
+      ...storedEventData,
+      ...(submissionRef ? { submissionRef } : {}),
+      ...prerequisite,
+    };
     const notification = {
       ...base,
       eventData:
         submissionRef ||
+        prerequisite ||
         (base.eventData &&
           typeof base.eventData === "object" &&
           !Array.isArray(base.eventData))

@@ -2712,6 +2712,10 @@
 			"mcp_oauth_refresh_reuse": {
 				"title": "एक कनेक्टेड ऐप साइन आउट कर दिया गया",
 				"content": "\"{{clientName}}\" के रिफ्रेश टोकन का दो बार उपयोग हुआ, इसलिए उसकी पहुँच रद्द कर दी गई।"
+			},
+			"prerequisite_overdue": {
+				"title": "Prerequisite overdue",
+				"content": "{{prerequisiteTitle}} is overdue."
 			}
 		},
 		"clearReadDialogTitle": "पढ़ी गई सूचनाएँ मिटाएँ?",
@@ -4726,6 +4730,7 @@
 				"approvalExpiring": "An approval waiting for you expires soon",
 				"approvalRequested": "An approval is waiting for your decision",
 				"approvalWithdrawn": "An approval request was withdrawn",
+				"prerequisiteOverdue": "A prerequisite is overdue",
 				"requestAccepted": "Your {{term_request_one}} was accepted"
 			},
 			"requestReference": "{{term_request_one}} {{ref}}"
