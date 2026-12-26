@@ -92,6 +92,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function renderSocket() {
+  function Socket() {
+    useUserWebSocket();
+    return null;
+  }
+  return render(<Socket />, { wrapper: wrapperFor(new QueryClient()) });
+}
+
 describe("useUserWebSocket inbox refresh", () => {
   it("bounds capped-jitter retries, then recovers passively and resyncs while signed in", async () => {
     vi.useFakeTimers();
@@ -192,6 +200,69 @@ describe("useUserWebSocket inbox refresh", () => {
     });
     expect(mocks.getSession).toHaveBeenCalledTimes(1);
     expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it("treats a never-answering session check as inconclusive after 3 s and still reconnects", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    mocks.getSession.mockReturnValue(new Promise(() => {}));
+    renderSocket();
+    await act(async () => MockWebSocket.instances[0]?.close());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_999);
+    });
+    expect(MockWebSocket.instances).toHaveLength(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    // The timeout lands as inconclusive; normal backoff then opens the next socket.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(MockWebSocket.instances).toHaveLength(2);
+    expect(mocks.getSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels a pending session check on unmount and schedules no retry", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    mocks.getSession.mockReturnValue(new Promise(() => {}));
+    const view = renderSocket();
+    await act(async () => MockWebSocket.instances[0]?.close());
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(180_000);
+    });
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it("rechecks the session on passive recovery after a valid check and pauses once it expired", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    mocks.getSession
+      .mockResolvedValueOnce({
+        data: { user: { id: "person-1" } },
+        error: null,
+      })
+      .mockResolvedValue({ data: null, error: null });
+    renderSocket();
+    for (const delay of [500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
+      await act(async () => MockWebSocket.instances.at(-1)?.close());
+      act(() => vi.advanceTimersByTime(delay));
+    }
+    await act(async () => MockWebSocket.instances.at(-1)?.close());
+    act(() => vi.advanceTimersByTime(15_000));
+    await act(async () => MockWebSocket.instances.at(-1)?.close());
+    expect(mocks.getSession).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(MockWebSocket.instances).toHaveLength(10);
+
+    await act(async () => MockWebSocket.instances.at(-1)?.close());
+    expect(mocks.getSession).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(180_000));
+    expect(MockWebSocket.instances).toHaveLength(10);
   });
 
   it("does not connect while signed out, then starts when a session arrives", () => {

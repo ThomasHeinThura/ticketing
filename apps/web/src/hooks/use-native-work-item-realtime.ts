@@ -7,6 +7,7 @@ import { windowId } from "@taskdesk/libs";
 import { useEffect, useRef, useState } from "react";
 import { getApiUrl, toWebSocketBase } from "@/fetchers/get-api-url";
 import { authClient } from "@/lib/auth-client";
+import { checkSessionOutcome } from "@/lib/check-session-outcome";
 import { HttpError } from "@/lib/http-error";
 
 type NativeFrame = {
@@ -41,47 +42,6 @@ const SESSION_EXPIRY_CLOSE_REASONS = new Set([
 
 function isSessionExpiryClose(event?: CloseEvent): boolean {
   return SESSION_EXPIRY_CLOSE_REASONS.has((event?.reason ?? "").toLowerCase());
-}
-
-function isTransientSessionError(error: { status?: number }): boolean {
-  const status = error.status;
-  return (
-    status === undefined ||
-    status === 0 ||
-    status === 408 ||
-    status === 429 ||
-    status >= 500
-  );
-}
-
-type SessionCheckOutcome =
-  | "confirmed_valid"
-  | "confirmed_absent"
-  | "inconclusive";
-
-async function checkSessionOutcome(
-  expectedUserId: string,
-): Promise<SessionCheckOutcome> {
-  try {
-    const getSession = authClient.getSession as
-      | (() => Promise<{
-          data?: { user?: { id?: string } } | null;
-          error?: { status?: number } | null;
-        }>)
-      | undefined;
-    if (!getSession) return "inconclusive";
-    const { data, error } = await getSession();
-    if (error) {
-      return isTransientSessionError(error)
-        ? "inconclusive"
-        : "confirmed_absent";
-    }
-    return data?.user?.id === expectedUserId
-      ? "confirmed_valid"
-      : "confirmed_absent";
-  } catch {
-    return "inconclusive";
-  }
 }
 
 /**
@@ -199,9 +159,9 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     let pausedForAuthentication = false;
     let stoppedForConnectionLimit = false;
     let sessionRefreshAttempted = false;
-    let lastSessionCheckOutcome: SessionCheckOutcome | null = null;
-    // Shared so a close during a check waits for it instead of dropping or doubling the retry.
-    let sessionCheck: Promise<SessionCheckOutcome> | null = null;
+    let sessionCheckInFlight = false;
+    // Disposal settles a pending check at once, so it clears its timer and retries nothing.
+    const sessionCheckCancel = new AbortController();
     const expectedUserId = session.user.id;
     let socket: WebSocket | null = null;
     let invalidationTimer: ReturnType<typeof setTimeout> | null = null;
@@ -338,15 +298,16 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     // Awaits the session check BEFORE retrying: an expired session stops after one failed open.
     function checkSessionThenReconnect() {
       sessionRefreshAttempted = true;
-      sessionCheck ??= checkSessionOutcome(expectedUserId).finally(() => {
-        sessionCheck = null;
-      });
-      void sessionCheck.then((outcome) => {
-        if (isDisposed) return;
-        lastSessionCheckOutcome = outcome;
-        if (outcome === "confirmed_absent") pauseForAuthentication();
-        else scheduleReconnect();
-      });
+      if (sessionCheckInFlight) return;
+      sessionCheckInFlight = true;
+      void checkSessionOutcome(expectedUserId, sessionCheckCancel.signal).then(
+        (outcome) => {
+          sessionCheckInFlight = false;
+          if (isDisposed) return;
+          if (outcome === "confirmed_absent") pauseForAuthentication();
+          else scheduleReconnect();
+        },
+      );
     }
 
     function schedulePassiveRetry() {
@@ -376,9 +337,9 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
         navigator.onLine === false
       )
         return;
-      // An inconclusive check is rechecked once after passive recovery.
-      if (lastSessionCheckOutcome === "inconclusive")
-        sessionRefreshAttempted = false;
+      // Every recovery cycle may recheck the session once, so one earlier valid check
+      // cannot leave an expired session retrying forever.
+      sessionRefreshAttempted = false;
       pausedForRecovery = false;
       retriesRef.current = 0;
       connect();
@@ -552,6 +513,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     connect();
     return () => {
       isDisposed = true;
+      sessionCheckCancel.abort();
       window.removeEventListener("online", resumeAfterRecovery);
       window.removeEventListener("focus", resumeAfterRecovery);
       document.removeEventListener("visibilitychange", resumeWhenVisible);

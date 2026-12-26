@@ -58,7 +58,7 @@ import {
 import useUnarchiveProject from "@/hooks/mutations/project/use-unarchive-project";
 import useCycleCount from "@/hooks/queries/agile/use-cycle-count";
 import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
-import { useProjectFeature } from "@/hooks/queries/feature-flag/use-project-pages-feature";
+import { useProjectFeatureResolution } from "@/hooks/queries/feature-flag/use-project-pages-feature";
 import { projectOverviewOptions } from "@/hooks/queries/project/project-overview-options";
 import useGetProject from "@/hooks/queries/project/use-get-project";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
@@ -408,10 +408,11 @@ export function ProjectOverviewPage({
   });
   const project = (detail ?? listed) as ProjectDetail | undefined;
   const projectId = project?.id ?? "";
-  const cyclesEnabled = useProjectFeature(project?.id, "feature.cycles");
+  const cyclesOff =
+    useProjectFeatureResolution(project?.id, "feature.cycles") === "off";
   const cycleCount = useCycleCount(
     projectKey,
-    cyclesEnabled && project?.kind === "managed_service",
+    !cyclesOff && project?.kind === "managed_service",
   );
   // Read for this project, not the workspace at large: the server intersects the work-item
   // flags (create included) with the caller's effective role in this project, the same read the

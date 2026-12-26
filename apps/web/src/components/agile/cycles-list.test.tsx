@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CycleList } from "@/fetchers/agile";
 import { headingLevels } from "@/test/headings";
@@ -7,7 +7,8 @@ import { headingLevels } from "@/test/headings";
 const mocks = vi.hoisted(() => ({
   getCycles: vi.fn(),
   kind: "project" as "project" | "managed_service",
-  cyclesEnabled: undefined as boolean | undefined,
+  getResolvedFeatures: vi.fn(),
+  projectId: undefined as string | undefined,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -24,10 +25,7 @@ vi.mock("react-i18next", async () => ({
   }),
 }));
 vi.mock("@/hooks/queries/agile/use-project-by-key", () => ({
-  default: () => ({ project: { kind: mocks.kind } }),
-}));
-vi.mock("@/hooks/queries/feature-flag/use-project-pages-feature", () => ({
-  useProjectFeatureState: () => mocks.cyclesEnabled,
+  default: () => ({ project: { id: mocks.projectId, kind: mocks.kind } }),
 }));
 vi.mock("@/components/page-title", () => ({ default: () => null }));
 vi.mock("./use-can-manage-project-features", () => ({
@@ -36,6 +34,8 @@ vi.mock("./use-can-manage-project-features", () => ({
 vi.mock("@/fetchers/agile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/fetchers/agile")>()),
   getCycles: (...args: unknown[]) => mocks.getCycles(...args),
+  getResolvedFeatures: (...args: unknown[]) =>
+    mocks.getResolvedFeatures(...args),
 }));
 
 import { FeatureDisabledError } from "@/fetchers/agile";
@@ -80,25 +80,29 @@ function listOf(): CycleList {
   } as unknown as CycleList;
 }
 
-function renderList() {
-  return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({
-          defaultOptions: { queries: { retry: false, retryDelay: 0 } },
-        })
-      }
-    >
+const cyclesFeature = (enabled: boolean) => [
+  { key: "feature.cycles", enabled },
+];
+
+function renderList(seed?: (client: QueryClient) => void) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, retryDelay: 0 } },
+  });
+  seed?.(client);
+  render(
+    <QueryClientProvider client={client}>
       <CyclesList projectKey="HELP" />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 afterEach(() => {
   cleanup();
   mocks.getCycles.mockReset();
   mocks.kind = "project";
-  mocks.cyclesEnabled = undefined;
+  mocks.getResolvedFeatures.mockReset();
+  mocks.projectId = undefined;
 });
 
 describe("CyclesList", () => {
@@ -181,11 +185,45 @@ describe("CyclesList", () => {
     expect(headingLevels()).toEqual([1]);
   });
 
-  it("shows the off state without requesting cycles when the feature is known off", () => {
-    mocks.cyclesEnabled = false;
-    renderList();
-    expect(screen.getByTestId("feature-off-cycles")).toBeTruthy();
+  it("shows the off state without requesting cycles once the feature read says off", async () => {
+    mocks.projectId = "p1";
+    // A read already answered (a warm cache) is authoritative: no cycles request at all.
+    renderList((client) =>
+      client.setQueryData(["agile", "features", "p1"], cyclesFeature(false)),
+    );
+    expect(await screen.findByTestId("feature-off-cycles")).toBeTruthy();
     expect(mocks.getCycles).not.toHaveBeenCalled();
+  });
+
+  it("shows the off state when a cold feature read answers off", async () => {
+    mocks.projectId = "p1";
+    mocks.getCycles.mockRejectedValue(new FeatureDisabledError());
+    mocks.getResolvedFeatures.mockResolvedValue(cyclesFeature(false));
+    renderList();
+    expect(await screen.findByTestId("feature-off-cycles")).toBeTruthy();
+  });
+
+  it("still lists cycles when the feature read fails (real hook, fail open to the cycles request)", async () => {
+    mocks.projectId = "p1";
+    mocks.getResolvedFeatures.mockRejectedValue(new Error("features down"));
+    mocks.getCycles.mockResolvedValue(listOf());
+    renderList();
+    expect(await screen.findByText("cycles.status.active")).toBeTruthy();
+    expect(screen.queryByTestId("feature-off-cycles")).toBeNull();
+  });
+
+  it("keeps the list when a background feature refetch fails", async () => {
+    mocks.projectId = "p1";
+    mocks.getResolvedFeatures.mockResolvedValueOnce(cyclesFeature(true));
+    mocks.getCycles.mockResolvedValue(listOf());
+    const client = renderList();
+    expect(await screen.findByText("cycles.status.active")).toBeTruthy();
+    mocks.getResolvedFeatures.mockRejectedValue(new Error("features down"));
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["agile", "features"] });
+    });
+    expect(screen.getByText("cycles.status.active")).toBeTruthy();
+    expect(screen.queryByTestId("feature-off-cycles")).toBeNull();
   });
 
   it("keeps one level-1 heading while the cycles list is loading", () => {

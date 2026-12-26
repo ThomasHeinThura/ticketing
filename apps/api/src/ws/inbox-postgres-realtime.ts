@@ -44,6 +44,8 @@ type RealtimePool = Pick<Pool, "connect">;
 type ClientRecord = {
   client: RealtimeClient;
   closed: boolean;
+  /** Notifications reach the app only until teardown begins; handlers outlive this. */
+  delivering: boolean;
   listenPromise: Promise<unknown> | null;
   releasing: Promise<void> | null;
   fatal: Promise<void>;
@@ -105,10 +107,15 @@ export function createInboxPostgresRealtime(options: {
     record.client.off("end", record.onEnd);
   };
 
+  const noop = () => {};
+
   const close = (record: ClientRecord) => {
     if (record.closed) return;
     record.closed = true;
+    record.delivering = false;
     removeListeners(record);
+    // A socket error after teardown must not become an uncaught emitter error.
+    record.client.on("error", noop);
     if (current === record) current = null;
   };
 
@@ -138,12 +145,26 @@ export function createInboxPostgresRealtime(options: {
           record.fatal,
         ]);
         if (record.closed) return;
-        close(record);
+        // Stop delivery now, but keep the record, its error/end handlers and `current`
+        // reachable: a socket failure or the shutdown deadline must still destroy it.
+        record.delivering = false;
         try {
           await record.client.query(UNLISTEN_SQL);
-        } catch {
-          // Releasing the checked-out connection is still required on failed UNLISTEN.
+        } catch (error) {
+          // Possibly still listening: destroy it, never return it to the pool as healthy.
+          if (!record.closed) {
+            close(record);
+            try {
+              record.client.release(
+                error instanceof Error ? error : new Error("UNLISTEN failed"),
+              );
+            } catch {
+              /* pool already closed */
+            }
+          }
+          return;
         }
+        if (record.closed) return;
       }
       close(record);
       try {
@@ -189,6 +210,7 @@ export function createInboxPostgresRealtime(options: {
       connectionRecord = {
         client,
         closed: false,
+        delivering: true,
         listenPromise: null,
         releasing: null,
         fatal,
@@ -198,12 +220,7 @@ export function createInboxPostgresRealtime(options: {
             message.channel,
             message.payload,
           );
-          if (
-            !parsed ||
-            connectionRecord.closed ||
-            current !== connectionRecord
-          )
-            return;
+          if (!parsed || !connectionRecord.delivering) return;
           try {
             options.deliverLocalInvalidation(parsed.userId);
           } catch {
@@ -317,13 +334,26 @@ export function startInboxPostgresRealtime(
   processListener.start();
 }
 
+// Kept reachable until its stop settles, so the shutdown deadline can still destroy a hung
+// LISTEN/UNLISTEN connection. `processListener` clears at once so a restart gets a new one.
+let stoppingListener: ReturnType<typeof createInboxPostgresRealtime> | null =
+  null;
+
 export async function stopInboxPostgresRealtime() {
   const currentListener = processListener;
   processListener = null;
-  await currentListener?.stop();
+  if (!currentListener) return;
+  stoppingListener = currentListener;
+  try {
+    await currentListener.stop();
+  } finally {
+    if (stoppingListener === currentListener) stoppingListener = null;
+  }
 }
 
 export function forceStopInboxPostgresRealtime() {
   processListener?.forceStop();
+  stoppingListener?.forceStop();
   processListener = null;
+  stoppingListener = null;
 }

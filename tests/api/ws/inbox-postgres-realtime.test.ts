@@ -3,9 +3,17 @@ import type { PoolClient } from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createInboxPostgresRealtime,
+  forceStopInboxPostgresRealtime,
   INBOX_NOTIFICATION_CHANNEL,
   parseInboxCreatedNotification,
+  startInboxPostgresRealtime,
+  stopInboxPostgresRealtime,
 } from "../../../apps/api/src/ws/inbox-postgres-realtime";
+
+const database = vi.hoisted(() => ({ pool: null as unknown }));
+vi.mock("../../../apps/api/src/database", () => ({
+  getDatabasePool: () => database.pool,
+}));
 
 class FakeListenerClient extends EventEmitter {
   queries: string[] = [];
@@ -35,7 +43,9 @@ class FakeListenerClient extends EventEmitter {
 class PendingListenClient extends FakeListenerClient {
   inFlight = 0;
   maxInFlight = 0;
+  holdUnlisten = false;
   settleListen!: { resolve: () => void; reject: (error: Error) => void };
+  settleUnlisten!: { resolve: () => void; reject: (error: Error) => void };
 
   override async query(query: string) {
     this.queries.push(query);
@@ -44,6 +54,10 @@ class PendingListenClient extends FakeListenerClient {
       if (query.startsWith("LISTEN")) {
         await new Promise<void>((resolve, reject) => {
           this.settleListen = { resolve, reject };
+        });
+      } else if (this.holdUnlisten) {
+        await new Promise<void>((resolve, reject) => {
+          this.settleUnlisten = { resolve, reject };
         });
       }
       return { rows: [] };
@@ -292,4 +306,107 @@ describe("PostgreSQL inbox realtime listener", () => {
       }
     },
   );
+
+  it("handles a socket error while UNLISTEN is pending: destroys once, no uncaught error", async () => {
+    const client = new PendingListenClient();
+    client.holdUnlisten = true;
+    const listener = createInboxPostgresRealtime({
+      pool: makePool([client]),
+      deliverLocalInvalidation: vi.fn(),
+    });
+    listener.start();
+    await flushMicrotasks();
+    client.settleListen.resolve();
+    await flushMicrotasks();
+
+    const stopping = listener.stop();
+    await flushMicrotasks();
+    expect(client.queries).toContain(`UNLISTEN ${INBOX_NOTIFICATION_CHANNEL}`);
+    // The error handler must still be attached, or this emit would throw.
+    expect(() => client.emit("error", new Error("socket lost"))).not.toThrow();
+    client.settleUnlisten.reject(new Error("connection terminated"));
+    await stopping;
+
+    expect(client.releases).toHaveLength(1);
+    expect(client.releases[0]).toBeInstanceOf(Error);
+    // A late socket error after teardown stays swallowed.
+    expect(() => client.emit("error", new Error("late"))).not.toThrow();
+  });
+
+  it("stops delivering notifications once UNLISTEN has started", async () => {
+    const client = new PendingListenClient();
+    client.holdUnlisten = true;
+    const deliver = vi.fn();
+    const listener = createInboxPostgresRealtime({
+      pool: makePool([client]),
+      deliverLocalInvalidation: deliver,
+    });
+    listener.start();
+    await flushMicrotasks();
+    client.settleListen.resolve();
+    await flushMicrotasks();
+    const payload = JSON.stringify({ userId: "user-1" });
+    client.notify(INBOX_NOTIFICATION_CHANNEL, payload);
+    expect(deliver).toHaveBeenCalledTimes(1);
+
+    const stopping = listener.stop();
+    await flushMicrotasks();
+    client.notify(INBOX_NOTIFICATION_CHANNEL, payload);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    client.settleUnlisten.resolve();
+    await stopping;
+    expect(client.releases).toEqual([undefined]);
+  });
+
+  it("destroys the client when UNLISTEN rejects without a socket error", async () => {
+    const client = new PendingListenClient();
+    client.holdUnlisten = true;
+    const listener = createInboxPostgresRealtime({
+      pool: makePool([client]),
+      deliverLocalInvalidation: vi.fn(),
+    });
+    listener.start();
+    await flushMicrotasks();
+    client.settleListen.resolve();
+    await flushMicrotasks();
+
+    const stopping = listener.stop();
+    await flushMicrotasks();
+    client.settleUnlisten.reject(new Error("UNLISTEN timed out"));
+    await stopping;
+
+    expect(client.releases).toHaveLength(1);
+    expect(client.releases[0]).toBeInstanceOf(Error);
+    expect((client.releases[0] as Error).message).toBe("UNLISTEN timed out");
+  });
+
+  it("forceStopInboxPostgresRealtime destroys a client stuck in LISTEN or UNLISTEN through the process wrapper", async () => {
+    const listening = new PendingListenClient();
+    database.pool = makePool([listening]);
+    startInboxPostgresRealtime(vi.fn());
+    await flushMicrotasks();
+    const stopping = stopInboxPostgresRealtime();
+    await flushMicrotasks();
+    // Graceful stop is hung behind LISTEN; the deadline's force stop must still reach it.
+    forceStopInboxPostgresRealtime();
+    await stopping;
+    expect(listening.releases).toHaveLength(1);
+    expect(listening.releases[0]).toBeInstanceOf(Error);
+    expect(listening.queries).toEqual([`LISTEN ${INBOX_NOTIFICATION_CHANNEL}`]);
+
+    const unlistening = new PendingListenClient();
+    unlistening.holdUnlisten = true;
+    database.pool = makePool([unlistening]);
+    startInboxPostgresRealtime(vi.fn());
+    await flushMicrotasks();
+    unlistening.settleListen.resolve();
+    await flushMicrotasks();
+    const stoppingAgain = stopInboxPostgresRealtime();
+    await flushMicrotasks();
+    forceStopInboxPostgresRealtime();
+    unlistening.settleUnlisten.reject(new Error("socket destroyed"));
+    await stoppingAgain;
+    expect(unlistening.releases).toHaveLength(1);
+    expect(unlistening.releases[0]).toBeInstanceOf(Error);
+  });
 });

@@ -25,7 +25,7 @@ import { getServiceCalendars } from "@/fetchers/service-calendar";
 import { getSlaPolicies } from "@/fetchers/sla-policy";
 import useUpdateProject from "@/hooks/mutations/project/use-update-project";
 import useCycleCount from "@/hooks/queries/agile/use-cycle-count";
-import { useProjectFeature } from "@/hooks/queries/feature-flag/use-project-pages-feature";
+import { useProjectFeatureResolution } from "@/hooks/queries/feature-flag/use-project-pages-feature";
 import useWorkspaceFeatures from "@/hooks/queries/feature-flag/use-workspace-features";
 import useGetProject from "@/hooks/queries/project/use-get-project";
 import type { HistoryTarget } from "@/hooks/queries/settings/use-settings-history";
@@ -141,10 +141,11 @@ function ProjectEngagementSettings({
   // only chooses which controls are offered.
   const canEditHealth = canUpdateProjects();
   const canEditEngagement = canEditHealth && canManageProjectSettings();
-  const cyclesEnabled = useProjectFeature(projectId, "feature.cycles");
+  const cyclesOff =
+    useProjectFeatureResolution(projectId, "feature.cycles") === "off";
   const cycleCount = useCycleCount(
     project?.slug,
-    cyclesEnabled &&
+    !cyclesOff &&
       (project?.kind === "managed_service" ||
         draft?.values.kind === "managed_service"),
   );
