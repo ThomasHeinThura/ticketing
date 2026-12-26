@@ -255,6 +255,14 @@ describe("saved views index", () => {
       screen.getAllByRole("button", { name: /duplicate/i }).length,
     ).toBeGreaterThan(0);
   });
+  it("offers no delete to a team lead who may only edit another person's view", async () => {
+    mocks.personId = "person-other";
+    mocks.getSavedViews.mockResolvedValue([{ ...views[0], canEdit: true }]);
+    renderIndex();
+    await screen.findByRole("button", { name: /duplicate/i });
+    expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
+  });
+
   it("renders the child route's outlet instead of the index under /agent/views/{id}", () => {
     mocks.pathname = "/agent/views/v-pinned";
     renderIndex();

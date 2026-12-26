@@ -145,16 +145,21 @@ export default function SavedViewDetail({
     Boolean(view && canCreate && !canManageSettings),
   );
   const personId = identity.data;
+  const ownsOrManages =
+    canManageSettings ||
+    (canCreate &&
+      !identity.isFetching &&
+      !identity.isError &&
+      personId !== null &&
+      personId !== undefined &&
+      personId === view?.createdBy);
+  // SV-17: the server also lets a team lead edit, everything except the view's audience.
   const canEditView =
     !permissions.isCheckingPermissions &&
     Boolean(view) &&
-    (canManageSettings ||
-      (canCreate &&
-        !identity.isFetching &&
-        !identity.isError &&
-        personId !== null &&
-        personId !== undefined &&
-        personId === view?.createdBy));
+    (view?.canEdit ?? ownsOrManages);
+  // Not `ownsOrManages`: an identity refetch must not drop the owner's audience change on save.
+  const audienceLocked = !canManageSettings && personId !== view?.createdBy;
 
   const workspaceViews = useQuery({
     queryKey: savedViewKeys.list(workspaceId, user?.id),
@@ -335,8 +340,13 @@ export default function SavedViewDetail({
       updateSavedView({
         id,
         name: name.trim(),
-        visibility,
-        sharedWithTeamId: visibility === "team" ? teamAudienceId.trim() : null,
+        ...(audienceLocked
+          ? {}
+          : {
+              visibility,
+              sharedWithTeamId:
+                visibility === "team" ? teamAudienceId.trim() : null,
+            }),
         // A view this screen cannot run keeps its stored layout and query untouched.
         ...(unsupported
           ? {}
@@ -638,6 +648,7 @@ export default function SavedViewDetail({
           onTeamChange={setTeamAudienceId}
           canShare={canShare}
           canManageSettings={canManageSettings}
+          audienceLocked={audienceLocked}
           workspaceId={workspaceId}
           currentVisibility={
             view.visibility === "private" ||
