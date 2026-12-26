@@ -5675,7 +5675,9 @@
 			"stableKeyLabel": "Stable key",
 			"stableKeyHelp": "Used to match this setting when moving a project between workspaces. Keep it unchanged after creation.",
 			"stableKeyReadOnlyLabel": "Stable key (read only)",
-			"stableKeyInvalid": "Use 1–64 lowercase letters, numbers, underscores, or hyphens, starting with a letter or number."
+			"stableKeyInvalid": "Use 1–64 lowercase letters, numbers, underscores, or hyphens, starting with a letter or number.",
+			"unpublishedTitle": "Not published yet",
+			"unpublishedDescription": "This policy starts no SLA clocks until you publish a version."
 		},
 		"list": {
 			"active": "Active version {{version}}",
@@ -5695,7 +5697,26 @@
 			"readOnlyTitle": "Read-only access",
 			"retry": "Retry",
 			"title": "SLA policies",
-			"unpublished": "Not published"
+			"unpublished": "Not published",
+			"unpublishedHint": "Publish this policy before it can start SLA clocks."
+		},
+		"apply": {
+			"action": "Apply to open items",
+			"title": "Apply SLA policies to open items",
+			"description": "Applies active SLA policies to open {{term_work_item_other}} that have none. Clocks run only for items whose type and priority have a matching goal in the policy. Existing clocks are not changed. Closing stops further batches.",
+			"checking": "Checking open items",
+			"previewError": "The open items could not be checked.",
+			"eligible": "Items to update",
+			"projects": "{{term_project_other}}",
+			"skipped": "Skipped, no published policy",
+			"none": "No open items are waiting for an SLA policy.",
+			"confirm": "Apply policies",
+			"progress": "Applying: {{applied}} of {{total}} items updated",
+			"done_other": "SLA policies applied to {{count}} items. Clocks run only where a goal matches the type and priority.",
+			"failed_other": "The update stopped. {{count}} items were updated and stay updated. Retry to continue.",
+			"partial_other": "{{count}} items were updated, but others are still waiting. Retry to continue.",
+			"refreshPreview": "Refresh preview",
+			"scopeChanged_other": "The SLA setup for this workspace or its {{term_project_other}} changed, so the last batch may already have been saved. {{count}} items were confirmed updated. Refresh the preview before applying again."
 		}
 	},
 	"serviceCalendars": {
@@ -9486,7 +9507,8 @@
 			"description": "Pick what to count, how to group it and how to draw it. The preview is live. A saved report is a saved view with the chart layout.",
 			"entities": {
 				"time_entry": "Time entries",
-				"work_item": "{{term_work_item_other}}"
+				"work_item": "{{term_work_item_other}}",
+				"sla_event": "SLA clocks"
 			},
 			"entity": "Report on",
 			"groupBy": "Group by",
@@ -9500,7 +9522,9 @@
 				"state": "State",
 				"type": "Type",
 				"week": "Week",
-				"epic": "{{term_epic_one}}"
+				"epic": "{{term_epic_one}}",
+				"metric": "Clock",
+				"savedField": "Saved custom field"
 			},
 			"measure": "Measure",
 			"measures": {
@@ -9519,7 +9543,22 @@
 				"team": "A team",
 				"workspace": "The workspace"
 			},
-			"visibility": "Who can see it"
+			"visibility": "Who can see it",
+			"sections": {
+				"source": "Source",
+				"filters": "Filters",
+				"visualization": "Visualization"
+			},
+			"chooseDates": "Choose a start and end date to preview this report.",
+			"slaOff": "SLA is turned off, so there are no SLA clocks to report on.",
+			"filters": {
+				"preservedFilter": "Saved filter: {{filter}}",
+				"savedState": "Saved state filter"
+			},
+			"windowErrors": {
+				"window_order": "The start date is after the end date. Change one of them.",
+				"window_too_long": "The window can cover at most 366 days. Choose a shorter one."
+			}
 		},
 		"catalogue": {
 			"ageing": {
@@ -9731,7 +9770,8 @@
 			"matchingWorkItems": "Matching {{term_work_item_other}}",
 			"progressCompleted": "Completed descendants",
 			"progressPercent": "Progress (all descendants)",
-			"progressTotal": "All descendants"
+			"progressTotal": "All descendants",
+			"raised": "Raised"
 		},
 		"context": {
 			"asOf": "As of {{time}}",
@@ -9785,7 +9825,9 @@
 		"detail": {
 			"back": "All reports",
 			"export": "Export CSV",
-			"refresh": "Refresh"
+			"refresh": "Refresh",
+			"breakdown": "Breakdown",
+			"drillMetric": "View items behind {{metric}}"
 		},
 		"drill": {
 			"column": "Items",
@@ -9804,7 +9846,11 @@
 			"note": "Note",
 			"person": "Person",
 			"project": "{{term_project_one}}",
-			"workItem": "{{term_work_item_one}}"
+			"workItem": "{{term_work_item_one}}",
+			"openCompleted": "View completed",
+			"openRaised": "View raised",
+			"openCompletedFor": "View completed items for the week of {{week}}",
+			"openRaisedFor": "View raised items for the week of {{week}}"
 		},
 		"editor": {
 			"add": "Add",
@@ -9908,7 +9954,12 @@
 			"type": "Type",
 			"window": "Window",
 			"datePlaceholder": "未设置",
-			"clearDate": "清除日期"
+			"clearDate": "清除日期",
+			"removeFilter": "Remove filter {{label}}",
+			"stateGroup": "State group",
+			"state": "State",
+			"allStateGroups": "All state groups",
+			"allStates": "All states"
 		},
 		"index": {
 			"categories": "Report categories",
@@ -9919,7 +9970,8 @@
 			"saved": "Saved reports",
 			"savedDescription": "Table views and custom charts you or your team saved.",
 			"savedEmpty": "No saved table or chart reports yet. Save a view with the table layout, or build a custom report.",
-			"title": "Reports"
+			"title": "Reports",
+			"windowDays": "{{days}}d"
 		},
 		"metrics": {
 			"active": "Still active",
@@ -9961,7 +10013,15 @@
 			"volume": "{{term_request_other}} raised",
 			"walked_through": "Walked to the end",
 			"within_week": "Resolved within 7 days",
-			"assigned": "Assigned items"
+			"assigned": "Assigned items",
+			"on_track": "On track",
+			"unassigned_sla": "No SLA clock",
+			"weekly_avg": "Weekly average",
+			"raised": "Raised",
+			"net_flow": "Net flow",
+			"overdue": "Overdue",
+			"unassigned": "Unassigned",
+			"urgent_high": "Urgent or high"
 		},
 		"notEnoughData": "Not enough data ({{n}} of {{needed}} needed)",
 		"notes": {
@@ -10064,7 +10124,8 @@
 			"scope": "Scope",
 			"stale_items": "Stale items",
 			"started": "Started",
-			"velocity_last_three_cycles": "Velocity (last three {{term_cycle_other}})"
+			"velocity_last_three_cycles": "Velocity (last three {{term_cycle_other}})",
+			"raised": "Raised"
 		},
 		"export": {
 			"dismiss": "Dismiss",
@@ -10141,6 +10202,27 @@
 		"chartScroll": {
 			"hint_other": "Scroll sideways to see all {{count}} columns.",
 			"region": "{{label}} Scrolls sideways."
+		},
+		"diagnostics": {
+			"sla_policies_unpublished_other": "{{count}} SLA policies are not published, so they start no clocks.",
+			"sla_no_policy_assigned_other": "{{count}} {{term_project_other}} have no SLA policy assigned.",
+			"sla_open_items_unpinned_other": "{{count}} open {{term_work_item_other}} have no SLA clock yet.",
+			"projects_without_health_other": "{{count}} {{term_project_other}} have no health set.",
+			"projects_without_organisation_other": "{{count}} {{term_project_other}} are not linked to an organisation.",
+			"actions": {
+				"manageSlaPolicies": "Manage SLA policies",
+				"viewProjects": "View {{term_project_other}}"
+			}
+		},
+		"chart": {
+			"share": "{{share}}% share"
+		},
+		"stateGroups": {
+			"backlog": "Backlog",
+			"unstarted": "Unstarted",
+			"started": "Started",
+			"completed": "Completed",
+			"cancelled": "Cancelled"
 		}
 	},
 	"godModeDeliveries": {

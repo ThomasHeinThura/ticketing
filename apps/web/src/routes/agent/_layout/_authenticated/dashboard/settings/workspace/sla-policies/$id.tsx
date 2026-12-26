@@ -16,7 +16,7 @@ function SlaPolicyEditorRoute() {
 
 function NewSlaPolicy() {
   const access = useSettingsAccess((permission) =>
-    permission.canManageServiceCalendars(),
+    permission.canManageSlaPolicies(),
   );
   if (access !== "allowed")
     return (

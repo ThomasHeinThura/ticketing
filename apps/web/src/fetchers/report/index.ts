@@ -46,8 +46,16 @@ export type ReportMetric = {
   currency?: string;
 };
 
+export type ReportDiagnostic = {
+  code: string;
+  count: number;
+  actionPath?: string;
+};
+
 export type ReportChartData = {
   type: "bar" | "line";
+  display?: "grouped" | "stacked" | "horizontal" | string;
+  targetLine?: { value: number; label: string };
   unit: ReportMetric["unit"];
   categories: string[];
   series: Array<{ key: string; label: string; values: Array<number | null> }>;
@@ -103,6 +111,8 @@ export type ReportEnvelope = {
   notes: string[];
   drill: boolean;
   costVisible: boolean;
+  diagnostics?: ReportDiagnostic[];
+  organisations?: Array<{ id: string; name: string }>;
 };
 
 export type ReportCatalogueEntry = {
@@ -402,7 +412,7 @@ export async function downloadReportExport(
 }
 
 export type CustomQueryInput = {
-  entity: "work_item" | "time_entry";
+  entity: "work_item" | "time_entry" | "sla_event";
   filter?: Record<string, string>;
   groupBy?: string;
   aggregate?: { fn: "count" | "sum"; field?: "minutes" };

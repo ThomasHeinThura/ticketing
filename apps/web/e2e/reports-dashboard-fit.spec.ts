@@ -3,7 +3,10 @@ import { seriousOrCriticalViolations } from "./helpers/axe";
 import { installPerformanceApiFixture } from "./helpers/g11-performance-fixture";
 import { mountBuiltPortal, PORTAL_ORIGIN } from "./helpers/portal-dist-fixture";
 import { redactSecretErrorContext } from "./helpers/redact-secret-error-context";
-import { installReportsFitFixture } from "./helpers/reports-fit-fixture";
+import {
+  AGEING,
+  installReportsFitFixture,
+} from "./helpers/reports-fit-fixture";
 
 test.afterEach(({ browserName: _browserName }, testInfo) => {
   redactSecretErrorContext(testInfo);
@@ -456,6 +459,44 @@ for (const [viewportName, viewport] of VIEWPORTS)
       expect(unmatched).toEqual([]);
     });
   }
+
+// An 80-capital word and a CJK name are far wider than the axis text's average character: each
+// line of a horizontal bar's label still sits inside the drawing, whole.
+for (const [viewportName, viewport] of VIEWPORTS)
+  test(`a very wide category label stays inside its chart at ${viewportName}`, async ({
+    page,
+  }) => {
+    const wide = "W".repeat(80);
+    const cjk = "基础架构托管服务平台支持";
+    await page.setViewportSize(viewport);
+    await installPerformanceApiFixture(page);
+    await installReportsFitFixture(page);
+    await page.route("**/api/reports/ageing*", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...AGEING,
+          chart: {
+            type: "bar",
+            unit: "count",
+            display: "horizontal",
+            categories: [wide, cjk],
+            series: [{ key: "open", label: "Open", values: [12, 7] }],
+          },
+        }),
+      }),
+    );
+    await page.goto("/agent/reports/ageing");
+    const chart = page.getByRole("img", { name: /chart/i }).first();
+    await expect(chart.locator("tspan").first()).toBeVisible();
+    expect((await chart.locator("tspan").allTextContents()).join("")).toBe(
+      wide + cjk,
+    );
+    await expectFits(page);
+    await chart.scrollIntoViewIfNeeded();
+    await screenshot(page, `wide-label-${viewportName}`);
+  });
 
 const portalSession = {
   session: {

@@ -518,6 +518,38 @@ describe("useWorkspacePermission", () => {
     expect(denied.result.current.canManageServiceCalendars()).toBe(false);
   });
 
+  it("grants canManageSlaPolicies only from manageSlaPolicies, never from calendars", async () => {
+    capabilitiesGet.mockResolvedValue({
+      ok: true,
+      json: async () => fullCapabilityMap({ manageServiceCalendars: true }),
+    });
+    const calendarsOnly = renderHook(() => useWorkspacePermission(), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() =>
+      expect(calendarsOnly.result.current.canManageServiceCalendars()).toBe(
+        true,
+      ),
+    );
+    expect(calendarsOnly.result.current.canManageSlaPolicies()).toBe(false);
+
+    capabilitiesGet.mockResolvedValue({
+      ok: true,
+      json: async () =>
+        fullCapabilityMap({
+          manageSlaPolicies: true,
+          manageServiceCalendars: false,
+        }),
+    });
+    const allowed = renderHook(() => useWorkspacePermission("workspace-2"), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() =>
+      expect(allowed.result.current.canManageSlaPolicies()).toBe(true),
+    );
+    expect(allowed.result.current.canManageServiceCalendars()).toBe(false);
+  });
+
   it("uses only the explicit canonical intake capability for queue management", async () => {
     capabilitiesGet.mockResolvedValue({
       ok: true,

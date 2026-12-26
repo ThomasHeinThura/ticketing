@@ -46,6 +46,7 @@ const base = {
   manageTeam: false,
   removeMembers: false,
   manageServiceCalendars: false,
+  manageSlaPolicies: false,
 };
 
 async function load(overrides: Record<string, boolean>) {

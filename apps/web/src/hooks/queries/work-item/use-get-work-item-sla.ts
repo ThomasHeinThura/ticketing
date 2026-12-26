@@ -11,6 +11,8 @@ export default function useGetWorkItemSla(key: string | undefined) {
     // 404 is `feature.sla` off (or no reach): settled, not retried or polled.
     retry: (attempt, error) =>
       !(error instanceof HttpError && error.status === 404) && attempt < 2,
+    // Applying SLA policies invalidates a panel that is closed; reopening it must not show the old clocks.
+    refetchOnMount: (query) => query.state.isInvalidated,
     refetchInterval: (query) =>
       query.state.error instanceof HttpError && query.state.error.status === 404
         ? false

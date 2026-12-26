@@ -26,6 +26,7 @@ vi.mock("@/lib/format", () => ({
 import { ReportDrillDialog } from "./report-drill";
 import { ReportTable } from "./report-table";
 import {
+  markDrillHandle,
   ReportContextLine,
   ReportEmpty,
   ReportMetrics,
@@ -537,5 +538,313 @@ describe("drill-down (RP-12)", () => {
       />,
     );
     expect(screen.getByText("reports:drill.empty")).toBeTruthy();
+  });
+});
+
+describe("drill from headline figures and chart marks", () => {
+  const count = (key: string, value: number) => ({
+    key,
+    label: key,
+    unit: "count" as const,
+    value,
+    n: value,
+    needed: 0,
+  });
+
+  it("opens the live SLA figures that have items", () => {
+    const onDrill = vi.fn();
+    render(
+      <ReportMetrics
+        empty={false}
+        reportKey="sla_attainment"
+        onDrill={onDrill}
+        metrics={[
+          count("met", 4),
+          count("on_track", 3),
+          count("at_risk", 2),
+          count("breached", 0),
+          count("unassigned_sla", 1),
+        ]}
+      />,
+    );
+    // Not "met" (no live list) and not the zero.
+    const buttons = screen.getAllByRole("button", {
+      name: "reports:detail.drillMetric",
+    });
+    expect(buttons).toHaveLength(3);
+    for (const button of buttons) fireEvent.click(button);
+    expect(onDrill.mock.calls).toEqual([
+      ["live:on_track"],
+      ["live:at_risk"],
+      ["live:unassigned_sla"],
+    ]);
+  });
+
+  it("opens the raised figure of throughput, and nothing without a drill", () => {
+    const onDrill = vi.fn();
+    const metrics = [count("completed", 5), count("raised", 7)];
+    const { rerender } = render(
+      <ReportMetrics
+        empty={false}
+        reportKey="throughput"
+        onDrill={onDrill}
+        metrics={metrics}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "reports:detail.drillMetric" }),
+    );
+    expect(onDrill).toHaveBeenCalledWith("raised");
+    rerender(
+      <ReportMetrics empty={false} reportKey="throughput" metrics={metrics} />,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows the breakdown table under the chart, and the table alone on the table view", () => {
+    const onViewChange = vi.fn();
+    const { rerender, container } = render(
+      <ReportVisual
+        report={report()}
+        view="chart"
+        onViewChange={onViewChange}
+      />,
+    );
+    expect(container.querySelector('svg[role="img"]')).not.toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "reports:detail.breakdown" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("table")).toBeTruthy();
+    rerender(
+      <ReportVisual
+        report={report()}
+        view="table"
+        onViewChange={onViewChange}
+      />,
+    );
+    expect(container.querySelector('svg[role="img"]')).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "reports:detail.breakdown" }),
+    ).toBeNull();
+    expect(screen.getByRole("table")).toBeTruthy();
+  });
+
+  it("maps a throughput mark to its series and week", () => {
+    const onDrill = vi.fn();
+    const { container } = render(
+      <ReportVisual
+        view="chart"
+        onDrill={onDrill}
+        report={report({
+          key: "throughput",
+          chart: {
+            type: "bar",
+            unit: "count",
+            categories: ["2026-10-12", "2026-10-19"],
+            series: [
+              { key: "completed", label: "Completed", values: [2, 3] },
+              { key: "raised", label: "Raised", values: [4, 5] },
+            ],
+          },
+          columns: [{ key: "week", label: "Week", kind: "date" }],
+          rows: [
+            { week: "2026-10-12", _drill: "2026-10-12" },
+            { week: "2026-10-19", _drill: "2026-10-19" },
+          ],
+        })}
+      />,
+    );
+    const rects = container.querySelectorAll('svg[role="img"] rect');
+    fireEvent.click(rects[1] as SVGRectElement);
+    fireEvent.click(rects[2] as SVGRectElement);
+    expect(onDrill.mock.calls).toEqual([
+      ["completed:2026-10-19"],
+      ["raised:2026-10-12"],
+    ]);
+  });
+});
+
+describe("chart marks drill only what they draw", () => {
+  const chart = (
+    categories: string[],
+    keys: string[],
+    type: "bar" | "line" = "bar",
+  ): ReportEnvelope["chart"] => ({
+    type,
+    unit: "count",
+    categories,
+    series: keys.map((key) => ({
+      key,
+      label: key,
+      values: categories.map(() => 2),
+    })),
+  });
+  const rows = (first: string, names: string[]) =>
+    names.map((name) => ({ [first]: name, _drill: `id-${name}` }));
+  const columns = (key: string) => [{ key, label: key, kind: "text" as const }];
+
+  it.each([
+    ["sla_attainment", "priority", ["urgent"], ["urgent"], ["met", "missed"]],
+    ["breach_analysis", "reason", ["Waiting"], ["Waiting"], ["breaches"]],
+    ["customer_performance", "customer", ["Acme"], ["Acme"], ["raised"]],
+    ["sla_trend", "week", ["2026-10-12"], ["2026-10-12"], ["attainment"]],
+    ["custom", "group", ["High"], ["High"], ["value"]],
+    ["work_mix", "type", ["Bug"], ["Bug"], ["high", "low"]],
+    ["flow", "state", ["Open"], ["Open"], ["w1", "m1", "over"]],
+    [
+      "customer_volume_trend",
+      "customer",
+      ["Northwind"],
+      ["2026-10-12"],
+      ["org-1", "org-2"],
+    ],
+    // One customer named like a week: its row matches the category, and still must not drill.
+    [
+      "customer_volume_trend",
+      "week",
+      ["2026-10-12"],
+      ["2026-10-12"],
+      ["org-1"],
+    ],
+    ["portfolio_health", "project", ["Help desk"], ["red"], ["projects"]],
+  ])(
+    "leaves %s marks without a pointer or a drill",
+    (key, first, names, categories, keys) => {
+      const onDrill = vi.fn();
+      const { container } = render(
+        <ReportVisual
+          view="chart"
+          onDrill={onDrill}
+          report={report({
+            key,
+            chart: chart(
+              categories,
+              keys,
+              key === "customer_volume_trend" ? "line" : "bar",
+            ),
+            columns: columns(first),
+            rows: rows(first, names),
+          })}
+        />,
+      );
+      const marks = container.querySelectorAll(
+        'svg[role="img"] rect, svg[role="img"] circle',
+      );
+      expect(marks.length).toBeGreaterThan(0);
+      for (const mark of marks) {
+        fireEvent.click(mark);
+        expect(mark.getAttribute("class")).not.toContain("cursor-pointer");
+      }
+      expect(onDrill).not.toHaveBeenCalled();
+    },
+  );
+
+  it("drills the workload open bar by assignee, never the overdue bar", () => {
+    const onDrill = vi.fn();
+    const { container } = render(
+      <ReportVisual
+        view="chart"
+        onDrill={onDrill}
+        report={report({
+          key: "workload",
+          chart: chart(["Ada"], ["open", "overdue"]),
+          columns: columns("assignee"),
+          rows: rows("assignee", ["Ada"]),
+        })}
+      />,
+    );
+    const marks = container.querySelectorAll('svg[role="img"] rect');
+    expect(marks).toHaveLength(2);
+    expect(marks[0]?.getAttribute("class")).toContain("cursor-pointer");
+    expect(marks[1]?.getAttribute("class")).not.toContain("cursor-pointer");
+    for (const mark of marks) fireEvent.click(mark);
+    expect(onDrill.mock.calls).toEqual([["id-Ada"]]);
+  });
+
+  it.each([
+    ["cycle_time", "bucket", "items"],
+    ["stale_work", "assignee", "stale"],
+  ])("drills %s marks with their own row's handle", (key, first, series) => {
+    const onDrill = vi.fn();
+    const { container } = render(
+      <ReportVisual
+        view="chart"
+        onDrill={onDrill}
+        report={report({
+          key,
+          chart: chart(["a", "b"], [series]),
+          columns: columns(first),
+          rows: rows(first, ["a", "b"]),
+        })}
+      />,
+    );
+    const marks = container.querySelectorAll('svg[role="img"] rect');
+    expect(marks[1]?.getAttribute("class")).toContain("cursor-pointer");
+    fireEvent.click(marks[1] as SVGRectElement);
+    expect(onDrill.mock.calls).toEqual([["id-b"]]);
+  });
+
+  it("drills a single-series mark with its own row's handle, and refuses a mismatch", () => {
+    const onDrill = vi.fn();
+    const ageing = report({
+      key: "ageing",
+      chart: chart(["< 1 day", "1-3 days"], ["open"]),
+      columns: columns("bucket"),
+      rows: rows("bucket", ["< 1 day", "1-3 days"]),
+    });
+    const { container } = render(
+      <ReportVisual view="chart" onDrill={onDrill} report={ageing} />,
+    );
+    const marks = container.querySelectorAll('svg[role="img"] rect');
+    expect(marks[1]?.getAttribute("class")).toContain("cursor-pointer");
+    fireEvent.click(marks[1] as SVGRectElement);
+    expect(onDrill.mock.calls).toEqual([["id-1-3 days"]]);
+    const reversed = { ...ageing, rows: [...ageing.rows].reverse() };
+    expect(markDrillHandle(reversed, 0, "open")).toBeNull();
+    expect(markDrillHandle({ ...ageing, drill: false }, 0, "open")).toBeNull();
+    expect(markDrillHandle({ ...ageing, chart: null }, 0, "open")).toBeNull();
+  });
+
+  it("opens each throughput week's completed and raised items from named buttons", () => {
+    const onDrill = vi.fn();
+    render(
+      <ReportVisual
+        view="table"
+        onDrill={onDrill}
+        report={report({
+          key: "throughput",
+          columns: [{ key: "week", label: "Week", kind: "date" }],
+          rows: [
+            { week: "2026-10-12", _drill: "2026-10-12" },
+            { week: "2026-10-19", _drill: "2026-10-19" },
+          ],
+        })}
+      />,
+    );
+    const completed = screen.getAllByRole("button", {
+      name: "reports:drill.openCompletedFor",
+    });
+    const raised = screen.getAllByRole("button", {
+      name: "reports:drill.openRaisedFor",
+    });
+    expect(completed.map((button) => button.textContent)).toEqual([
+      "reports:drill.openCompleted",
+      "reports:drill.openCompleted",
+    ]);
+    expect(raised).toHaveLength(2);
+    expect(
+      screen.queryByRole("button", { name: "reports:drill.open" }),
+    ).toBeNull();
+    for (const button of [...completed, ...raised]) {
+      expect(button.tagName).toBe("BUTTON");
+      expect(button).not.toHaveAttribute("tabindex", "-1");
+      fireEvent.click(button);
+    }
+    expect(onDrill.mock.calls).toEqual([
+      ["completed:2026-10-12"],
+      ["completed:2026-10-19"],
+      ["raised:2026-10-12"],
+      ["raised:2026-10-19"],
+    ]);
   });
 });

@@ -42,6 +42,7 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
     canManageWorkspaceSettings: () => false,
     canCreateSavedViews: () => false,
+    canManageSlaPolicies: () => false,
   }),
 }));
 vi.mock("@/components/reports/reports-feature-gate", () => ({
