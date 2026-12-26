@@ -41,7 +41,7 @@ export function availableVisibilities({
  * Visibility and, for a team view, the team audience. Private is the default and sharing is a
  * deliberate act (`SV-16`): a team or workspace choice is offered only to a caller holding the
  * capability that creates it, and a team audience needs one of the caller's own teams.
- * Team-lead editing and ownership transfer are held for a later release and are not offered.
+ * `disabled` shows the stored audience to a team lead, who may not change it (`SV-17`).
  */
 export function SavedViewAudienceFields({
   visibility,
@@ -74,6 +74,10 @@ export function SavedViewAudienceFields({
     canManageSettings,
     current: currentVisibility,
   });
+  // A locked team audience the caller cannot list by name is left out, never shown as an id.
+  const showTeam =
+    visibility === "team" &&
+    (!disabled || teams.data?.some((team) => team.id === teamId));
   return (
     <>
       <div className="grid gap-1 text-sm">
@@ -106,7 +110,7 @@ export function SavedViewAudienceFields({
           </SelectPopup>
         </Select>
       </div>
-      {visibility === "team" ? (
+      {showTeam ? (
         <div className="grid gap-1 text-sm">
           <span>{t("team.label")}</span>
           <Select

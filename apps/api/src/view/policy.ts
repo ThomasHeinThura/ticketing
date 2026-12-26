@@ -24,6 +24,10 @@ import type { PolicyMap } from "@taskdesk/permissions";
  * why `saved_view.created_by` references `person.id`, not `user.id` (see that column's own
  * schema.ts comment).
  *
+ * `PATCH` also admits a lead of the team the view is shared with (SV-17, TM-3), enforced in the
+ * handler like TM-3 roster edits because the closed `orOwner` vocabulary has no `row.is_lead`.
+ * `DELETE` has no such branch.
+ *
  * `POST /api/views` declares `saved_view:create`; PATCH/DELETE use the documented
  * manager-or-owner policy. After body validation, the PATCH controller
  * add `saved_view:share` when the requested operation publishes a team view or changes its

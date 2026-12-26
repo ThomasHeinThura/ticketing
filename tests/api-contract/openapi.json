@@ -9170,6 +9170,9 @@
             "type": "string"
           },
           "query": {},
+          "canEdit": {
+            "type": "boolean"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -72332,7 +72335,7 @@
           "Views"
         ],
         "summary": "Update saved view",
-        "description": "A caller with workspace:manage_settings, or the owner with saved_view:create, may edit a view. Changing a view's team audience additionally requires saved_view:share and membership in the target team. Paired intake queue views must be edited through their queue.",
+        "description": "A caller with workspace:manage_settings, or the owner with saved_view:create, may edit a view. A lead of the team a view is shared with may edit its name, layout and query in a browser session with saved_view:create, but not its audience. Changing a view's team audience additionally requires saved_view:share and membership in the target team. Paired intake queue views must be edited through their queue.",
         "parameters": [
           {
             "schema": {
@@ -72459,7 +72462,7 @@
             "description": "Missing or invalid credentials"
           },
           "403": {
-            "description": "Missing workspace:manage_settings and not the owner with saved_view:create, saved_view:share permission / membership in the target team",
+            "description": "Missing workspace:manage_settings and not the owner with saved_view:create or a lead of the shared team, a team lead changing the audience, or missing saved_view:share permission / membership in the target team",
             "content": {
               "text/plain": {
                 "schema": {

@@ -37,6 +37,7 @@ import {
 } from "@/hooks/queries/report";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useGetActiveWorkspaceUser } from "@/hooks/queries/workspace-users/use-active-workspace-user";
+import { useOwnPersonId } from "@/hooks/use-own-person-id";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import type { ReportBuilderSearch } from "@/lib/report-search";
 import { routes } from "@/lib/routes";
@@ -83,12 +84,14 @@ function Pick({
   value,
   options,
   onChange,
+  disabled,
 }: {
   id: string;
   label: string;
   value: string;
   options: Array<{ value: string; label: string }>;
   onChange: (value: string) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -99,6 +102,7 @@ function Pick({
         options={options}
         className="w-52"
         onChange={onChange}
+        disabled={disabled}
       />
     </div>
   );
@@ -148,9 +152,6 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
     permissions.isRefetchingPermissions ||
     permissions.isPermissionError ||
     permissions.permissionFetchStatus === "paused";
-  const canSave = member !== null && permissions.canCreateSavedViews();
-  const canShare = permissions.canShareSavedViews();
-  const canShareWorkspace = permissions.canManageWorkspaceSettings();
   const [name, setName] = useState("");
   const [entity, setEntity] = useState<Entity>("work_item");
   const [groupBy, setGroupBy] = useState("priority");
@@ -166,11 +167,27 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
     queryFn: () => getSavedView(search.view ?? ""),
     enabled: Boolean(search.view),
   });
+  const editing = Boolean(search.view);
+  const sameWorkspace = !editing || existing.data?.workspaceId === workspaceId;
+  const canSave = editing
+    ? existing.isSuccess && existing.data?.canEdit === true
+    : member !== null && permissions.canCreateSavedViews();
+  const canShare = sameWorkspace && permissions.canShareSavedViews();
+  const canShareWorkspace =
+    sameWorkspace && permissions.canManageWorkspaceSettings();
   const teams = useQuery({
     queryKey: savedViewKeys.teamAudiences(workspaceId, user?.id),
     queryFn: () => getShareableViewTeams(workspaceId),
     enabled: Boolean(workspaceId) && canShare && visibility === "team",
   });
+
+  const identity = useOwnPersonId(Boolean(existing.data) && !canShareWorkspace);
+  // SV-17: only the owner or a workspace manager may change a saved view's audience.
+  const audienceLocked =
+    editing &&
+    (!sameWorkspace ||
+      (!canShareWorkspace &&
+        (identity.isError || identity.data !== existing.data?.createdBy)));
 
   // A saved report opens with its own definition, once.
   const loadedId = existing.data?.id;
@@ -245,15 +262,26 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
     mutationFn: async () => {
       const shared =
         visibility === "team" && teamId ? { sharedWithTeamId: teamId } : {};
-      if (search.view && existing.data)
+      if (search.view) {
+        if (
+          !sameWorkspace ||
+          !existing.isSuccess ||
+          existing.data?.canEdit !== true
+        )
+          throw new Error(t("savedViews:loadError"));
         return updateSavedView({
           id: search.view,
           name: name.trim(),
-          visibility,
-          sharedWithTeamId: visibility === "team" ? teamId : null,
+          ...(audienceLocked
+            ? {}
+            : {
+                visibility,
+                sharedWithTeamId: visibility === "team" ? teamId : null,
+              }),
           layout: "chart",
           query,
         });
+      }
       return createSavedView({
         workspaceId,
         name: name.trim(),
@@ -493,13 +521,18 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
             onClose={() => setDrilling(null)}
           />
         ) : null}
-        {isMemberError || permissions.isPermissionError ? (
+        {editing && existing.isError ? (
+          <Alert variant="error" data-testid="report-builder-load-error">
+            <AlertDescription>{t("savedViews:loadError")}</AlertDescription>
+          </Alert>
+        ) : isMemberError || permissions.isPermissionError ? (
           <Alert variant="error" data-testid="report-builder-permission-error">
             <AlertDescription>
               {t("reports:errors.failed.description")}
             </AlertDescription>
           </Alert>
-        ) : isResolvingPermissions ? null : canSave ? (
+        ) : isResolvingPermissions ||
+          (editing && !existing.isSuccess) ? null : canSave ? (
           <Card>
             <CardContent className="flex flex-wrap items-end gap-4 p-4">
               <Pick
@@ -507,13 +540,16 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                 label={t("reports:builder.visibility")}
                 value={visibility}
                 options={visibilityOptions}
+                disabled={audienceLocked}
                 onChange={(next) =>
                   setVisibility(
                     next === "team" || next === "workspace" ? next : "private",
                   )
                 }
               />
-              {visibility === "team" ? (
+              {visibility === "team" &&
+              (!audienceLocked ||
+                teams.data?.some((team) => team.id === teamId)) ? (
                 <Pick
                   id="builder-team"
                   label={t("reports:builder.team")}
@@ -523,11 +559,13 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                     label: team.name,
                   }))}
                   onChange={setTeamId}
+                  disabled={audienceLocked}
                 />
               ) : null}
               <Button
                 disabled={
                   save.isPending ||
+                  !sameWorkspace ||
                   !name.trim() ||
                   !workspace ||
                   (visibility === "team" && !teamId)
@@ -543,6 +581,27 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
                 <Alert variant="error" className="w-full">
                   <AlertDescription>{save.error.message}</AlertDescription>
                 </Alert>
+              ) : null}
+              {identity.isError && audienceLocked ? (
+                <Alert
+                  variant="error"
+                  className="w-full"
+                  data-testid="report-builder-identity-error"
+                >
+                  <AlertDescription>
+                    {t("reports:builder.visibility")}:{" "}
+                    {t("settings:accessDenied.loadErrorDescription")}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+              {!sameWorkspace ? (
+                <p
+                  role="status"
+                  className="w-full text-sm"
+                  data-testid="report-builder-workspace-mismatch"
+                >
+                  {t("navigation:workspaceSwitcher.selectWorkspace")}
+                </p>
               ) : null}
             </CardContent>
           </Card>
