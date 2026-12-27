@@ -16,10 +16,10 @@
 		"@taskdesk/typescript-config": "workspace:*",
 		"@types/react": "^19.3.4",
 		"@types/react-dom": "^19.3.0",
-		"hono": "^5.0.3",
-		"react": "^19.2.8",
-		"typescript": "^7.0.2",
-		"vite": "^8.4.4",
+		"hono": "^5.0.5",
+		"react": "^19.3.1",
+		"typescript": "^7.1.2",
+		"vite": "^8.4.6",
 		"vitest": "^4.1.12"
 	}
 }
