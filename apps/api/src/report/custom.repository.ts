@@ -50,9 +50,7 @@ export const CUSTOM_FILTER_KEYS = [
 export type CustomQuery = z.infer<typeof customQuerySchema>;
 
 export type CustomProblem =
-  | "unsupported_filter"
-  | "unsupported_group"
-  | "unsupported_aggregate";
+  "unsupported_filter" | "unsupported_group" | "unsupported_aggregate";
 
 const ITEM_GROUPS = [
   "project",

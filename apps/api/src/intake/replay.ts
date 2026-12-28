@@ -51,8 +51,7 @@ export type DuplicateSubmissionReplayReceipt = z.infer<
   typeof replayedDuplicateSubmission
 >;
 type SubmissionReplayReceipt =
-  | AcceptedSubmissionReplayReceipt
-  | DuplicateSubmissionReplayReceipt;
+  AcceptedSubmissionReplayReceipt | DuplicateSubmissionReplayReceipt;
 
 export function unavailableIntakeReplay(): never {
   throw new HTTPException(409, {

@@ -7,10 +7,7 @@ import type { WorkItemPriority, WorkItemRow } from "@/types/work-item";
 
 /** `VW-13`: non-state board columns. `cf.<key>` is a live custom-field key. */
 export type WorkItemBoardGroupField =
-  | "assignee"
-  | "priority"
-  | "label"
-  | `cf.${string}`;
+  "assignee" | "priority" | "label" | `cf.${string}`;
 
 export type CustomFieldGroupDefinition = {
   key: string;
@@ -33,11 +30,7 @@ export type CustomFieldGroupPerson = {
 export type LabelGroupDefinition = { id: string; name: string; color: string };
 
 export type CustomFieldGroupValue =
-  | string
-  | number
-  | boolean
-  | { amount: number; currency: string }
-  | null;
+  string | number | boolean | { amount: number; currency: string } | null;
 
 export type WorkItemBoardGroup = {
   /** Prefixed so a group droppable can never collide with a state or work-item id. */

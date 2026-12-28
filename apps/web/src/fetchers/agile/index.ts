@@ -10,12 +10,7 @@ export type EstimateSystem = "points" | "categories" | "time";
 export type IncompletePolicy = "next_cycle" | "backlog" | "leave";
 export type CycleStatus = "upcoming" | "active" | "completed";
 export type ModuleState =
-  | "backlog"
-  | "planned"
-  | "in_progress"
-  | "paused"
-  | "completed"
-  | "cancelled";
+  "backlog" | "planned" | "in_progress" | "paused" | "completed" | "cancelled";
 
 export const MODULE_STATES: readonly ModuleState[] = [
   "backlog",

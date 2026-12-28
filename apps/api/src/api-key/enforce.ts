@@ -32,8 +32,7 @@ export type KeyRequestFacts = {
 };
 
 export type KeyRequestDecision =
-  | { ok: true }
-  | { ok: false; status: 401 | 403 | 404; message: string };
+  { ok: true } | { ok: false; status: 401 | 403 | 404; message: string };
 
 export function evaluateKeyRequest(facts: KeyRequestFacts): KeyRequestDecision {
   if (facts.key.disabledAt)

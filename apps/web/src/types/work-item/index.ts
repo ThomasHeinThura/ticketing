@@ -76,12 +76,7 @@ export type { WorkItemPriority } from "./validation";
  * untrustworthy as one with no trailing number at all.
  */
 export type WorkItemField =
-  | "key"
-  | "title"
-  | "priority"
-  | "dueDate"
-  | "stateName"
-  | "assigneeName";
+  "key" | "title" | "priority" | "dueDate" | "stateName" | "assigneeName";
 
 export type WorkItemRow = WorkItem & {
   unavailableFields: WorkItemField[];

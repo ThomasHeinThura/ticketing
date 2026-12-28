@@ -109,8 +109,7 @@ function parseRank(value: string): number | null | "invalid" {
 }
 
 type Validation<T> =
-  | { ok: true; body: T }
-  | { ok: false; errors: ConnectionFieldError[] };
+  { ok: true; body: T } | { ok: false; errors: ConnectionFieldError[] };
 
 function validateCommon(draft: ConnectionDraft, agent: boolean) {
   const errors: ConnectionFieldError[] = [];

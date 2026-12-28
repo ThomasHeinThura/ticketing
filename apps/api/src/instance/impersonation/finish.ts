@@ -7,10 +7,7 @@ import { notifyCurrentInstanceAdminsOfAuditFailure } from "../observability/audi
 import { recordAuditWriteFailure } from "../observability/runtime";
 
 export type ImpersonationEndReason =
-  | "exit"
-  | "cap"
-  | "impersonator_suspended"
-  | "impersonator_ineligible";
+  "exit" | "cap" | "impersonator_suspended" | "impersonator_ineligible";
 
 type StartedRow = {
   startedAt: string;

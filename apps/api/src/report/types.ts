@@ -29,12 +29,7 @@ export type Column = {
 };
 
 export type MetricUnit =
-  | "percent"
-  | "count"
-  | "hours"
-  | "days"
-  | "score"
-  | "money";
+  "percent" | "count" | "hours" | "days" | "score" | "money";
 
 export type Metric = {
   key: string;

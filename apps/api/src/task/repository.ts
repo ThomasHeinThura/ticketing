@@ -426,12 +426,7 @@ export type TaskListFilters = {
 };
 
 export type TaskListSort =
-  | "createdAt"
-  | "priority"
-  | "dueDate"
-  | "position"
-  | "title"
-  | "number";
+  "createdAt" | "priority" | "dueDate" | "position" | "title" | "number";
 
 const priorityCaseExpr = sql<number>`CASE
   WHEN ${taskTable.priority} = 'urgent' THEN 4

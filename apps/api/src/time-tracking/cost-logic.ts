@@ -12,10 +12,7 @@ export function costEntryAmountMinor(units: number, rateMinor: number): number {
 }
 
 export type CommittedUnknownReason =
-  | "unscheduled"
-  | "nonTime"
-  | "unassigned"
-  | "unrated";
+  "unscheduled" | "nonTime" | "unassigned" | "unrated";
 
 export type CommittedForecastTask = {
   /** The stored calendar date; null tasks cannot be assigned to any budget period. */

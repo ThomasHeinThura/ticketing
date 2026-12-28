@@ -49,9 +49,7 @@ export const SOFT_DELETE_PURGE_TIME_BUDGET_MS = 3 * 60 * 1000;
 export const SOFT_DELETE_PURGE_MAX_ROWS = 2000;
 
 export type SoftDeleteRowResult =
-  | "purged"
-  | "awaiting_attachments"
-  | "no_longer_eligible";
+  "purged" | "awaiting_attachments" | "no_longer_eligible";
 
 export type SoftDeletePurgeOutcome = {
   projectsPurged: number;

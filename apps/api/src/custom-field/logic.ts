@@ -73,8 +73,7 @@ export function isValueSet(value: unknown): boolean {
 }
 
 export type ValueResult =
-  | { ok: true; value: unknown }
-  | { ok: false; message: string };
+  { ok: true; value: unknown } | { ok: false; message: string };
 
 const fail = (message: string): ValueResult => ({ ok: false, message });
 

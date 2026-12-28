@@ -107,11 +107,7 @@ export type IssueFlavor = {
 };
 
 type RelationKind =
-  | "relates"
-  | "blocks"
-  | "duplicates"
-  | "precedes"
-  | "requires";
+  "relates" | "blocks" | "duplicates" | "precedes" | "requires";
 /** Jira link type name (lower case) to the relation each side of the link holds; `skip` is the mirror. */
 const JIRA_LINK_TYPES: Record<
   string,

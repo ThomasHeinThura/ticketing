@@ -340,7 +340,7 @@ test("God Mode users directory supports filters and audited account actions", as
     .click();
   await expiryPicker
     .getByRole("button", {
-      name: new RegExp(`${expiry.month} 1st, ${expiry.year}`),
+      name: new RegExp(`${expiry.month} 1, ${expiry.year}`),
     })
     .click();
   await expiryPicker.getByRole("combobox", { name: "Hour" }).click();

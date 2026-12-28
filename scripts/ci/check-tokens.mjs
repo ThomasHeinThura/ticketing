@@ -51,9 +51,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import * as ts from "typescript/unstable/ast";
-import { API } from "typescript/unstable/sync";
+import * as ts from "typescript/ast";
+import { API } from "typescript/sync";
 import {
+  createRepoSnapshot,
   finish,
   readText,
   rel,
@@ -351,7 +352,7 @@ function densityProbeFailures() {
   writeFileSync(callsitePath, callsiteSource);
   const parser = new API({ cwd: directory });
   try {
-    const snapshot = parser.updateSnapshot({
+    const snapshot = parser.createSnapshot({
       openFiles: [
         negativePath,
         positivePath,
@@ -898,7 +899,9 @@ async function main() {
   const parsedDensityPaths = [...densityPaths, ...densityCallsitePaths];
   const parser = new API({ cwd: repoRoot });
   try {
-    const snapshot = parser.updateSnapshot({ openFiles: parsedDensityPaths });
+    const snapshot = createRepoSnapshot(parser, repoRoot, {
+      openFiles: parsedDensityPaths,
+    });
     try {
       for (const absolute of densityPaths) {
         const relative = rel(absolute);

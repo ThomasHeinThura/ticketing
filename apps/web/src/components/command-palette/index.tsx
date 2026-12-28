@@ -98,11 +98,7 @@ type PaletteGroup = {
 };
 
 export type CommandPaletteIntent =
-  | "search"
-  | "projects"
-  | "create-project"
-  | "create-task"
-  | "create-workspace";
+  "search" | "projects" | "create-project" | "create-task" | "create-workspace";
 export type CommandPaletteRequest = {
   id: number;
   intent: CommandPaletteIntent;

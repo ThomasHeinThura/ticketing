@@ -114,8 +114,8 @@ licence risk that has to be removed rather than documented.
 | --- | --- | --- | --- |
 | `ws` | 8.23.4 | MIT | WebSocket server owned directly by `apps/api` |
 | `@types/ws` | 8.18.2 | MIT | Development-only TypeScript declarations for `ws` |
-| `@hono/node-server` | 2.1.13 | MIT | Existing runtime dependency; 13 Nov security patches for request paths and WebSocket upgrades |
-| `hono` | 5.0.3 | MIT | Existing runtime dependency, upgraded to 5.x for GHSA-4g8q-x826-x59j, GHSA-j3r2-rrfw-mq2r, the serveStatic `..` check and `__proto__` param rejection; licence unchanged (MIT) |
+| `@hono/node-server` | 2.2.0 | MIT | Existing runtime dependency; 13 Nov security patches for request paths and WebSocket upgrades |
+| `hono` | 5.0.5 | MIT | Existing runtime dependency, upgraded to 5.x for GHSA-4g8q-x826-x59j, GHSA-j3r2-rrfw-mq2r, the serveStatic `..` check and `__proto__` param rejection; licence unchanged (MIT) |
 
 The incompatible `@hono/node-ws` package is removed. Existing transitive `ip-address` and
 `fast-uri` floors are also raised for production advisory fixes; their verified licenses
@@ -155,7 +155,7 @@ Mermaid is upgraded to **13.0.0** (MIT, unchanged; <https://github.com/mermaid-j
 
 ## PDF rendering dependency
 
-`pdfjs-dist` 6.4.299 is Mozilla’s PDF.js, distributed under Apache-2.0 (<https://github.com/mozilla/pdf.js>). Thomas approved this exact version on 25 October 2026 for lazy sandboxed rendering inside the existing Kaneo attachment dialog. No third-party viewer interface is copied. The dependency’s license is reproduced below and ships with this notice. Exact resolved dependencies remain in `pnpm-lock.yaml`.
+`pdfjs-dist` 6.5.438 is Mozilla’s PDF.js, distributed under Apache-2.0 (<https://github.com/mozilla/pdf.js>). Thomas approved the dependency at 6.4.299 on 25 October 2026 (6.5.438 came with the v2.2.0 dependency update) for lazy sandboxed rendering inside the existing Kaneo attachment dialog. No third-party viewer interface is copied. The dependency’s license is reproduced below and ships with this notice. Exact resolved dependencies remain in `pnpm-lock.yaml`.
 
 ### PDF.js Apache-2.0 license
 

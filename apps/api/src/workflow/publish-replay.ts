@@ -140,10 +140,12 @@ export function publishedWorkflowRowsMatch(input: {
  * re-run because a valid first publication does not become invalid when projects later change.
  */
 export async function revalidatePublishWorkflowReplay(
-  c: Context<// The route supplies these variables; the precise Hono generic is irrelevant to the
-  // read-only revalidator, which uses only context accessors.
-  // biome-ignore lint/suspicious/noExplicitAny: Hono's route context generic is invariant in practice
-  any>,
+  c: Context<
+    // The route supplies these variables; the precise Hono generic is irrelevant to the
+    // read-only revalidator, which uses only context accessors.
+    // biome-ignore lint/suspicious/noExplicitAny: Hono's route context generic is invariant in practice
+    any
+  >,
   replay: unknown,
 ): Promise<void> {
   const params = workflowVersionParam.safeParse({

@@ -116,7 +116,7 @@ describe("calendar date field", () => {
     const onChange = vi.fn();
     render(<DateField label="Date" value="0042-07-03" onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: /^Date: / }));
-    fireEvent.click(screen.getByRole("button", { name: /July 4th, 42/ }));
+    fireEvent.click(screen.getByRole("button", { name: /July 4, 42/ }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith("0042-07-04");
   });
   it("closes an open calendar when editing is disabled", async () => {

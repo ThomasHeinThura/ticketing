@@ -177,6 +177,7 @@ function IntakeRoute() {
     (error) => error instanceof HttpError && error.status === 403,
   );
   const canManageFeatures = permissions.canManageWorkspaceSettings();
+  const statusText = `${t("status", { defaultValue: "Status" })}${state ? `: ${t(`states.${state}`, { defaultValue: state })}` : ""}`;
   const headerActions = (
     <div className="flex items-center gap-1">
       <TriageFilterMenu
@@ -186,10 +187,13 @@ function IntakeRoute() {
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="xs" aria-label={t("statusFilter")}>
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-label={`${statusText}, ${t("statusFilter")}`}
+          >
             <Filter className="size-3" />
-            {t("status", { defaultValue: "Status" })}
-            {state ? `: ${t(`states.${state}`, { defaultValue: state })}` : ""}
+            {statusText}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

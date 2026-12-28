@@ -522,9 +522,7 @@ export async function softDeletePage(
 }
 
 export type UndeleteRefusal =
-  | "not_deleted"
-  | "window_expired"
-  | "parent_deleted";
+  "not_deleted" | "window_expired" | "parent_deleted";
 
 /**
  * PG-7: restores a soft-deleted page inside its window. Delete only ever takes a page with no

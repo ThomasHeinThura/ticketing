@@ -88,12 +88,7 @@ const STAFF_DOMAIN = "uat.taskdesk.test";
 type UatSide = "staff" | "customer";
 type UatOrg = "internal" | "contoso" | "fabrikam";
 type UatWorkspaceRole =
-  | "owner"
-  | "admin"
-  | "manager"
-  | "lead"
-  | "member"
-  | "viewer";
+  "owner" | "admin" | "manager" | "lead" | "member" | "viewer";
 type UatProjectRole = "cab" | "agent" | "viewer";
 
 export type UatAccount = SeedAccount & {

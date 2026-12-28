@@ -69,12 +69,7 @@ export function rankNeighbours(
  * `invalid` is 400 (for rank: a neighbour is no longer in the same project and state).
  */
 export type WorkItemWriteFailure =
-  | "gone"
-  | "conflict"
-  | "rejected"
-  | "invalid"
-  | "forbidden"
-  | "unknown";
+  "gone" | "conflict" | "rejected" | "invalid" | "forbidden" | "unknown";
 
 export function classifyWorkItemWriteError(
   error: unknown,

@@ -41,9 +41,7 @@ export type StepUpOperation =
   | "identity_link_confirm";
 
 export type StepUpAuditAction =
-  | "auth.step_up_issued"
-  | "auth.step_up_consumed"
-  | "auth.step_up_denied";
+  "auth.step_up_issued" | "auth.step_up_consumed" | "auth.step_up_denied";
 
 type StepUpTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type AuditDatabase = typeof db | StepUpTransaction;

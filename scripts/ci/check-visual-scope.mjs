@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
-import * as ts from "typescript/unstable/ast";
-import { API } from "typescript/unstable/sync";
-import { repoRoot } from "./lib/repo.mjs";
+import * as ts from "typescript/ast";
+import { API } from "typescript/sync";
+import { createRepoSnapshot, repoRoot } from "./lib/repo.mjs";
 
 const manifestPath = "apps/web/e2e/visual-screens.json";
 const inventoryPath = "docs/screens.md";
@@ -133,7 +133,7 @@ const expectedVisualJobLines = [
   "    name: visual regression (G8)",
   "    runs-on: ubuntu-latest",
   "    container:",
-  "      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27",
+  "      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199",
   "      options: --ipc=host",
   "    timeout-minutes: 20",
   "    steps:",
@@ -2968,7 +2968,7 @@ let baseConfigSourceFile;
 let visualConfigSourceFile;
 let storybookConfigSourceFile;
 try {
-  const snapshot = parser.updateSnapshot({
+  const snapshot = createRepoSnapshot(parser, repoRoot, {
     openFiles: [
       visualSpecPath,
       storySpecPath,

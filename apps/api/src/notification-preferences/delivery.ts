@@ -483,11 +483,7 @@ export async function legacyQuietHoursDecision(
 }
 
 export type LegacyNotificationDeliveryOutcome =
-  | "delivered"
-  | "deferred"
-  | "withheld"
-  | "skipped"
-  | "retry";
+  "delivered" | "deferred" | "withheld" | "skipped" | "retry";
 
 /** Sends exactly one inherited notify.* channel for a child-backed event. */
 export async function sendLegacyNotificationChannel(input: {

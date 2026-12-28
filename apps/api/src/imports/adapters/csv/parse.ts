@@ -39,9 +39,7 @@ export type CsvFatalCode =
   | "unterminated_quote";
 
 export type CsvRowIssueCode =
-  | "field_truncated"
-  | "stray_quote"
-  | "row_column_count_mismatch";
+  "field_truncated" | "stray_quote" | "row_column_count_mismatch";
 
 export type CsvRow = {
   /** 1-based physical line the record starts on. */

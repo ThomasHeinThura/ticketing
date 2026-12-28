@@ -100,9 +100,7 @@ export function epicReportCtes(ctx: ReportContext): SQL {
 }
 
 export type EpicDrillHandle =
-  | { kind: "epic"; id: string }
-  | { kind: "none" }
-  | { kind: "unavailable" };
+  { kind: "epic"; id: string } | { kind: "none" } | { kind: "unavailable" };
 
 /** Parse opaque, bounded handles. IDs are parameters to SQL and are re-scoped on every use. */
 export function parseEpicDrillHandle(handle: string): EpicDrillHandle | null {

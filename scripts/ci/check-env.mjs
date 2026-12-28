@@ -38,7 +38,7 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { API } from "typescript/unstable/sync";
+import { API } from "typescript/sync";
 import { readConfigurationReference } from "./lib/configuration-reference.mjs";
 import {
   findEnvReadsInSourceFile,
@@ -54,6 +54,7 @@ import {
 } from "./lib/git-baseline.mjs";
 import {
   codeFilesUnder,
+  createRepoSnapshot,
   finish,
   readText,
   rel,
@@ -147,7 +148,7 @@ async function main() {
   // no hand-written lexer stayed ahead of (#342, #352, #382).
   const api = new API({ cwd: repoRoot });
   try {
-    const snapshot = api.updateSnapshot({ openFiles: files });
+    const snapshot = createRepoSnapshot(api, repoRoot, { openFiles: files });
     try {
       for (const absolute of files) {
         const file = rel(absolute);

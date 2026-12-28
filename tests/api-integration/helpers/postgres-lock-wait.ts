@@ -5,8 +5,7 @@ import db from "../../../apps/api/src/database";
 type Executor = Pick<typeof db, "execute">;
 
 export type SettledPromiseResult<T> =
-  | { status: "fulfilled"; value: T }
-  | { status: "rejected"; reason: unknown };
+  { status: "fulfilled"; value: T } | { status: "rejected"; reason: unknown };
 
 export function settlePromise<T>(
   promise: PromiseLike<T> | T,

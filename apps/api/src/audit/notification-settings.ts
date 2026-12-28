@@ -19,10 +19,7 @@ type Actor = Pick<
 >;
 export type PersonalNotificationAudit = { actor: Actor; personId: string };
 export type NotificationCategory =
-  | "delivery"
-  | "digest"
-  | "quietHours"
-  | "workspaceRule";
+  "delivery" | "digest" | "quietHours" | "workspaceRule";
 
 export async function staffNotificationAuditContext(
   c: Context,

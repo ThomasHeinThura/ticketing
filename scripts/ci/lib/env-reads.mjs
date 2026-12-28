@@ -14,7 +14,7 @@
  * (H1, the same class as check-ui.mjs's own pre-#255 regex). That review's own recommendation,
  * matching this repo's established pattern for exactly this class of gate
  * (check-deps.mjs, check-ui.mjs's #255 rewrite): stop patching lexer special cases and parse
- * with a real grammar. `typescript/unstable/ast` via `typescript/unstable/sync`'s `API` is
+ * with a real grammar. `typescript/ast` via `typescript/sync`'s `API` is
  * the same real TypeScript parser the rest of the toolchain uses, so a JSX text node, a
  * comment, a string, and a regex are never ambiguous with real syntax — the class H1 named is
  * closed structurally, not by one more special case.
@@ -73,8 +73,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import * as ts from "typescript/unstable/ast";
-import { API } from "typescript/unstable/sync";
+import * as ts from "typescript/ast";
+import { API } from "typescript/sync";
 
 /** `import.meta.env` members Vite defines itself; they are not deployment configuration. */
 export const viteBuiltIns = new Set([
@@ -651,7 +651,7 @@ const OBJECT_OF = { env: "process.env", importMetaEnv: "import.meta.env" };
 /**
  * Walk a real, parsed TypeScript source file and classify every environment read in it.
  *
- * @param {import("typescript/unstable/ast").SourceFile} sourceFile
+ * @param {import("typescript/ast").SourceFile} sourceFile
  * @returns {EnvRead[]}
  */
 export function findEnvReadsInSourceFile(sourceFile) {
@@ -973,7 +973,7 @@ export function findEnvReadsInSourceFile(sourceFile) {
  *
  * @param {string} source
  * @param {boolean} jsx
- * @returns {import("typescript/unstable/ast").SourceFile}
+ * @returns {import("typescript/ast").SourceFile}
  */
 function parseAdHocSourceFile(source, jsx) {
   const dir = mkdtempSync(path.join(tmpdir(), "env-reads-scratch-"));
@@ -982,7 +982,7 @@ function parseAdHocSourceFile(source, jsx) {
     writeFileSync(file, source);
     const api = new API({ cwd: dir });
     try {
-      const snapshot = api.updateSnapshot({ openFiles: [file] });
+      const snapshot = api.createSnapshot({ openFiles: [file] });
       try {
         const project = snapshot.getDefaultProjectForFile(file);
         const sourceFile = project?.program.getSourceFile(file);

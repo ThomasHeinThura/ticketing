@@ -1,12 +1,7 @@
 import type Task from "@/types/task";
 
 export type SortField =
-  | "position"
-  | "createdAt"
-  | "priority"
-  | "dueDate"
-  | "title"
-  | "number";
+  "position" | "createdAt" | "priority" | "dueDate" | "title" | "number";
 
 export type SortDirection = "asc" | "desc";
 

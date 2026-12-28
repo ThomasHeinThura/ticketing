@@ -16,11 +16,7 @@ export const IMPORT_PLUGIN_IDS = [
 export type ImportPluginId = (typeof IMPORT_PLUGIN_IDS)[number];
 
 export type ImportRunState =
-  | "queued"
-  | "running"
-  | "paused"
-  | "completed"
-  | "failed";
+  "queued" | "running" | "paused" | "completed" | "failed";
 
 export type ImportRunLogEntry = {
   code: string;
@@ -276,11 +272,7 @@ export type ImportMapping = {
 };
 
 export type ImportEnginePhase =
-  | "created"
-  | "discovered"
-  | "dry_run_ready"
-  | "executing"
-  | "completed";
+  "created" | "discovered" | "dry_run_ready" | "executing" | "completed";
 
 export type ImportPausedReason =
   | "operator"

@@ -4,10 +4,7 @@ import { readPendingDeletion } from "@/fetchers/pending-action/read-pending-dele
 import { HttpError, readErrorDetail } from "@/lib/http-error";
 
 export type CustomerInvitationStatus =
-  | "pending"
-  | "accepted"
-  | "revoked"
-  | "expired";
+  "pending" | "accepted" | "revoked" | "expired";
 
 /** List, create and resend responses never include the accept credential; only the explicit copy-link route returns the full link (CP-23). */
 export type CustomerInvitation = {

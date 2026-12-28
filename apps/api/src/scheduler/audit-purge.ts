@@ -6,8 +6,7 @@ export const AUDIT_PURGE_JOB = "audit-purge";
 export const AUDIT_PURGE_LEASE_MS = 30 * 60 * 1000;
 
 export type AuditPurgeJobOutcome =
-  | AuditPurgeOutcome
-  | { status: "held_elsewhere"; degraded: false };
+  AuditPurgeOutcome | { status: "held_elsewhere"; degraded: false };
 
 /**
  * The registered job body: leader-locked, idempotent (a rerun finds nothing past the last

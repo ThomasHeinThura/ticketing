@@ -138,15 +138,15 @@ describe("Popover", () => {
   it("names an unlabelled popup by the trigger that opened it", async () => {
     const { baseElement } = render(
       <Popover>
-        <PopoverTrigger aria-label="Priority">High</PopoverTrigger>
+        <PopoverTrigger aria-label="Priority: High">High</PopoverTrigger>
         <PopoverPopup>
           <span>Urgent</span>
         </PopoverPopup>
       </Popover>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Priority" }));
+    fireEvent.click(screen.getByRole("button", { name: "Priority: High" }));
     const dialog = await screen.findByRole("dialog");
-    await waitFor(() => expect(dialog).toHaveAccessibleName("Priority"));
+    await waitFor(() => expect(dialog).toHaveAccessibleName("Priority: High"));
     await expectNoA11yViolations(baseElement);
   });
 
