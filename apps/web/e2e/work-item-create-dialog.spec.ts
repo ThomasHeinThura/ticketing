@@ -352,17 +352,20 @@ test("a failed form load shows an inline retry and recovers", async ({
   await page.setViewportSize({ width: 1280, height: 720 });
   await installPerformanceApiFixture(page);
 
-  let formRequestCount = 0;
+  let failFormLoad = true;
+  let failedFormRequests = 0;
+  let succeededFormRequests = 0;
   await page.route(
     (url) =>
       url.pathname.includes("create-work-item-dialog-form") &&
       url.pathname.endsWith(".js"),
     async (route) => {
-      formRequestCount += 1;
-      if (formRequestCount === 1) {
+      if (failFormLoad) {
+        failedFormRequests += 1;
         await route.abort("failed");
         return;
       }
+      succeededFormRequests += 1;
       await route.continue();
     },
   );
@@ -380,9 +383,11 @@ test("a failed form load shows an inline retry and recovers", async ({
   await expect(dialog).toBeVisible();
   const retryButton = page.getByRole("button", { name: /try again/i });
   await expect(retryButton).toBeVisible();
+  expect(failedFormRequests).toBeGreaterThanOrEqual(1);
   await page.screenshot({
     path: testInfo.outputPath("create-dialog-load-error.png"),
   });
+  failFormLoad = false;
   const pageReload = page.waitForNavigation({ waitUntil: "domcontentloaded" });
   await retryButton.click();
   await pageReload;
@@ -390,7 +395,7 @@ test("a failed form load shows an inline retry and recovers", async ({
   await page.getByTestId("create-work-item-trigger").click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByTestId("create-work-item-title")).toBeVisible();
-  expect(formRequestCount).toBe(2);
+  expect(succeededFormRequests).toBe(1);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await page.getByTestId("create-work-item-trigger").focus();
