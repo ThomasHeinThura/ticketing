@@ -100,15 +100,11 @@
  * the same restriction `check-ui.mjs`'s `parseAdHoc`/`env-reads.mjs`'s
  * `parseAdHocSourceFile` already work around for their own ad-hoc/test parsing. Reusing
  * ONE `API` instance (a real child compiler process) for the life of this module, and
- * giving it a FRESH file path on every call rather than rewriting one shared path, is not
- * an arbitrary choice: rewriting and re-`createSnapshot`-ing the SAME path was tried first
- * and reproduced real staleness — a later call could see an EARLIER call's literal ranges
- * (`createSnapshot` treats a re-opened path as already open and does not reliably reparse
- * it from the new disk content, even with a `fileChanges` hint) — so a new path is used
- * every time instead of chasing the right cache-invalidation incantation for a reused one.
- * `closeFiles` releases the previous call's file once its own data has been read, so open
- * files don't accumulate for the life of a long-running CI process scanning hundreds of
- * them one at a time. Measured: ~2ms/call once the API is warm (a fresh `API` instance per
+ * giving it a FRESH file path on every call rather than rewriting one shared path, keeps
+ * every parse cleanly isolated from previous calls' cached paths across snapshots.
+ * `rmSync` deletes the previous call's scratch file once its data has been read, so
+ * temporary files don't accumulate for the life of a long-running CI process scanning
+ * hundreds of them one at a time. Measured: ~2ms/call once the API is warm (a fresh `API` instance per
  * call, the naive alternative, costs ~40ms/call — the child-process spawn, not the parse,
  * is what dominates, which is exactly what a single shared instance amortizes away).
  *
@@ -229,12 +225,10 @@ function parseLiteralRanges(source, jsx) {
   writeFileSync(file, source);
   const snapshot = state.api.createSnapshot({
     openFiles: [file],
-    closeFiles: state.previousFile ? [state.previousFile] : undefined,
   });
-  // `closeFiles` above only releases the API's own in-memory reference; the scratch file
-  // on disk is ours to remove once the API no longer needs it (ordinary review finding,
-  // #421) — otherwise a long CI run scanning hundreds of files leaves hundreds of small
-  // leftover files until process exit's directory-wide cleanup.
+  // TypeScript 7.1's `createSnapshot` creates an independent snapshot (replacing 7.0's
+  // `updateSnapshot`), so `closeFiles` is no longer needed; remove the previous scratch
+  // file on disk so long CI runs do not accumulate temporary files until process exit.
   if (state.previousFile) {
     try {
       rmSync(state.previousFile, { force: true });

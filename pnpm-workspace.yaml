@@ -67,7 +67,7 @@ overrides:
   # ── entries #19 raises above the inherited floor, reconciled explicitly ──
   # Each existed here already; #19 set a HIGHER bound. The higher bound wins, and the
   # superseded value is recorded so the change is reviewable rather than silent.
-  '@hono/node-server': 2.2.0 # minimum fixed patch line, kept exact for the Hono upgrade.
+  '@hono/node-server': 2.2.0 # consolidated upgrade from 2.1.13 minimum fixed patch line; exact pin for Hono 5.0.5.
     # The built-in WebSocket helper is provided by 2.x;
     # removed @hono/node-ws has an incompatible peer range.
   better-auth: 1.7.32 # was 1.7.10. SECURITY PIN:

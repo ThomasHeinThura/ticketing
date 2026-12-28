@@ -47,7 +47,7 @@ Once you save here, the saved settings win. The environment values are never use
 
 For a first start with no God Mode setup, the server reads these environment variables as a fallback.
 
-- `SMTP_HOST` and `SMTP_FROM` are both required.
+- `SMTP_HOST` and `SMTP_FROM` are both required. `SMTP_FROM` must be a bare address (`no-reply@example.com`) or standard RFC 5322 display-name form (`TaskDesk <no-reply@example.com>`). Reversed forms such as `<no-reply@example.com> TaskDesk` and literal quotes such as `"no-reply@example.com"` fail on send with `EENVELOPE` in Nodemailer 11 even when a connection-only check succeeds. On environment-only installs, run a real test send (not only a connection check) as part of the upgrade preflight.
 - `SMTP_USER` and `SMTP_PASSWORD` are used only when both are set. If you set only one, it is ignored and the connection is unauthenticated.
 - `SMTP_REQUIRE_TLS` and `SMTP_IGNORE_TLS` are on only when the value is exactly `true`.
 - `SMTP_SECURE` is on unless the value is `false`.
