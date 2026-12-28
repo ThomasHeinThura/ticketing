@@ -22,10 +22,7 @@ const INVALIDATION_DEBOUNCE_MS = 150;
 const INVALIDATION_JITTER_MS = 350;
 
 export type WorkItemRealtimeStatus =
-  | "connecting"
-  | "available"
-  | "unavailable"
-  | "idle";
+  "connecting" | "available" | "unavailable" | "idle";
 
 /** The server's close for a person's connection limit (native-work-item-realtime.ts). */
 const CONNECTION_LIMIT_CLOSE_CODE = 1008;

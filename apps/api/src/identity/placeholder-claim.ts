@@ -53,8 +53,7 @@ export type VerifiedPlaceholderClaimInput = {
 };
 
 export type VerifiedPlaceholderClaimResult =
-  | { kind: "none" }
-  | { kind: "claimed"; personId: string; auditFailure?: true };
+  { kind: "none" } | { kind: "claimed"; personId: string; auditFailure?: true };
 
 /** Serialize marker creation and claims for the same normalized source address. */
 export async function lockImportPlaceholderClaimEmail(

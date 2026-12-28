@@ -15,11 +15,7 @@ import { addMember } from "./reach-world";
 export const JSON_HEADERS = { "content-type": "application/json" };
 type User = Parameters<typeof mockAuthenticatedSession>[0];
 export type StateGroup =
-  | "backlog"
-  | "unstarted"
-  | "started"
-  | "completed"
-  | "cancelled";
+  "backlog" | "unstarted" | "started" | "completed" | "cancelled";
 
 export async function setAgileFlags(
   projectId: string,

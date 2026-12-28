@@ -5,11 +5,7 @@ import { HttpError, readErrorDetail } from "@/lib/http-error";
 import type { RelationPickerType } from "@/lib/work-item-relations-search";
 
 export type CanonicalRelationType =
-  | "relates"
-  | "blocks"
-  | "duplicates"
-  | "precedes"
-  | "requires";
+  "relates" | "blocks" | "duplicates" | "precedes" | "requires";
 export type WorkItemRelation = {
   id: string;
   type: CanonicalRelationType;

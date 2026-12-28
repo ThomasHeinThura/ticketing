@@ -6,18 +6,56 @@ import {
   ChevronsUpDownIcon,
 } from "lucide-react";
 import type * as React from "react";
-import { DayPicker } from "react-day-picker";
+import { DayPicker, labelDayButton } from "react-day-picker";
 
 import { cn } from "../lib/cn";
 
 const buttonClassNames =
   "relative flex size-(--cell-size) text-base sm:text-sm items-center justify-center rounded-lg text-foreground not-in-data-selected:hover:bg-accent disabled:pointer-events-none disabled:opacity-64 [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
+function Chevron({
+  className,
+  orientation,
+  ...props
+}: {
+  className?: string;
+  orientation?: "left" | "right" | "up" | "down";
+}) {
+  if (orientation === "left") {
+    return (
+      <ChevronLeftIcon
+        className={cn(className, "rtl:rotate-180")}
+        {...props}
+        aria-hidden="true"
+      />
+    );
+  }
+
+  if (orientation === "right") {
+    return (
+      <ChevronRightIcon
+        className={cn(className, "rtl:rotate-180")}
+        {...props}
+        aria-hidden="true"
+      />
+    );
+  }
+
+  return (
+    <ChevronsUpDownIcon className={className} {...props} aria-hidden="true" />
+  );
+}
+
+// axe label-content-name-mismatch: the name must contain the visible "2", which "2nd" does not.
+const labelDayWithoutOrdinal: typeof labelDayButton = (...args) =>
+  labelDayButton(...args).replace(/(\d+)(?:st|nd|rd|th)\b/, "$1");
+
 function Calendar({
   className,
   classNames,
   showOutsideDays = true,
   components: userComponents,
+  labels,
   weekStartsOn,
   ...props
 }: React.ComponentProps<typeof DayPicker>) {
@@ -70,44 +108,7 @@ function Calendar({
     { ...defaultClassNames } as typeof defaultClassNames,
   );
 
-  const defaultComponents = {
-    Chevron: ({
-      className,
-      orientation,
-      ...props
-    }: {
-      className?: string;
-      orientation?: "left" | "right" | "up" | "down";
-    }) => {
-      if (orientation === "left") {
-        return (
-          <ChevronLeftIcon
-            className={cn(className, "rtl:rotate-180")}
-            {...props}
-            aria-hidden="true"
-          />
-        );
-      }
-
-      if (orientation === "right") {
-        return (
-          <ChevronRightIcon
-            className={cn(className, "rtl:rotate-180")}
-            {...props}
-            aria-hidden="true"
-          />
-        );
-      }
-
-      return (
-        <ChevronsUpDownIcon
-          className={className}
-          {...props}
-          aria-hidden="true"
-        />
-      );
-    },
-  };
+  const defaultComponents = { Chevron };
 
   const mergedComponents = {
     ...defaultComponents,
@@ -123,6 +124,7 @@ function Calendar({
       classNames={mergedClassNames}
       components={mergedComponents}
       data-slot="calendar"
+      labels={{ labelDayButton: labelDayWithoutOrdinal, ...labels }}
       formatters={{
         formatMonthDropdown: (date) =>
           date.toLocaleString("default", { month: "short" }),

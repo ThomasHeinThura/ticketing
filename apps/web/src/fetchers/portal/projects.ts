@@ -9,11 +9,7 @@ import {
 export type PortalProjectKind = "project" | "managed_service";
 
 export type PortalDocumentKind =
-  | "contract"
-  | "sow"
-  | "design"
-  | "handover"
-  | "other";
+  "contract" | "sow" | "design" | "handover" | "other";
 
 export type PortalProjectCounts = {
   /**

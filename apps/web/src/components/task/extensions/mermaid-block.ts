@@ -18,8 +18,7 @@ const RENDER_CACHE_LIMIT = 20;
 const mermaidPluginKey = new PluginKey("mermaid-block");
 
 type RenderState =
-  | { status: "done"; svg: string }
-  | { status: "error"; message: string };
+  { status: "done"; svg: string } | { status: "error"; message: string };
 
 type MermaidBlockOptions = {
   errorKey: string;

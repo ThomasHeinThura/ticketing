@@ -328,13 +328,10 @@ export async function isFromForcePrivateRequestType(
 }
 
 export type ActiveVersionExpectation =
-  | { kind: "assert"; value: string | null }
-  | { kind: "unasserted" };
+  { kind: "assert"; value: string | null } | { kind: "unasserted" };
 
 export type TargetStateAndWorkflowRecheck =
-  | "valid"
-  | "target_unavailable"
-  | "active_version_mismatch";
+  "valid" | "target_unavailable" | "active_version_mismatch";
 
 export async function isTargetStateAndWorkflowStillValid(
   executor: Executor,

@@ -10,8 +10,7 @@ export type SettingsHistoryTarget =
   | "workspace_features"
   | "project_features";
 export type SettingsHistoryScope =
-  | { scope: "instance" }
-  | { scope: "workspace"; workspaceId: string };
+  { scope: "instance" } | { scope: "workspace"; workspaceId: string };
 
 /** The entity type the API reports for a request: the Features selectors answer as their owner. */
 export const historyResponseType = (type: SettingsHistoryTarget) =>

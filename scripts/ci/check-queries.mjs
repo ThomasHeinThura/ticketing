@@ -9,8 +9,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import * as ts from "typescript/unstable/ast";
-import { API } from "typescript/unstable/sync";
+import * as ts from "typescript/ast";
+import { API } from "typescript/sync";
 import { finish, repoRoot, violation, walk } from "./lib/repo.mjs";
 
 const NAME = "check:queries";
@@ -102,7 +102,7 @@ function hasNamedType(type, pattern, seen = new Set(), depth = 0) {
   } catch {
     // getBaseTypes throws for non-class/interface types; the other type edges still apply.
   }
-  const target = type.getTarget?.();
+  const target = type.target ? type.getTarget() : undefined;
   return target && target.id !== type.id
     ? hasNamedType(target, pattern, seen, depth + 1)
     : false;
@@ -1164,7 +1164,7 @@ export async function runQueryOwnershipCheck({ root = repoRoot } = {}) {
   const api = new API({ cwd: root });
   let snapshot;
   try {
-    snapshot = api.updateSnapshot({
+    snapshot = api.createSnapshot({
       openProjects: [path.join(root, "apps/api/tsconfig.json")],
       openFiles: files,
     });

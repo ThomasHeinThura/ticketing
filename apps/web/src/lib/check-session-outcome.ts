@@ -1,9 +1,7 @@
 import { authClient } from "@/lib/auth-client";
 
 export type SessionCheckOutcome =
-  | "confirmed_valid"
-  | "confirmed_absent"
-  | "inconclusive";
+  "confirmed_valid" | "confirmed_absent" | "inconclusive";
 
 const SESSION_CHECK_TIMEOUT_MS = 3_000;
 

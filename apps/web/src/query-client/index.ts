@@ -37,9 +37,7 @@ let activeQueryClient: QueryClient | null = null;
 const ROTATION_WAIT_LIMIT_MS = 10_000;
 
 type SessionProbeOutcome =
-  | "confirmed_valid"
-  | "confirmed_absent"
-  | "inconclusive";
+  "confirmed_valid" | "confirmed_absent" | "inconclusive";
 
 const SESSION_PROBE_RETRY_DELAY_MS = 250;
 

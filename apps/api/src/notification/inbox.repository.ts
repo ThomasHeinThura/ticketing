@@ -136,11 +136,7 @@ const CANDIDATE_PAGE_SIZE = 100;
 /** Marker in `event_data` of a row its owner cleared while it still had unsent mail. */
 const INBOX_CLEARED_KEY = "inboxClearedAt";
 export type NotificationInboxFilter =
-  | "all"
-  | "unread"
-  | "read"
-  | "mentions"
-  | "assignments";
+  "all" | "unread" | "read" | "mentions" | "assignments";
 
 export function encodeNotificationInboxCursor(cursor: Cursor): string {
   return Buffer.from(

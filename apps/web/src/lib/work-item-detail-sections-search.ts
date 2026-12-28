@@ -1,11 +1,7 @@
 import { isWorkItemHierarchyKey } from "./work-item-hierarchy-search";
 
 export type WorkItemDetailSection =
-  | "sla"
-  | "approvals"
-  | "attachments"
-  | "time"
-  | "change";
+  "sla" | "approvals" | "attachments" | "time" | "change";
 export type WorkItemDetailSectionsSearch = {
   sections?: { itemKey: string; open: WorkItemDetailSection[] };
 };

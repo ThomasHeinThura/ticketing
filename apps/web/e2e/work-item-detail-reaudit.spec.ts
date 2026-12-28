@@ -378,7 +378,7 @@ for (const colorScheme of THEMES)
       await noRequester.evaluate(
         (element) => getComputedStyle(element).justifyContent,
       ),
-    ).toBe("flex-start");
+    ).toMatch(/^(flex|flow)-start$/); // Chromium 161 reports flex-start as flow-start
     // Its check sits at the end of the row, as in Kaneo.
     const [noneBox, checkBox] = await Promise.all([
       noRequester.boundingBox(),

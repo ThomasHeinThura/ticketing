@@ -33,10 +33,7 @@ export const CUSTOMER_INVITATION_LIMITS = {
 } as const;
 
 export type CustomerInvitationStatus =
-  | "pending"
-  | "accepted"
-  | "revoked"
-  | "expired";
+  "pending" | "accepted" | "revoked" | "expired";
 
 /**
  * The status an agent sees. The row stores `pending`, `accepted` or `canceled` (this app's one

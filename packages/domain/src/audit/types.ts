@@ -37,12 +37,7 @@
  * a `Number.isSafeInteger` check.
  */
 export type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
 /**
  * The `audit_log` columns `canonicalRowHash` hashes, in the exact order `data-model.md`

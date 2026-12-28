@@ -26,10 +26,7 @@ const GC_SUCCESS_OVERDUE_MS = 25 * 60 * 60_000;
 const MONITOR_SAMPLE_OVERDUE_MS = 3 * 60_000;
 
 export type OperatorAnomalyCheckState =
-  | "ok"
-  | "degraded"
-  | "failing"
-  | "unknown";
+  "ok" | "degraded" | "failing" | "unknown";
 
 export type OperatorAnomalyCheck = {
   key: OperatorAnomalyRule;

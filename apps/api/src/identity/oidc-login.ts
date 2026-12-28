@@ -126,10 +126,7 @@ export function identityAccountId(issuer: string, subject: string): string {
 }
 
 type OidcGrantRetirementReason =
-  | "claim_missing"
-  | "claim_removed"
-  | "claim_overage"
-  | "mapping_changed";
+  "claim_missing" | "claim_removed" | "claim_overage" | "mapping_changed";
 
 function classifyOidcGrantRetirementReason(input: {
   evidence: EntraGroupClaimEvidence;

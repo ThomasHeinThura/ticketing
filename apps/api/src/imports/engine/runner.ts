@@ -391,8 +391,7 @@ async function recheckAuthorityUnderSharedLock(runId: string) {
 }
 
 type ChunkOutcome =
-  | { kind: "stopped" }
-  | { kind: "advanced"; auditFailure: boolean };
+  { kind: "stopped" } | { kind: "advanced"; auditFailure: boolean };
 
 type PendingPublish = Record<string, unknown> & {
   createdResults?: Array<Record<string, any>>;
@@ -683,8 +682,7 @@ async function chunkTransaction(
 }
 
 type FinalizeOutcome =
-  | { kind: "completed"; auditFailure: boolean }
-  | { kind: "stopped" };
+  { kind: "completed"; auditFailure: boolean } | { kind: "stopped" };
 
 /**
  * End-of-run obligations, run once the source is exhausted and idempotent so a crash anywhere

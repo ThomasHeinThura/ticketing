@@ -27,8 +27,7 @@ import getView from "./get-view";
 type SubmissionSavedViewQuery = z.infer<typeof submissionSavedViewQuerySchema>;
 type WorkItemSavedViewQuery = ReturnType<typeof validateWorkItemSearchQuery>;
 export type ExecutableSavedViewQuery =
-  | SubmissionSavedViewQuery
-  | WorkItemSavedViewQuery;
+  SubmissionSavedViewQuery | WorkItemSavedViewQuery;
 
 function invalidQuery(): never {
   throw new HTTPException(422, {

@@ -54,8 +54,7 @@ export type IneligibilityReason = "not_on_roster" | "not_active";
  * unassigned" flag) only ever needs to say one thing.
  */
 export type EligibilityResult =
-  | { eligible: true }
-  | { eligible: false; reason: IneligibilityReason };
+  { eligible: true } | { eligible: false; reason: IneligibilityReason };
 
 /** One reason a planned assignment change is currently blocked or requires human confirmation before it is written — see `AssignmentPlan`. */
 export type AssignmentAction = "assign" | "unassign" | "noop";

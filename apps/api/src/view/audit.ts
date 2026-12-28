@@ -11,9 +11,7 @@ export type SavedViewAuditActor = {
 };
 
 export type SavedViewAuditAction =
-  | "saved_view.created"
-  | "saved_view.updated"
-  | "saved_view.pinned";
+  "saved_view.created" | "saved_view.updated" | "saved_view.pinned";
 
 export type SavedViewAuditState = {
   name: string;

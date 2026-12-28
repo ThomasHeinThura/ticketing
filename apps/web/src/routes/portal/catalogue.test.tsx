@@ -408,9 +408,7 @@ describe("portal catalogue route", () => {
     expect(view.container.querySelector('input[type="date"]')).toBeNull();
     expect(trigger).toHaveTextContent("Feb 29, 2028");
     fireEvent.click(trigger);
-    fireEvent.click(
-      screen.getByRole("button", { name: /February 28th, 2028/u }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /February 28, 2028/u }));
     await waitFor(() =>
       expect(JSON.parse(localStorage.getItem(storageKey) ?? "{}")).toEqual({
         title: "Dated request",
@@ -466,7 +464,7 @@ describe("portal catalogue route", () => {
     }).format(selected);
     fireEvent.click(
       screen.getByRole("button", {
-        name: new RegExp(dayName.replace("15,", "15th,")),
+        name: new RegExp(dayName),
       }),
     );
     expect(trigger).toHaveAttribute("aria-invalid", "false");

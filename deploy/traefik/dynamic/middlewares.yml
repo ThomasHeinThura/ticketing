@@ -11,7 +11,6 @@
 
 http:
   middlewares:
-
     # The default. `includeSubDomains` and `preload` are NOT here: both are
     # commitments about someone else's apex domain, so they are opt-in.
     security-headers:

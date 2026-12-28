@@ -14,8 +14,7 @@ import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { formatMinutes } from "@/lib/time-minutes";
 
 type Scope =
-  | { cycleId: string; moduleId?: never }
-  | { moduleId: string; cycleId?: never };
+  { cycleId: string; moduleId?: never } | { moduleId: string; cycleId?: never };
 
 /** TC-7: show persisted scope roll-up when the time API is available to this caller. */
 export function ScopeLoggedTime({

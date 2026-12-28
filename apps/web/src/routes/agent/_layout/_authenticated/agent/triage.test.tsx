@@ -679,7 +679,7 @@ describe("intake triage route", () => {
     // The open submission's modal sheet hides the page behind it from the accessibility tree.
     await screen.findByRole("dialog", { name: "Submission SUB-7" });
     const filter = screen.getByRole("button", {
-      name: "Submission status filter",
+      name: "Status: New, Submission status filter",
       hidden: true,
     });
     expect(filter).toHaveTextContent("Status: New");
@@ -714,7 +714,7 @@ describe("intake triage route", () => {
     await screen.findByRole("dialog", { name: "Submission SUB-7" });
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Submission status filter",
+        name: "Status: New, Submission status filter",
         hidden: true,
       }),
     );

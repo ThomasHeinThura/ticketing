@@ -6,8 +6,7 @@ import {
 } from "../utils/workspace-member-roles";
 
 export type CommentCreationCapability =
-  | "comment:create"
-  | "comment:create_internal";
+  "comment:create" | "comment:create_internal";
 
 /**
  * Mirrors the body-dependent comment writer check. The self-introspection map

@@ -2,12 +2,7 @@ import { z } from "../openapi";
 import { SES_SMTP_REGIONS, type SesSmtpRegion, sesSmtpSettings } from "./ses";
 
 type FormControl =
-  | "text"
-  | "email"
-  | "number"
-  | "checkbox"
-  | "switch"
-  | "password";
+  "text" | "email" | "number" | "checkbox" | "switch" | "password";
 type FormFieldMetadata = {
   labelKey: string;
   control: FormControl;

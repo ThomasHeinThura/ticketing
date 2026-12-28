@@ -3,8 +3,7 @@ import { explainFailure } from "../utils/mcp-result.js";
 import { isSafeTimestamp, isSafeToken } from "../utils/untrusted.js";
 
 export type WorkspaceAccessTarget =
-  | "workspace_member_add"
-  | "workspace_invitation";
+  "workspace_member_add" | "workspace_invitation";
 
 export type PendingWorkspaceAccessResult = {
   status: "request_recorded";

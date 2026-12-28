@@ -40,8 +40,7 @@ export function parseIdentityClaimMapping(
 }
 
 export type IdentityProfileResult =
-  | { ok: true; displayName?: string }
-  | { ok: false; reason: "invalid_mapping" };
+  { ok: true; displayName?: string } | { ok: false; reason: "invalid_mapping" };
 
 /** Map only the documented optional profile name; never synthesize it. */
 export function mapIdentityProfile(

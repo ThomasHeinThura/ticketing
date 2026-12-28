@@ -183,8 +183,7 @@ export const CONNECT_FAILURE_REASONS = [
 export type ConnectFailureReason = (typeof CONNECT_FAILURE_REASONS)[number];
 
 export type ConnectResult =
-  | { ok: true; label?: string }
-  | { ok: false; reason?: ConnectFailureReason };
+  { ok: true; label?: string } | { ok: false; reason?: ConnectFailureReason };
 
 export type DiscoveredFacet = {
   domain: MappingDomain;

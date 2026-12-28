@@ -104,11 +104,7 @@ export const ADO_PRIORITY: Record<
 > = { "1": "urgent", "2": "high", "3": "medium", "4": "low" };
 
 export type RelationType =
-  | "relates"
-  | "blocks"
-  | "duplicates"
-  | "precedes"
-  | "requires";
+  "relates" | "blocks" | "duplicates" | "precedes" | "requires";
 
 /**
  * Link `rel` to a TaskDesk relation seen from the item that carries the link. Duplicate-Forward

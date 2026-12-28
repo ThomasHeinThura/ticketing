@@ -31,10 +31,15 @@ import fs from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import path from "node:path";
 import process from "node:process";
-import * as ts from "typescript/unstable/ast";
-import * as tsIs from "typescript/unstable/ast/is";
-import { API } from "typescript/unstable/sync";
-import { finish, repoRoot, violation } from "./lib/repo.mjs";
+import * as ts from "typescript/ast";
+import * as tsIs from "typescript/ast/is";
+import { API } from "typescript/sync";
+import {
+  createRepoSnapshot,
+  finish,
+  repoRoot,
+  violation,
+} from "./lib/repo.mjs";
 
 const NAME = "check:deps";
 const PURE_LEAF_PACKAGES = new Set([
@@ -1045,7 +1050,7 @@ function resolveWorkspaceTarget(
       // never be the specifier's real home; it only proves someone augmented that module
       // from workspace source. The hazard isn't array order — in the real repro, the
       // module's own declaration consistently comes first, not last. This file resolves
-      // symbols through TypeScript 7's native API (`typescript/unstable/sync`), where every
+      // symbols through TypeScript 7's native API (`typescript/sync`), where every
       // declaration handle, regardless of node kind, carries a real `.path` for its
       // containing file. A third-party module's own declaration lives under
       // `node_modules`, outside every workspace, so `ownerForFile` returns null for it and
@@ -1196,7 +1201,7 @@ export async function analyzeDependencies(root = repoRoot) {
   const parser = new API({ cwd: root });
   let snapshot;
   try {
-    snapshot = parser.updateSnapshot({
+    snapshot = createRepoSnapshot(parser, root, {
       openProjects: manifests
         .map((entry) => path.join(entry.path, "tsconfig.json"))
         .filter((file) => existsSync(file)),

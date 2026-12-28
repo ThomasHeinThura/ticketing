@@ -2,11 +2,7 @@
 
 export type ArticleState = "draft" | "in_review" | "published" | "archived";
 export type ArticleAction =
-  | "submit"
-  | "publish"
-  | "unpublish"
-  | "archive"
-  | "restore";
+  "submit" | "publish" | "unpublish" | "archive" | "restore";
 
 export class TransitionError extends Error {}
 

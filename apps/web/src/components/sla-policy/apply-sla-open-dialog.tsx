@@ -27,12 +27,7 @@ const MAX_BATCHES = 100;
  * refused the batch for good (its key cannot be replayed), so only a new preview can go on.
  */
 type Phase =
-  | "idle"
-  | "running"
-  | "done"
-  | "partial"
-  | "failed"
-  | "scope_changed";
+  "idle" | "running" | "done" | "partial" | "failed" | "scope_changed";
 
 /**
  * Starts SLA clocks on open items that have none: a dry run first, then batches of at most 500

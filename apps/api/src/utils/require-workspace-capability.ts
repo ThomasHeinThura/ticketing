@@ -131,8 +131,7 @@ export function requireWorkspaceCapability(capability: Capability) {
 }
 
 export type CapabilityCredential =
-  | { kind: "session" }
-  | { kind: "api_key"; scope: ApiKeyPermissionScope };
+  { kind: "session" } | { kind: "api_key"; scope: ApiKeyPermissionScope };
 
 /** Make the authenticated credential explicit at every manual capability call site. */
 export function capabilityCredential(

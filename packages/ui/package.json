@@ -39,21 +39,21 @@
 		"tailwind-merge": "^3.6.0"
 	},
 	"devDependencies": {
-		"@storybook/react-vite": "10.6.2",
+		"@storybook/react-vite": "11.1.0",
 		"@tailwindcss/vite": "4.3.5",
 		"@taskdesk/typescript-config": "workspace:*",
 		"@testing-library/jest-dom": "^7.0.0",
 		"@testing-library/react": "^16.3.3",
 		"@types/react": "^19.3.4",
 		"@types/react-dom": "^19.3.0",
-		"@vitejs/plugin-react": "^6.3.1",
-		"axe-core": "4.13.0",
+		"@vitejs/plugin-react": "^6.4.0",
+		"axe-core": "4.14.1",
 		"jsdom": "^31.3.0",
 		"react": "^19.2.8",
 		"react-dom": "^19.2.8",
-		"storybook": "10.6.2",
-		"typescript": "^7.0.2",
-		"vite": "^8.4.4",
+		"storybook": "11.1.0",
+		"typescript": "^7.1.2",
+		"vite": "^8.4.6",
 		"vitest": "^4.1.12",
 		"vitest-axe": "^0.1.0"
 	}

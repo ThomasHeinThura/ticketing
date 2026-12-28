@@ -25,7 +25,7 @@ export const Default: Story = {
         { value: "high", label: "High" },
       ]}
     >
-      <SelectButton aria-label="Priority">Choose priority</SelectButton>
+      <SelectButton aria-label="Choose priority">Choose priority</SelectButton>
       <SelectPopup>
         <SelectGroup>
           <SelectGroupLabel>Priority</SelectGroupLabel>

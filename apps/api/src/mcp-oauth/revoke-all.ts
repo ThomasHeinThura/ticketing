@@ -13,10 +13,7 @@ import { revokeGrantIn } from "./revoke";
 import { lockMcpOAuthSettings } from "./settings";
 
 export type PersonRevokeReason =
-  | "deactivation"
-  | "password_change"
-  | "mfa_reset"
-  | "sign_out_everywhere";
+  "deactivation" | "password_change" | "mfa_reset" | "sign_out_everywhere";
 export type InstanceRevokeReason = "kill_switch" | "admin";
 
 /** The `oauth_grant.revoked_reason` CHECK allows five values; the finer reason goes in the audit. */

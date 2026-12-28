@@ -1,10 +1,7 @@
 import { createHash } from "node:crypto";
 
 export type PendingActionKind =
-  | "delete"
-  | "bulk_delete"
-  | "purge"
-  | "mcp_destructive";
+  "delete" | "bulk_delete" | "purge" | "mcp_destructive";
 
 export type ConfirmationKind =
   | "click"

@@ -133,11 +133,7 @@ export async function resetInstanceUserMfa(input: {
 }
 
 export type StepUpMethod =
-  | "password"
-  | "totp"
-  | "backup_code"
-  | "sso_prompt_login"
-  | "email_otp";
+  "password" | "totp" | "backup_code" | "sso_prompt_login" | "email_otp";
 
 export async function startInstanceUserImpersonation(input: {
   id: string;
