@@ -127,6 +127,7 @@ test("SLA policy editor saves an incomplete draft and publishes a complete snaps
         manageTeam: false,
         removeMembers: false,
         manageServiceCalendars: true,
+        manageSlaPolicies: true,
       }),
     }),
   );

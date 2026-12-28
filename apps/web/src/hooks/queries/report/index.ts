@@ -62,6 +62,10 @@ function noRetry(count: number, error: unknown) {
   return count < 2;
 }
 
+/** The app never refetches on mount; a report invalidated while unmounted must. */
+const refetchInvalidated = (query: { state: { isInvalidated: boolean } }) =>
+  query.state.isInvalidated;
+
 export function useReportCatalogue(workspaceId: string) {
   return useQuery({
     queryKey: reportKeys.catalogue(workspaceId),
@@ -83,6 +87,7 @@ export function useReport(
     enabled: Boolean(workspaceId && key) && enabled,
     retry: noRetry,
     staleTime: 30_000,
+    refetchOnMount: refetchInvalidated,
   });
 }
 
@@ -98,6 +103,7 @@ export function useReportItems(
     queryFn: () => getReportItems(workspaceId, key, search, handle),
     enabled: Boolean(workspaceId && key) && enabled,
     retry: noRetry,
+    refetchOnMount: refetchInvalidated,
   });
 }
 
@@ -118,6 +124,7 @@ export function useCustomPreview(
       }),
     enabled: Boolean(workspaceId && body),
     retry: noRetry,
+    refetchOnMount: refetchInvalidated,
   });
 }
 
@@ -155,6 +162,7 @@ export function useWidgetData(
     enabled: Boolean(workspaceId && dashboardId && widgetId),
     retry: noRetry,
     staleTime: 30_000,
+    refetchOnMount: refetchInvalidated,
   });
 }
 
@@ -176,6 +184,7 @@ export function useWidgetItems(
     queryFn: () => getWidgetItems(dashboardId, widgetId, handle),
     enabled: Boolean(workspaceId && dashboardId && widgetId) && enabled,
     retry: noRetry,
+    refetchOnMount: refetchInvalidated,
   });
 }
 
@@ -195,6 +204,7 @@ export function useCustomItems(
     queryFn: () => getCustomItems({ workspaceId, ...body, handle }),
     enabled: Boolean(workspaceId) && enabled,
     retry: noRetry,
+    refetchOnMount: refetchInvalidated,
   });
 }
 

@@ -93,6 +93,7 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
     canShareSavedViews: () => state.caps.shareSavedViews === true,
     canManageWorkspaceSettings: () =>
       state.caps.manageWorkspaceSettings === true,
+    canManageSlaPolicies: () => state.caps.manageSlaPolicies === true,
   }),
 }));
 vi.mock("@/hooks/use-own-person-id", () => ({
@@ -782,4 +783,55 @@ it("shows a chosen dashboard denial immediately during retained list loading", a
   } finally {
     vi.useRealTimers();
   }
+});
+
+describe("report builder opening a saved report", () => {
+  const saved = (query: Record<string, unknown>) =>
+    ({
+      id: "view-1",
+      name: "Clocks",
+      workspaceId: "workspace-1",
+      createdBy: "person-viewer",
+      canEdit: true,
+      visibility: "private",
+      sharedWithTeamId: null,
+      query,
+    }) as unknown as Awaited<ReturnType<typeof getSavedView>>;
+  const previewed = () => calls.preview.mock.calls.at(-1)?.[1];
+
+  it("restores every stored field into the previewed query", async () => {
+    state.caps = MEMBER;
+    const query = {
+      entity: "sla_event",
+      filter: {
+        window: "custom",
+        from: "2026-10-01",
+        to: "2026-10-31",
+        projectId: "project-1",
+        priority: "high",
+        stateGroup: "started",
+        stateId: "state-1",
+      },
+      groupBy: "metric",
+      aggregate: { fn: "count" },
+    };
+    vi.mocked(getSavedView).mockResolvedValue(saved(query));
+    render(withClient(<ReportBuilder search={{ view: "view-1" }} />));
+    await waitFor(() => expect(previewed()?.query).toEqual(query));
+  });
+
+  it("asks for both days before it previews a custom window", async () => {
+    state.caps = MEMBER;
+    vi.mocked(getSavedView).mockResolvedValue(
+      saved({ entity: "work_item", filter: { from: "2026-10-01" } }),
+    );
+    render(withClient(<ReportBuilder search={{ view: "view-1" }} />));
+    expect(
+      await screen.findByTestId("report-builder-choose-dates"),
+    ).toBeInTheDocument();
+    expect(previewed()).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "reports:builder.update" }),
+    ).toBeDisabled();
+  });
 });
