@@ -46,7 +46,7 @@ Additional security and availability items from the `v2.1.0` reviews remain trac
 | An interrupted import can keep showing Running | **Merged (`#1545`, `90fc12960`).** Resume/Finish lifecycle with lease fencing |
 | New customers get the General request type only after a restart | **Merged (`#1544`, `4437b9d59`).** Per-workspace failure-isolated seeding on portal enable and project create/unarchive/restore |
 | Overdue prerequisites never send their event | **Merged (`#1547`, `f61e8af8c`).** Migration `0269` backfill, fail-closed `owner_side` reach, and portal inbox/read-all v2 routes |
-| Team leads cannot edit their team's shared views | **Open PR `#1550` (held unmerged).** Opus R2 Approved (`0H/0M/4L`); Sol R2 closed all Item 7 findings incl. `M3`, `STOP: decision needed` on pre-existing `origin/main` roster-vs-deactivation audit deadlock |
+| Team leads cannot edit their team's shared views | **Merged (`#1550`, `065e59043`).** Pre-existing `origin/main` roster-vs-deactivation audit deadlock tracked below |
 | A customer can be shown a link to a staff-only page | **Merged (`#1543`, `e38991bed`).** Normalized URL blocking and canonical reach check (`PG-2`) |
 | Bundle imports do not bring project members | **Deferred.** Thomas deferred slice 2 (project memberships) |
 | The release screen sweep passes with serious accessibility findings | **Merged (`#1544`, `4437b9d59`).** `scripts/sit/screen-sweep.mjs` fails on `serious` as well as `critical` |
@@ -67,7 +67,11 @@ Additional security and availability items from the `v2.1.0` reviews remain trac
 | `#1545` Batch B Lows | Localize 8 Finish/stalled English strings (`L9`); validate `--out` dir (`L11`); note unknown tick generation / >60s write Resume (`N2`), per-file chunk ledger rewrite (`C1`), duplicate `lockImportRunById` (`C2`), and Helm `emptyDir` wording (`C3`) |
 | `#1546` Batch D Lows | API doc update (`L-4`) and shadow unit tests (`L-5`) |
 | `#1549` Item 6 notes (if/when merged) | Backward clock-step `waiting` condition (`N1`), pre-existing `dueAtFor` fractional-minute math (`N2`), update `WF-17` wording from `1 ms` to `1 µs` collision-only (`N3`), state-template group edit (`L3`), and sync `docs/requirements-index.json` + `docs/technical/background-jobs.md` |
-| `#1550` Item 7 notes (if/when merged) | Document `SV-17` conservative retry rule (omit `visibility`/`sharedWithTeamId` for content-only retries), note strict-mode disables lead editing in cutover runbook, improve Report Builder workspace-mismatch notice, add strict-mode HTTP & overlapping removal/deactivation tests, and sync `docs/requirements-index.json` |
+| `#1550` Item 7 notes (merged `065e59043`) | Document `SV-17` conservative retry rule (omit `visibility`/`sharedWithTeamId` for content-only retries), note strict-mode disables lead editing in cutover runbook, improve Report Builder workspace-mismatch notice, add strict-mode HTTP & overlapping removal/deactivation tests, and sync `docs/requirements-index.json` |
+| `#1552` WebSocket/PG LISTEN/cycles Lows | Add cycle-count regression coverage (Sol R3, 2 Lows) |
+| `#1553` Reports & SLA apply-open follow-ups | Owner-accepted residual Medium (rejected repeat import can advance `last_seen_at` when source timestamp is invalid); 2 Lows (historical timezone edge case, residual Work Mix label collision) |
+| `#1554` Reports UI/UX Lows & visual observations | Opus R3-L1 and R2-L2; minor mobile (`390px`) filter label spacing on `sla_attainment` (`Project`/`Organisation`) and wrapped event pill line clipping on Calendar month view (no overflow) |
+| `#1560` Dependabot consolidation follow-ups | `tar-fs@3.1.4` dev-only transitive resolution via `testcontainers` alongside root `3.1.5` (Opus R2-L4); Chromium 161 refetches failed dynamic imports while Chromium 153 reused failure (Opus R3-L1; handled via retry-phase flag in `work-item-create-dialog.spec.ts`); bump default `v2.2.0` image tags (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`, `scripts/restore.sh`) after `v2.2.0` is published |
 | Secret scan baseline | Triage 33 pre-existing `gitleaks detect` matches in unchanged generated bundles, archived reports, and test fixtures (`0` leaks in changed PR diffs) |
 
 ## History (superseded; the section above wins)

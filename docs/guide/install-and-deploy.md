@@ -140,7 +140,7 @@ Copy the workflow identity from `COSIGN_IDENTITY` in `scripts/deploy.sh`, and th
 2. Run `scripts/deploy.sh upgrade <tag-or-digest>`. Without an argument it re-resolves the tag in `.env`.
 3. The script verifies the signature, pulls, runs migrations, replaces the container and probes the API. Expect a short outage, because a single-replica Compose stack replaces the container in place.
 4. If `deploy/traefik/dynamic/middlewares.yml` changed in the new release, copy it to your Traefik file-provider directory and restart Traefik. The file provider does not watch for changes.
-5. On environment-only SMTP installs (no saved God Mode email configuration), confirm `SMTP_FROM` uses bare or `Name <address>` syntax and verify a real test send after upgrading; see [email-and-ses.md](email-and-ses.md#optional-initial-server-configuration).
+5. On environment-only SMTP installs (no saved God Mode email configuration), confirm `SMTP_FROM` uses bare or `Name <address>` syntax and trigger a real system email (such as a password reset) after upgrading, because God Mode's "Send test email" uses the form's from address rather than raw `SMTP_FROM` and pre-upgrade Nodemailer 10 accepts malformed values; see [email-and-ses.md](email-and-ses.md#optional-initial-server-configuration).
 
 `upgrade` refuses to start unless it finds a backup of this deployment from the last 24 hours whose files match their `SHA256SUMS`. A backup taken with `scripts/backup-maintenance.sh` qualifies. If your backup lives somewhere else, pass `--i-have-a-backup`.
 

@@ -10,6 +10,34 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-28
+
+### Added
+- Redesigned Reports UI with interactive charts, drill-down views, KPI overview, and a Custom Report Builder supporting `sla_event`, `stateGroup` filters, and custom date windows (`#1553`, `#1554`).
+- Bounded, audited **Apply to open items** SLA activation with dry-run preview (`#1553`, `#1554`).
+- Overdue blocking-prerequisite reminders (`prerequisite.overdue`) with backfill migration `0269` and contract-compatible portal inbox/read-all v2 routes (`#1547`).
+- Import Resume/Finish lifecycle with lease fencing, operator anomaly alerts for instance admins, and a dry-run/dismiss CLI for held pre-upgrade email (`#1545`).
+- Instance time zone selection during onboarding (`#1544`) and support for team leads editing team-shared saved views (`#1550`).
+
+### Changed
+- Report calculations count imported items on the date of their imported `created` activity with snapshot invalidation triggers and index (`#1553`, migration `0270`).
+- Calendar, Project Timeline, and Workspace Timeline project due dates in the instance time zone; realtime refreshes use jitter and trailing coalesce; reserved feature flags `feature.public_boards` and `feature.dev_links` are hidden from admin lists (`#1544`).
+- Consolidated dependency updates (`#1560`, superseding `#1555`–`#1559`): `nodemailer` `11.1.0`, `framer-motion` `15.0.3`, Storybook `11.1.0`, Playwright `1.66.1`, TypeScript `7.1.2`, Biome `2.6.12`, `axe-core` `4.14.1`, `i18next` `27.2.16`, `hono` `5.0.5`, and `better-auth` `1.7.32`. **Upgrade note:** on environment-only SMTP installs (no saved God Mode email configuration), confirm `SMTP_FROM` uses bare (`no-reply@example.com`) or `Name <address>` syntax and trigger a real system email (such as a password reset) after upgrading — Nodemailer 11 rejects malformed reversed or quoted sender strings with `EENVELOPE`.
+
+### Fixed
+- Stopped WebSocket reconnect storms, PostgreSQL `LISTEN` teardown races, and disabled-cycles fetches (`#1552`).
+- Resolved workspace service keys consistently across webhook list and delivery history (`#1546`).
+- Added lockless SLA scan pre-checks, canonical ticket `customerCanRead` checks, and normalized staff-only Page link blocking (`PG-2`) (`#1543`).
+- Allowed a succeeding suite to supersede a cancelled suite for the same required check in `release.yml` (`#1548`).
+- Enforced `serious` as well as `critical` accessibility failures in the release screen sweep, seeded General request types on portal enable/project creation without restart, and aligned `project:archive` copy (`#1544`).
+
+## [2.1.1] - 2026-12-25
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.1.1)
+
+### Fixed
+- Accepted Microsoft Entra ID backdated `iat` (`-6 min` window) and stale `auth_time` fallback on `prompt=select_account` SSO step-up while keeping strict `auth_time` checks for legacy proofs (`#1542`).
+
 ## [2.1.0] - 2026-12-25
 
 [Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.1.0)

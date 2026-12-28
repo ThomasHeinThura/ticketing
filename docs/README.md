@@ -1,6 +1,6 @@
 # TaskDesk: current direction
 
-**26 December 2026:** **`v2.1.1` remains the live UAT and Production release.** Six post-`v2.1.1` PRs (`#1546`, `#1543`, `#1545`, `#1544`, `#1548`, `#1547`) are merged on `main` (`f61e8af8c`, `migrations=270`) and verified on Local SIT; `#1549` and `#1550` are open PRs awaiting owner acceptance before `v2.2.0` / UAT release. See [status](status.md) and [roadmap](roadmap.md).
+**28 December 2026:** **`v2.2.0` is merged on `main` (`777699d37`, `migrations=271`) and verified on Local SIT** (eleven PRs `#1543`–`#1548`, `#1550`, `#1552`, `#1553`, `#1554`, `#1560` superseding `#1555`–`#1559`; `#1549` held for `v2.2.1`), ready for signed `v2.2.0` release and Technexus UAT deployment. **`v2.1.1` remains live on UAT and Production.** See [status](status.md) and [roadmap](roadmap.md).
 
 | Read | Purpose |
 | --- | --- |

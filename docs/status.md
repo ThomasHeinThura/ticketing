@@ -1,6 +1,8 @@
 # Current status
 
-**Current (26 Dec 2026).** **`v2.1.1` remains the live release on Technexus UAT and Production** (`f75162823`, signed multi-arch digest `sha256:bd091a416dab50810df54538402648cc6b23f915569121f1f5493833747e2c3d`, `migrations=269`). On `main` (`f61e8af8c`, `migrations=270`), **six post-`v2.1.1` PRs are merged, dual high-tier reviewed, CI-green (`45/45`), and Local SIT verified** ahead of cutting `v2.2.0` (awaiting owner approval and decisions on two held PRs):
+**Current (28 Dec 2026).** **`v2.2.0` release candidate is merged on `main` (`777699d37`, `migrations=271`) and verified on Local SIT**, ready to tag signed `v2.2.0` and deploy to Technexus UAT. **`v2.1.1` remains live on Technexus UAT and Production** (`f75162823`, signed multi-arch digest `sha256:bd091a416dab50810df54538402648cc6b23f915569121f1f5493833747e2c3d`, `migrations=269`) until UAT and Production are upgraded separately.
+
+All eleven post-`v2.1.1` PRs are merged on `main`, dual high-tier reviewed, and CI-green (`45/45`):
 
 | PR | Commit | Change | Review |
 | --- | --- | --- | --- |
@@ -10,15 +12,23 @@
 | `#1544` | `4437b9d59` | Instance-timezone Calendar/Timeline/Workspace Timeline, realtime jitter, Onboarding timezone, reserved flags hidden, `project:archive` copy, serious axe sweep gate, PA-15/launch docs, and General request type seeding | Dual R2 Approved (`0H / 0M`) |
 | `#1548` | `058ac8fd9` | Allow a succeeding suite to supersede a cancelled suite for the same required check in `release.yml` (documented `CI - full` limit in [ci-gates](technical/ci-gates.md)) | Dual Approved (`0H / 0M`) |
 | `#1547` | `f61e8af8c` | Overdue blocking-prerequisite reminders (`prerequisite.overdue`), migration `0269` backfill, and contract-compatible portal inbox/read-all v2 routes (`Deprecation`/`Sunset`/`Link` on v1) | Dual R2/R4 Approved (`0H / 0M`) |
+| `#1550` | `065e59043` | Team leads can edit team-shared saved views (pre-existing `origin/main` roster-vs-deactivation deadlock logged in [roadmap](roadmap.md)) | Dual Approved (`0H / 0M` on Item 7 scope) |
+| `#1552` | `abe899065` | Stop WebSocket retry storms, PostgreSQL `LISTEN` teardown races, and disabled-cycles fetches | Dual R3 Approved (`0H / 0M`) |
+| `#1553` | `7f4948569` | Report accuracy using imported `created` activity dates (`0270`), enriched KPIs, bounded audited SLA apply-open, and `sla_event` custom report source | Dual Approved (1 residual Medium owner-accepted; see [roadmap](roadmap.md)) |
+| `#1554` | `06ea80996` | Reports UI/UX redesign, interactive charts, Custom Report Builder, and SLA apply-open UI | Dual R4 Approved (`0H / 0M`) |
+| `#1560` | `777699d37` | Consolidated Dependabot updates (`nodemailer` `11.1.0`, `framer-motion` `15.0.3`, Storybook `11.1.0`, Playwright `1.66.1`, TypeScript `7.1.2`, Biome `2.6.12`, `axe-core` `4.14.1`, `i18next` `27.2.16`, `hono` `5.0.5`, `better-auth` `1.7.32`), superseding `#1555`–`#1559` | Dual R2/R3 Approved (`0H / 0M`) |
 
-**Open PRs held unmerged awaiting Thomas's decision:**
-- **`#1549` (`16d9350ee`, Item 6 — prospective `'resolved'` SLA pause):** Opus R2 Approved (`0H / 0M / 3L`); Sol R3 `STOP: decision needed` (2 completion-boundary edge-case Mediums: backward clock-step waiting row and key collision jumping past unrelated future row / `.xxx999` rollover, plus legacy open `waiting_customer` rows on plain reopen). Hosted CI: `44/45` pass (`contract - OpenAPI drift` only from `#1544` advancing `main`).
-- **`#1550` (`fb8bfe8cf`, Item 7 — team leads editing team-shared views):** Opus R2 Approved (`0H / 0M / 4L`); Sol R2 closed all Item 7 findings including `M3` (strict-mode fail-closed alignment accepted), `STOP: decision needed` only on a pre-existing `origin/main` roster-vs-deactivation audit deadlock (6 untouched files). Hosted CI: `43/45` pass (all 8 PG 18 integration shards, e2e, G4, and G8 passed; `contract - OpenAPI drift` from `#1544` and report-only G11 failed).
+**Open PR held unmerged for `v2.2.1`:**
+- **`#1549` (`16d9350ee`, Item 6 — prospective `'resolved'` SLA pause):** Held unmerged by owner decision; Opus R2 Approved (`0H / 0M / 3L`), Sol R3 `STOP: decision needed` on completion-boundary edge cases plus legacy open `waiting_customer` rows on plain reopen.
 
-**Local SIT verification on `main` (`f61e8af8c`, `deploy/compose.testing.yml`, image `taskdesk:v22-sit`, `VITE_API_URL=''`):**
-- DB backed up locally before migrating `269` → `270` (`prerequisite_reminder_sent` table created); both `https://ticketing.localhost/api/public/health/ready` and `https://portal.localhost/api/public/health/ready` return `200`.
-- `scripts/sit/release-smoke.mjs`: `88/88` passed across all 7 roles (`owner`, `admin`, `manager`, `lead`, `member`, `viewer`, `customer`).
-- Real Chromium checks (`1440×900`, `768×1024`, `390×844`, light/dark, keyboard `Tab`, `owner`/`admin`/`lead`/`member`/`viewer`/`customer`): `0` console errors, `0` page errors, `0` `5xx` responses, `0` horizontal overflow across all visited screens (Agent Inbox, Workspace Timeline, Project Calendar, Project Timeline, Project Documents, Ticket Detail with `customerCanRead`, Webhooks Settings, God Mode Health & Imports, Portal Home & Notifications on v2 with v1 `Deprecation`/`Sunset`/`Link` headers). All 3 admin feature-flag list endpoints (`instance`, `workspace`, `project`) omit `feature.public_boards` and `feature.dev_links`, while `/features/resolved` resolves both `enabled: false`.
+**Local SIT verification on `main` (`777699d37`, `deploy/compose.testing.yml`, image `taskdesk:v22-sit`, `VITE_API_URL=''`):**
+- Pre-upgrade PostgreSQL custom dump verified (`23M`, `1776` TOC entries) before migrating `270` → `271`; exact post-upgrade count parity confirmed (`user=86`, `workspace=9`, `project=77`, `work_item=2913`, `kb_article=6`).
+- Migration `0270` objects confirmed on PostgreSQL: `activity_work_item_imported_created_idx`, `taskdesk_invalidate_snapshot_fact_source()` `activity` branch, and all three triggers (`metric_snapshot_activity_imported_created_insert`, `_update`, `_delete`).
+- Both `https://ticketing.localhost/api/public/health/ready` and `https://portal.localhost/api/public/health/ready` return HTTP `200`.
+- `scripts/sit/release-smoke.mjs`: `88/88` passed across all 7 roles (`owner`, `admin`, `manager`, `lead`, `member`/`agent1`, `viewer`, `customer`/`emma.clarke`).
+- Real Chromium checks (`1440×900` dark/light, `768×1024` dark, `390×844` light/dark, keyboard `Tab`/`Escape`, all 7 roles): `0` console errors, `0` page errors, `0` `5xx` responses, `0` horizontal overflow across Reports index, all 6 built-in reports (`throughput`, `cycle_time`, `ageing`, `work_mix`, `workload`, `sla_attainment`), Custom Report Builder (`/agent/reports/new`), Agent Dashboard, SLA Policies (Apply-to-Open dialog open and `Escape` close), Saved Views (`owner`, `manager`, `lead`, `member`, `viewer`), Project Calendar, God Mode Health (all checks `OK`), and Portal home. `/api/instance/features` omits `feature.public_boards` and `feature.dev_links` (`20` keys); portal `/api/me/identity-links` returns `404`; customer `/api/reports` is blocked (`401` on agent host, `404` on portal host).
+- Container log scan (`11,168` lines across smoke + browser runs): `0` `EENVELOPE`, `0` `5xx`, `0` `level:50`, `0` WebSocket upgrade/reconnect storms, and `0` disabled-cycles `403` errors.
+- Note on Local SIT credentials: `sweep-accounts-7b9b07edf.json` is the live 7-role accounts file for `taskdesk-codex-testing`. Local SIT uses `TASKDESK_LOCAL_MAILPIT_CAPTURE` (no raw `SMTP_FROM`).
 
 **Security / secret scan note:** `gitleaks protect --staged` passed cleanly across all PRs (`0` leaks in changed diffs). A full-tree `gitleaks detect` reports 33 pre-existing matches in unchanged generated bundles, archived reports, and test fixtures; triaged separately in [roadmap](roadmap.md).
 
