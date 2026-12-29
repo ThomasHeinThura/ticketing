@@ -10,6 +10,16 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-30
+
+### Fixed
+- Prospective `'resolved'` SLA pause continuity across completion, reopen, and collision boundary edge cases (`#1549`).
+- Team roster vs. person deactivation lock ordering, clean `SIGTERM` graceful shutdown drain, conflict-safe `pending_action` insert (`409 Conflict`), non-PII integer `status` on `http.request` logs, removal of duplicate `"module":"http"` Pino binding, and omission of unconfigured Better Auth social providers from startup warnings (`#1564`).
+- Portal reach enforcement, cross-session composer `customerCanRead` refresh, realtime subscription fencing, hiding Public reply controls on archived projects, minor UI polish, and `v2.2.0` default image tags (`#1563`).
+- Consistent lock ordering locking projects before work items and serializing import hierarchy updates (fixes `#1529`, `#1565`).
+- Timeline Unicode-safe `getInitials` for WCAG 2.5.3 labels, unclipped Calendar month pills on desktop (`min-h-8 sm:h-auto`), mobile `390px` `sla_attainment` filter label stacking, and updated `amd64` visual baselines (`#1566`).
+- Explicit space separator between `<Avatar>` and title inside `GanttTaskBar` so rendered DOM text matches the accessible name on visible timeline bars (`WCAG 2.5.3`), with an in-viewport Playwright Axe regression guard (`#1567`).
+
 ## [2.2.0] - 2026-12-28
 
 ### Added

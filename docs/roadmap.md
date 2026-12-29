@@ -1,18 +1,28 @@
 # Roadmap — linear backlog
 
-**Current (29 Dec 2026).** **`v2.2.0` is released and live on Local SIT, Technexus UAT, and Production** from `79cc10b54` (Release run `52342546809`, signed multi-arch digest `ghcr.io/thomasheinthura/taskdesk@sha256:1c43e7dc5174a2435c92249292fcd82754cb8f232242c7e0a864c78712434a51`, `migrations=271`, `cosign verify` and `gh attestation verify` passed). See [status](status.md) for verification details across Local SIT, UAT, and Production.
+**Current (30 Dec 2026).** **`v2.2.1` release candidate is merged on `main` (`feaf3baae`, `migrations=271`) and verified on Local SIT and Technexus UAT** (6 PRs: `#1549`, `#1563`–`#1567`; see [status](status.md)). All 7 planned `v2.2.1` items shipped (including `#1566` and `#1567` UI/WCAG 2.5.3 fixes caught on Local SIT and UAT).
 
-**Planned `v2.2.1` hardening and fix batch:**
+**Post-`v2.2.1` backlog:**
 
 | # | Item | Scope / Done when |
 | --- | --- | --- |
-| 1 | Complete PR `#1549` (prospective `'resolved'` SLA pause continuity) | Resolve completion-boundary edge cases and legacy open `waiting_customer` handling on plain reopen; pass dual high-tier review and CI |
-| 2 | Align lock order between team roster updates and person deactivation (`#1550` Sol R2) | Consistent lock order across `team/repository.ts`, `identity/repository.ts`, and `audit/audit-writer.ts` so roster changes and deactivation cannot deadlock |
-| 3 | Clean `SIGTERM` graceful shutdown drain (`apps/api/src/index.ts`) | Drain active WebSocket and HTTP keep-alive sockets within the shutdown timeout and avoid duplicate `http.lifecycle_failure` logging |
-| 4 | Conflict-safe `pending_action` insert (`apps/api/src/pending-action/service.ts:463`) | Add `.onConflictDoNothing()` on the second `pendingActionTable` insert site (matching line `264`) and return `409 Conflict` instead of surfacing a unique-constraint error |
-| 5 | HTTP request observability and startup warning hygiene | Emit non-PII integer `status` on `http.request` logs, remove duplicate `"module":"http"` Pino child-logger binding, and omit unconfigured Better Auth social providers from startup warnings |
-| 6 | Close deferred `#1543` Mediums and minor UI polish | Cross-session `customerCanRead` composer refresh, hide Public reply control on archived projects, close duplicate-submission public-thread guard, plus `390px` `sla_attainment` filter label spacing and Calendar month pill line-clipping polish |
-| 7 | Bump default `TASKDESK_IMAGE_TAG` (`v2.1.0` → `v2.2.0`) | Update defaults in `compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`, and `scripts/restore.sh` |
+| 1 | Guard WebSocket `handleNativeFrame` promise (`apps/api/src/index.ts:2911`) | Add `.catch` error handling on WS subscribe path so rejections are logged cleanly instead of unhandled |
+| 2 | Workspace deletion vs. immutable published SLA policy versions (`delete-workspace-role-dependents.ts:345` vs `0088_parallel_hairball.sql:64`) | Allow clean workspace deletion when published SLA policy versions exist without hitting `P0001 Published SLA policy versions are immutable` |
+| 3 | Bump default `TASKDESK_IMAGE_TAG` (`v2.2.0` → `v2.2.1`) | Update defaults in `compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`, and `scripts/restore.sh` (plus matching contract tests) after `v2.2.1` is published |
+
+**Shipped `v2.2.1` hardening and fix batch (`feaf3baae`):**
+
+| # | Item | Status |
+| --- | --- | --- |
+| 1 | Complete PR `#1549` (prospective `'resolved'` SLA pause continuity) | **Merged (`#1549`, `0d6b530ca`)** |
+| 2 | Align lock order between team roster updates and person deactivation (`#1550` Sol R2) | **Merged (`#1564`, `72544c6d8`)** |
+| 3 | Clean `SIGTERM` graceful shutdown drain (`apps/api/src/index.ts`) | **Merged (`#1564`, `72544c6d8`)** |
+| 4 | Conflict-safe `pending_action` insert (`apps/api/src/pending-action/service.ts:463`) | **Merged (`#1564`, `72544c6d8`)** |
+| 5 | HTTP request observability and startup warning hygiene | **Merged (`#1564`, `72544c6d8`)** |
+| 6 | Close deferred `#1543` Mediums, import lock ordering (`#1529`), and UI/a11y polish | **Merged (`#1563`, `#1565`, `#1566`, `#1567`)** |
+| 7 | Bump default `TASKDESK_IMAGE_TAG` (`v2.1.0` → `v2.2.0`) | **Merged (`#1563`, `24f43ed92`)** |
+
+**Previous baseline (29 Dec 2026).** **`v2.2.0` is released and live on Local SIT, Technexus UAT, and Production** from `79cc10b54` (Release run `52342546809`, signed multi-arch digest `ghcr.io/thomasheinthura/taskdesk@sha256:1c43e7dc5174a2435c92249292fcd82754cb8f232242c7e0a864c78712434a51`, `migrations=271`, `cosign verify` and `gh attestation verify` passed). See [status](status.md) for verification details across Local SIT, UAT, and Production.
 
 **Previous baseline (25 Dec 2026).** **`v2.1.1` is released and deployed** from `f75162823` (Release run `51815267508`, signed multi-arch digest `sha256:bd091a416dab50810df54538402648cc6b23f915569121f1f5493833747e2c3d`). It is a zero-migration hotfix on top of `v2.1.0` (`4477151d1`, Release run `51800159924`, signed multi-arch digest `sha256:d1fe081c4046072749d4c87194aef1531da72b4b1208ccb80370f6cd2339d95d`, [decisions](technical/design-and-decisions.md#decisions-2026-12-24), [audit report](archive/reports/decision-audit-2026-12-24.md)):
 
