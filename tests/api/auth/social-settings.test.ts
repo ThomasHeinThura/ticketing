@@ -34,4 +34,30 @@ describe("social sign-in settings", () => {
       hasDiscordSignIn: false,
     });
   });
+
+  it("registers all three configured providers on staff auth and advertises each flag", async () => {
+    vi.stubEnv("GITHUB_OAUTH_CLIENT_ID", "github-id");
+    vi.stubEnv("GITHUB_OAUTH_CLIENT_SECRET", "github-secret");
+    vi.stubEnv("GOOGLE_CLIENT_ID", "google-id");
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "google-secret");
+    vi.stubEnv("DISCORD_CLIENT_ID", "discord-id");
+    vi.stubEnv("DISCORD_CLIENT_SECRET", "discord-secret");
+    vi.resetModules();
+    const { auth, portalAuth } = await import("../../../apps/api/src/auth");
+    const { default: getSettings } = await import(
+      "../../../apps/api/src/utils/get-settings"
+    );
+    expect(Object.keys(auth.options.socialProviders ?? {}).sort()).toEqual([
+      "discord",
+      "github",
+      "google",
+    ]);
+    expect(auth.options.socialProviders?.github?.scope).toEqual(["user:email"]);
+    expect(Object.keys(portalAuth.options.socialProviders ?? {})).toEqual([]);
+    expect(await getSettings()).toMatchObject({
+      hasGithubSignIn: true,
+      hasGoogleSignIn: true,
+      hasDiscordSignIn: true,
+    });
+  });
 });
