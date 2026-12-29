@@ -304,6 +304,24 @@ describe("Gantt bar drag and edge resize (VW-29)", () => {
     ).toHaveAccessibleName(/^MR Plan the rollout/);
 
     cleanup();
+    renderCanonical(vi.fn(), { assigneeName: "𠮷田 太郎" });
+    expect(
+      screen.getByRole("button", { name: /Plan the rollout/ }),
+    ).toHaveAccessibleName(/^𠮷太 Plan the rollout/);
+
+    cleanup();
+    renderCanonical(vi.fn(), { assigneeName: "😀" });
+    expect(
+      screen.getByRole("button", { name: /Plan the rollout/ }),
+    ).toHaveAccessibleName(/^😀 Plan the rollout/);
+
+    cleanup();
+    renderCanonical(vi.fn(), { assigneeName: "   " });
+    expect(
+      screen.getByRole("button", { name: /Plan the rollout/ }),
+    ).toHaveAccessibleName(/^Plan the rollout/);
+
+    cleanup();
     renderCanonical(vi.fn(), { assigneeName: null });
     expect(
       screen.getByRole("button", { name: /Plan the rollout/ }),

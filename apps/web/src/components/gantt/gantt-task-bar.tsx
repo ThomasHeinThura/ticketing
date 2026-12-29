@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import { cn } from "@/lib/cn";
+import { getInitials } from "@/lib/get-initials";
 import { TaskUpdateError } from "@/lib/task-update-error";
 import { toast } from "@/lib/toast";
 import type Task from "@/types/task";
@@ -317,14 +318,7 @@ export function GanttTaskBar({
   const [leftLabel, rightLabel] = endpointsSwapped
     ? (["tasksExtra:gantt.resizeDue", "tasksExtra:gantt.resizeStart"] as const)
     : (["tasksExtra:gantt.resizeStart", "tasksExtra:gantt.resizeDue"] as const);
-  const assigneeInitials = task.assigneeName
-    ? task.assigneeName
-        .split(/\s+/u)
-        .map((part) => part[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase()
-    : "";
+  const assigneeInitials = getInitials(task.assigneeName, "");
   const taskBarLabel = t("tasksExtra:gantt.taskAriaLabel", {
     title: task.title,
   });
