@@ -64,7 +64,11 @@ function pausedSince(
   pauses: SlaPauseRow[] | undefined,
   metric: WorkItemSlaMetric["metric"],
 ): SlaPauseRow | undefined {
-  return pauses?.find((pause) => pause.metric === metric && !pause.endedAt);
+  // `resolved` holds a completed item's clock; the item is finished, not "paused".
+  return pauses?.find(
+    (pause) =>
+      pause.metric === metric && !pause.endedAt && pause.reason !== "resolved",
+  );
 }
 
 /**

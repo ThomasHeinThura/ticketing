@@ -103,6 +103,7 @@ describe("allowlisted structured logger", () => {
     });
 
     expect(sink.lines).toHaveLength(2);
+    expect(sink.lines[0]?.match(/"module":/g)).toHaveLength(1);
     const record = JSON.parse(sink.lines[0] as string) as Record<
       string,
       unknown
@@ -135,6 +136,43 @@ describe("allowlisted structured logger", () => {
         "auditOperation",
       ].sort(),
     );
+  });
+
+  it("accepts an http.request status only when it agrees with the status class", () => {
+    const sink = capture();
+    const logger = createTaskDeskLogger(
+      defaultLogLevels(),
+      registeredRoutes,
+      sink.stream,
+    );
+    const log = (event: Partial<TaskDeskLogEvent>) =>
+      logger.log({
+        module: "http",
+        message: "http.request",
+        level: "info",
+        ...event,
+      });
+    log({ status: 101, statusClass: "1xx" });
+    log({ status: 404, statusClass: "4xx" });
+    log({ status: 599 });
+    expect(sink.lines.map((line) => JSON.parse(line).status)).toEqual([
+      101, 404, 599,
+    ]);
+
+    for (const event of [
+      { status: 404, statusClass: "2xx" },
+      { status: 99 },
+      { status: 600 },
+      { status: 200.5 },
+      { status: "200" as never },
+      { status: 200, message: "http.lifecycle_failure" },
+      { status: 404, message: "http.server_error" },
+    ] as Partial<TaskDeskLogEvent>[]) {
+      expect(() => log(event), JSON.stringify(event)).toThrow(
+        "Invalid structured log event",
+      );
+    }
+    expect(sink.lines).toHaveLength(3);
   });
 
   it("rejects arbitrary request/error fields without copying secret patterns", () => {

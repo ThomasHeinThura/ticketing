@@ -216,11 +216,15 @@ function validateEvent(
   const auditOperation = input.auditOperation;
   if (
     input.status !== undefined &&
-    (message !== "http.server_error" ||
-      typeof input.status !== "number" ||
+    (typeof input.status !== "number" ||
       !Number.isInteger(input.status) ||
-      input.status < 500 ||
-      input.status > 599)
+      input.status > 599 ||
+      (message === "http.server_error"
+        ? input.status < 500
+        : message !== "http.request" ||
+          input.status < 100 ||
+          (statusClass !== undefined &&
+            statusClass !== `${Math.floor(input.status / 100)}xx`)))
   )
     throw new TypeError("Invalid structured log event");
   if (
@@ -568,8 +572,8 @@ export function createTaskDeskLogger(
       }
       if (!logger.isLevelEnabled(safeEvent.level)) return;
 
+      // `module` is already bound on the child logger.
       const fields: Record<string, unknown> = {
-        module: safeEvent.module,
         messageKey: safeEvent.message,
       };
       if (safeEvent.wsUpgradeRejectionReason !== undefined)

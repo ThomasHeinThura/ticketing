@@ -30,6 +30,7 @@ describe("operator observability log allowlist", () => {
       message: "http.request",
       level: "info",
       result: "ok",
+      status: 200,
       statusClass: "2xx",
       durationMs: 12,
       route,
@@ -39,6 +40,7 @@ describe("operator observability log allowlist", () => {
     expect(JSON.parse(sink.lines[0] as string)).toMatchObject({
       module: "http",
       messageKey: "http.request",
+      status: 200,
       route,
       attributionClass: "registered",
     });

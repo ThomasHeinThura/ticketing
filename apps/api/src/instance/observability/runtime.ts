@@ -248,6 +248,7 @@ export function observeRequest(input: {
     module: "http",
     message: "http.request",
     level,
+    status: input.status,
     statusClass:
       `${Math.floor(input.status / 100)}xx` as TaskDeskLogEvent["statusClass"],
     durationMs: input.durationMs,

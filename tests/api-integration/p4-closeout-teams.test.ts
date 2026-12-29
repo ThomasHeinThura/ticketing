@@ -8,8 +8,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { transitionPersonLifecycleInTransaction } from "../../apps/api/src/identity/repository";
 import { createApp } from "../../apps/api/src/index";
+import { lockPendingActionLifecycle } from "../../apps/api/src/pending-action/lifecycle-invalidation";
 import { resolveIdentity } from "../../apps/api/src/permissions/resolve-identity";
-import { deletionBlockers } from "../../apps/api/src/team/repository";
+import {
+  deletionBlockers,
+  removeMember,
+  updateMember,
+} from "../../apps/api/src/team/repository";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
@@ -18,6 +23,13 @@ import {
   grantProjectRole,
 } from "./helpers/fixtures";
 import { makeTeam, workItemWorld } from "./helpers/p4-closeout";
+import { createCredentialBoundPendingAction } from "./helpers/pending-action";
+import {
+  backendPid,
+  openPostgresClient,
+  settlePromise,
+  waitForBackendBlockedBy,
+} from "./helpers/postgres-lock-wait";
 import { addMember } from "./helpers/reach-world";
 
 async function world() {
@@ -282,4 +294,98 @@ describe("TM-8 deactivation removes team-derived standing", () => {
       }),
     ).toBeNull();
   });
+});
+
+describe("TM-8 roster writes during a deactivation", () => {
+  beforeEach(async () => resetTestDatabase());
+
+  it.each(["updateMember", "removeMember"] as const)(
+    "%s waits for the deactivation instead of deadlocking with it",
+    async (write) => {
+      const w = await world();
+      const userId = w.teammate.user.id;
+      // The pending action makes the deactivation take the audit chain lock before it
+      // reaches the membership row.
+      await createCredentialBoundPendingAction({
+        requesterPersonId: w.teammate.personId,
+        workspaceId: w.manager.workspace.id,
+        organisationId: w.manager.workspace.organisationId,
+        credentialType: "session",
+        credentialId: "roster-race-session",
+      });
+      const now = new Date();
+      await db.insert(schema.sessionTable).values({
+        id: "roster-race-session",
+        token: "roster-race-token",
+        userId,
+        portal: "agent",
+        expiresAt: new Date(now.getTime() + 60_000),
+        createdAt: now,
+        updatedAt: now,
+      });
+      const actor = {
+        userId: w.manager.user.id,
+        actorType: "person" as const,
+      };
+      const blocker = await openPostgresClient();
+      const observer = await openPostgresClient();
+      try {
+        // Holding the session row parks the deactivation between those two steps.
+        await blocker.query("BEGIN");
+        await blocker.query("SELECT id FROM session WHERE id = $1 FOR UPDATE", [
+          "roster-race-session",
+        ]);
+        const deactivation = settlePromise(
+          db.transaction(async (tx) => {
+            await lockPendingActionLifecycle(tx);
+            return transitionPersonLifecycleInTransaction(
+              tx,
+              w.teammate.personId,
+              false,
+              "keep_memberships",
+              { kind: "administrative" },
+            );
+          }),
+        );
+        const deactivationPid = await waitForBackendBlockedBy(
+          observer,
+          await backendPid(blocker),
+        );
+        const roster = settlePromise(
+          write === "updateMember"
+            ? updateMember(
+                w.team.id,
+                w.manager.workspace.id,
+                w.teammate.personId,
+                { allocationPct: 50 },
+                actor,
+              )
+            : removeMember(
+                w.team.id,
+                w.manager.workspace.id,
+                w.teammate.personId,
+                actor,
+              ),
+        );
+        await waitForBackendBlockedBy(observer, deactivationPid);
+        await blocker.query("COMMIT");
+
+        expect(await deactivation).toMatchObject({ status: "fulfilled" });
+        expect(await roster).toEqual({ status: "fulfilled", value: true });
+      } finally {
+        await blocker.end();
+        await observer.end();
+      }
+      const members = await db
+        .select({
+          isLead: schema.teamMemberTable.isLead,
+          allocationPct: schema.teamMemberTable.allocationPct,
+        })
+        .from(schema.teamMemberTable)
+        .where(eq(schema.teamMemberTable.userId, userId));
+      expect(members).toEqual(
+        write === "updateMember" ? [{ isLead: false, allocationPct: 50 }] : [],
+      );
+    },
+  );
 });
