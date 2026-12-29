@@ -421,6 +421,24 @@ export async function findWorkItemProjectIdByKey(
   return row?.projectId;
 }
 
+export async function findCommentWorkItemId(
+  tx: Executor,
+  commentId: string,
+  workspaceId: string,
+) {
+  const [row] = await tx
+    .select({ workItemId: commentTable.workItemId })
+    .from(commentTable)
+    .where(
+      and(
+        eq(commentTable.id, commentId),
+        eq(commentTable.workspaceId, workspaceId),
+      ),
+    )
+    .limit(1);
+  return row?.workItemId;
+}
+
 /** ID form of `findWorkItemProjectIdByKey`. */
 export async function findWorkItemProjectIdById(
   tx: Executor,

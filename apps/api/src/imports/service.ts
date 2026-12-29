@@ -10,6 +10,7 @@ import {
 } from "../audit/audit-writer";
 import db, { schema } from "../database";
 import type { Executor, Transaction } from "../database/executor";
+import { isRetryableTransactionError } from "../database/retryable-error";
 import {
   type ImportPluginId,
   importLossTable,
@@ -18,6 +19,7 @@ import { enqueueOutboxEvent, eventScope } from "../events/outbox";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
 import { lockInstanceAdminSerialization } from "../instance/users/repository";
+import { lockWorkspaceLabelNames } from "../label/repository";
 import { idempotentWriteReservation } from "../middleware/idempotency";
 import { completeIdempotentWrite } from "../middleware/idempotency.repository";
 import { z } from "../openapi";
@@ -202,7 +204,8 @@ export async function appendImportAudit(
   try {
     await tx.transaction(async (auditTx) => appendAuditLog(auditTx, input));
     return false;
-  } catch {
+  } catch (error) {
+    if (isRetryableTransactionError(error)) throw error;
     return true;
   }
 }
@@ -813,6 +816,8 @@ export async function classifyImportRecords(
   actor: ImportActor,
   records: ImportRecord[],
 ): Promise<ClassifiedRow[]> {
+  if (records.some((record) => record.item.labelIds !== undefined))
+    await lockWorkspaceLabelNames(tx, run.workspaceId, []);
   const rows: ClassifiedRow[] = [];
   for (const record of records) {
     const base = { sourceType: record.sourceType, sourceId: record.sourceId };
@@ -1092,6 +1097,13 @@ export async function dryRunImport(
       .limit(1);
     if (!run?.projectId)
       throw new HTTPException(404, { message: "Import run not found" });
+    if (input.records.some((record) => record.item.labelIds !== undefined))
+      await lockWorkspaceLabelNames(tx, run.workspaceId, []);
+    await lockProjectHierarchy(
+      tx,
+      WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+      run.projectId,
+    );
     await requireImportProjectCapability(
       tx,
       actor,
@@ -1922,6 +1934,8 @@ export async function commitImportChunk(
     .limit(1);
   if (!run?.projectId)
     throw new HTTPException(404, { message: "Import run not found" });
+  if (input.records.some((record) => record.item.labelIds !== undefined))
+    await lockWorkspaceLabelNames(tx, run.workspaceId, []);
   // Match native move-work-item.ts lock order: take the project hierarchy advisory lock
   // before requireImportProjectCapability takes FOR SHARE on the project row (and before
   // any work_item row lock/write inside the record loop).

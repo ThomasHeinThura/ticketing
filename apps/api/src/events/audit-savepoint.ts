@@ -3,6 +3,7 @@ import {
   appendAuditLog,
 } from "../audit/audit-writer";
 import type { Executor } from "../database/executor";
+import { isRetryableTransactionError } from "../database/retryable-error";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
 
 /**
@@ -22,7 +23,8 @@ export async function appendAuditSavepoint(
         transaction: <T>(fn: (inner: Executor) => Promise<T>) => Promise<T>;
       }
     ).transaction(async (inner) => appendAuditLog(inner, input));
-  } catch {
+  } catch (error) {
+    if (isRetryableTransactionError(error)) throw error;
     recordAuditWriteFailure("mutation");
     return true;
   }

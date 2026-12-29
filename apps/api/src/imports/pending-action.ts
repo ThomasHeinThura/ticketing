@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { schema } from "../database";
 import { lockInstanceAdminSerialization } from "../instance/users/repository";
+import { lockWorkspaceLabelNames } from "../label/repository";
 import { approveClickDeletion } from "../pending-action/click-deletion-executor";
 import { failOnExecutorError } from "../pending-action/execution-failure";
 import { resolvePendingActionCredentialIdentity } from "../pending-action/required-access";
@@ -215,6 +216,13 @@ async function executeApprovedChunk(
   await requireImportInstanceAdmin(tx, actor, row.routeKey);
   // Re-entrant under approveClickDeletion (evaluateImportChunkAccess already holds it before
   // project FOR SHARE and step-up audit); kept here if executeApprovedChunk is called directly.
+  if (
+    binding.operation === "records" &&
+    importRecordsSchema
+      .safeParse(chunk.inputPayload?.records)
+      .data?.some((record) => record.item.labelIds !== undefined)
+  )
+    await lockWorkspaceLabelNames(tx, run.workspaceId, []);
   await lockProjectHierarchy(
     tx,
     WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,

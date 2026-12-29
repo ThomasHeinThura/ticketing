@@ -3,7 +3,7 @@
  * One reminder per item and type, only for live, assigned, non-final items, and never twice
  * under two concurrent scans.
  */
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { updateImportedWorkItemInTransaction } from "../../apps/api/src/imports/reconcile";
@@ -315,9 +315,24 @@ describe("API integration: work item due-date reminders (#1294)", () => {
         .from(schema.projectTable)
         .where(eq(schema.projectTable.id, project.id))
         .for("update");
+      const holder = requireRow(
+        (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`))
+          .rows,
+        "backend pid",
+      ).pid;
       if (selected)
         sending = processWorkItemReminder(selected, "overdue", new Date());
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await expect
+        .poll(
+          async () => {
+            const result = await db.execute<{ n: number }>(
+              sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE ${holder} = ANY(pg_blocking_pids(pid))`,
+            );
+            return result.rows[0]?.n ?? 0;
+          },
+          { timeout: 10_000 },
+        )
+        .toBeGreaterThan(0);
       await tx
         .update(schema.projectTable)
         .set({ archivedAt: new Date() })

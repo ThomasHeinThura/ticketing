@@ -118,7 +118,7 @@ async function lockBatch(
       ),
     )
     .orderBy(asc(schema.workItemTable.projectId));
-  const projectIds = [...new Set(anchors.map((r) => r.projectId))];
+  const projectIds = [...new Set(anchors.map((r) => r.projectId))].sort();
   for (const projectId of projectIds)
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(${WORK_ITEM_HIERARCHY_LOCK_NAMESPACE},hashtext(${projectId}))`,

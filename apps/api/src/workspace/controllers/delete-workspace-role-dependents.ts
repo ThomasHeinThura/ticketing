@@ -6,6 +6,7 @@ import { customFieldTable } from "../../database/migration-schema";
 import { retireImportProjectTargets } from "../../imports/project-retention";
 import { queueAttachmentObjectsForWorkspaces } from "../../utils/attachment-object-queue";
 import { isLockNotAvailable } from "../../utils/is-lock-not-available";
+import { lockWorkspaceProjectsForDeletion } from "../deletion.repository";
 
 type WorkspaceDeletionTransaction = Parameters<
   Parameters<DatabaseInstance["transaction"]>[0]
@@ -303,6 +304,7 @@ export async function deleteWorkspaceRoleDependents(
   // self-FK are ON DELETE RESTRICT; `work_item` restricts `state`, `work_item_type`,
   // and `sla_policy_version`; `project` restricts `sla_policy`; `state` restricts
   // `state_template`).
+  const importProjectIds = await lockWorkspaceProjectsForDeletion(tx, ids);
   await tx
     .update(schema.workItemTable)
     .set({ parentId: null })
@@ -315,10 +317,6 @@ export async function deleteWorkspaceRoleDependents(
   await tx
     .delete(schema.workItemTable)
     .where(inArray(schema.workItemTable.workspaceId, ids));
-  const importProjectIds = await tx
-    .select({ id: schema.projectTable.id })
-    .from(schema.projectTable)
-    .where(inArray(schema.projectTable.workspaceId, ids));
   await retireImportProjectTargets(
     tx,
     importProjectIds.map((row) => row.id),

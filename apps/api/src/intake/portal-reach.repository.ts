@@ -1,6 +1,7 @@
 import { BUILT_IN_ROLES } from "@taskdesk/permissions";
-import { type SQL, sql } from "drizzle-orm";
+import { and, eq, type SQL, sql } from "drizzle-orm";
 import type { Executor } from "../database/executor";
+import { workItemTable } from "../database/schema";
 import {
   customerPortalOnSql,
   customerPortalScope,
@@ -120,4 +121,16 @@ export async function canAnyCustomerReadWorkItem(
     )
   ) AS readable`);
   return result.rows[0]?.readable === true;
+}
+
+export function portalBacklogPartitionPredicate(partition: {
+  workspaceId: string;
+  projectId: string;
+  stateId: string;
+}) {
+  return and(
+    eq(workItemTable.workspaceId, partition.workspaceId),
+    eq(workItemTable.projectId, partition.projectId),
+    eq(workItemTable.stateId, partition.stateId),
+  );
 }

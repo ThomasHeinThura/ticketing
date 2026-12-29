@@ -17,7 +17,10 @@ import {
   resolveCommentAuthors,
 } from "../comment-access";
 import { purgeDeletedCommentText } from "../comment-purge.repository";
-import { lockWorkItemProjectsShare } from "../repository";
+import {
+  findCommentWorkItemId,
+  lockWorkItemProjectsShare,
+} from "../repository";
 
 /** Executor-only CA-18 tombstone, inside the locked and freshly authorized pending-action transaction.
  * Retains the row/history and existing user-ID deletedBy convention; repeated execution is write-free.
@@ -30,23 +33,12 @@ export async function deleteCommentInTransaction(
   apiKey?: ApiKey,
   impersonated = false,
 ) {
-  const [locked] = await tx
-    .select()
-    .from(commentTable)
-    .where(
-      and(
-        eq(commentTable.id, commentId),
-        eq(commentTable.workspaceId, workspaceId),
-      ),
-    )
-    .for("update");
-
-  if (!locked) {
+  const workItemId = await findCommentWorkItemId(tx, commentId, workspaceId);
+  if (!workItemId)
     throw new HTTPException(404, { message: "Comment not found" });
-  }
 
   // Project before item; liveness is still judged after authorization and the tombstone return.
-  const projectIds = await lockWorkItemProjectsShare(tx, [locked.workItemId]);
+  const projectIds = await lockWorkItemProjectsShare(tx, [workItemId]);
   const [workItem] = await tx
     .select({
       id: workItemTable.id,
@@ -57,13 +49,26 @@ export async function deleteCommentInTransaction(
     .from(workItemTable)
     .where(
       and(
-        eq(workItemTable.id, locked.workItemId),
+        eq(workItemTable.id, workItemId),
         eq(workItemTable.workspaceId, workspaceId),
       ),
     )
     .for("share");
   if (!workItem) throw new HTTPException(404, { message: "Comment not found" });
   if (!projectIds.has(workItem.projectId)) throw workItemProjectChanged();
+  const [locked] = await tx
+    .select()
+    .from(commentTable)
+    .where(
+      and(
+        eq(commentTable.id, commentId),
+        eq(commentTable.workspaceId, workspaceId),
+      ),
+    )
+    .for("update");
+  if (!locked || locked.workItemId !== workItem.id)
+    throw new HTTPException(404, { message: "Comment not found" });
+
   const caller = await loadCommentCaller(
     tx,
     { userId: actorId, apiKey, impersonated },

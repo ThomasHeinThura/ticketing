@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
+import { Client } from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import {
@@ -17,60 +18,7 @@ import {
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { requireRow } from "./helpers/fixtures";
-
-async function createLinkedSubmission(
-  tenant: Tenant,
-  input: {
-    organisationId: string;
-    requesterId: string;
-    workItemId: string;
-    state?: string;
-    customerVisibility?: "private" | "organisation";
-  },
-) {
-  const [requestType] = await db
-    .insert(schema.requestTypeTable)
-    .values({
-      workspaceId: tenant.workspaceId,
-      key: `portal-rank-${randomUUID()}`,
-      name: "Backlog request",
-      group: "General",
-      workItemTypeId: tenant.type.id,
-      formSchema: { fields: [] },
-      published: true,
-      customerVisible: true,
-    })
-    .returning();
-  if (!requestType) throw new Error("request type missing");
-  const [version] = await db
-    .insert(schema.requestTypeVersionTable)
-    .values({
-      workspaceId: tenant.workspaceId,
-      requestTypeId: requestType.id,
-      number: 1,
-      formSchema: { fields: [] },
-      workItemTypeId: tenant.type.id,
-    })
-    .returning();
-  if (!version) throw new Error("request type version missing");
-  return requireRow(
-    await db
-      .insert(schema.submissionTable)
-      .values({
-        organisationId: input.organisationId,
-        requesterId: input.requesterId,
-        requestTypeId: requestType.id,
-        requestTypeVersionId: version.id,
-        formData: {},
-        state: input.state ?? "accepted",
-        submittedAt: new Date(),
-        customerVisibility: input.customerVisibility ?? "organisation",
-        workItemId: input.workItemId,
-      })
-      .returning(),
-    "linked submission",
-  );
-}
+import { createLinkedSubmission, enableIntake } from "./helpers/portal-backlog";
 
 async function createWorkItem(tenant: Tenant, title: string) {
   mockAuthenticatedSession(tenant.requester.user);
@@ -112,30 +60,6 @@ async function concreteStateId(tenant: Tenant, stateTemplateId: string) {
       .limit(1),
     "concrete project state",
   ).id;
-}
-
-async function enableIntake(tenant: Tenant) {
-  await db
-    .insert(schema.instanceFeatureFlagTable)
-    .values({ featureKey: "feature.intake", enabled: true, locked: false })
-    .onConflictDoUpdate({
-      target: schema.instanceFeatureFlagTable.featureKey,
-      set: { enabled: true, locked: false },
-    });
-  await db
-    .insert(schema.workspaceFeatureFlagTable)
-    .values({
-      workspaceId: tenant.workspaceId,
-      featureKey: "feature.intake",
-      enabled: true,
-    })
-    .onConflictDoUpdate({
-      target: [
-        schema.workspaceFeatureFlagTable.workspaceId,
-        schema.workspaceFeatureFlagTable.featureKey,
-      ],
-      set: { enabled: true },
-    });
 }
 
 function portalRankRequest(
@@ -498,5 +422,92 @@ describe("portal organisation backlog", () => {
         beforeId: neighbor.id,
       }),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("#1529: refuses a stale neighbour from another partition without locking it", async () => {
+    const tenant = await buildTenant("portal-backlog-stale");
+    const customer = await addCustomer(tenant);
+    await enableIntake(tenant);
+    const target = requireRow(
+      await db
+        .select()
+        .from(schema.workItemTable)
+        .where(eq(schema.workItemTable.key, tenant.key)),
+      "target item",
+    );
+    const neighbor = await createWorkItem(tenant, "Moved neighbor");
+    for (const workItemId of [target.id, neighbor.id])
+      await createLinkedSubmission(tenant, {
+        organisationId: customer.orgId,
+        requesterId: customer.person.id,
+        workItemId,
+      });
+    // Still reachable and still a backlog state, but no longer the target's partition.
+    const template = requireRow(
+      await db
+        .insert(schema.stateTemplateTable)
+        .values({
+          workspaceId: tenant.workspaceId,
+          key: `later-${randomUUID()}`,
+          name: "Later",
+          group: "backlog",
+        })
+        .returning(),
+      "second backlog template",
+    );
+    const state = requireRow(
+      await db
+        .insert(schema.stateTable)
+        .values({
+          projectId: tenant.project.id,
+          stateTemplateId: template.id,
+          isDefault: false,
+        })
+        .returning(),
+      "second backlog state",
+    );
+    await db
+      .update(schema.workItemTable)
+      .set({ stateId: state.id })
+      .where(eq(schema.workItemTable.id, neighbor.id));
+
+    const connectionString = process.env.TASKDESK_DATABASE_URL;
+    const locker = new Client({ connectionString });
+    const probe = new Client({ connectionString });
+    await locker.connect();
+    await probe.connect();
+    try {
+      await locker.query("BEGIN");
+      await locker.query("SELECT id FROM work_item WHERE id = $1 FOR UPDATE", [
+        neighbor.id,
+      ]);
+      const holder = await locker.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid",
+      );
+      const waiters = async () =>
+        (
+          await probe.query<{ n: number }>(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))",
+            [holder.rows[0]?.pid],
+          )
+        ).rows[0]?.n ?? 0;
+      let settled = false;
+      const ranking = rankPortalBacklog(customer.person.id, {
+        key: target.key,
+        beforeId: neighbor.id,
+      }).finally(() => {
+        settled = true;
+      });
+      ranking.catch(() => {});
+      await expect
+        .poll(async () => settled || (await waiters()) > 0, { timeout: 10_000 })
+        .toBe(true);
+      expect(await waiters()).toBe(0);
+      await expect(ranking).rejects.toMatchObject({ status: 404 });
+    } finally {
+      await locker.query("ROLLBACK").catch(() => {});
+      await locker.end();
+      await probe.end();
+    }
   });
 });
