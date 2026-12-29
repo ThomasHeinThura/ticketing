@@ -471,7 +471,7 @@ function apiBody(
       return { body: { data: [] } };
     case "/api/portal/announcements":
       return { body: { data: [], nextCursor: null } };
-    case "/api/portal/notification/inbox":
+    case "/api/portal/notification/v2/inbox":
       return { body: notificationPage(fixture) };
     default:
       return undefined;

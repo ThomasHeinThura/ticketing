@@ -24,8 +24,7 @@ import { projectNotDeletedClause } from "./assert-work-item-live";
 import { rosterWhere } from "./assignee-eligibility";
 
 export type DbOrTx =
-  | typeof db
-  | Parameters<Parameters<typeof db.transaction>[0]>[0];
+  typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Load an active, non-deleted work item whose enclosing project is also live. */
 export async function findActiveWorkItemForAssign(

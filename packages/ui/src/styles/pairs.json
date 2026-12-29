@@ -2799,6 +2799,23 @@
         "chain": [
           "packages/ui/src/components/select.tsx:SelectItem",
           "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
+          "jsx:motion.div[0]/div[0]/Form[0]/form[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+          "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+          "opaque-backdrop:bg-popover"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "packages/ui/src/components/select.tsx:SelectItem",
+          "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
           "apps/web/src/components/pages/page-detail.tsx:PageView",
           "jsx:div[0]/div[1]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
           "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -6280,6 +6297,23 @@
           "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
           "apps/web/src/components/kb/agent/kb-categories.tsx:KbCategories",
           "jsx:div[0]/Card[0]/CardContent[0]/form[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
+          "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+          "opaque-backdrop:bg-popover"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "packages/ui/src/components/select.tsx:SelectItem",
+          "jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
+          "jsx:motion.div[0]/div[0]/Form[0]/form[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
           "component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
           "opaque-backdrop:bg-popover"
         ],
@@ -26038,6 +26072,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
+          "Select->packages/ui/src/components/select.tsx:Select"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectPopup::SelectPrimitive.Portal[0]/SelectPrimitive.Positioner[0]/SelectPrimitive.Popup[0]::text-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/pages/page-detail.tsx:PageView",
           "Select->packages/ui/src/components/select.tsx:Select"
         ],
@@ -29580,6 +29625,17 @@
         "category": "body",
         "chain": [
           "apps/web/src/components/kb/agent/kb-categories.tsx:KbCategories",
+          "Select->packages/ui/src/components/select.tsx:Select"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectPopup::SelectPrimitive.Portal[0]/SelectPrimitive.Positioner[0]/SelectPrimitive.Popup[0]::text-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
           "Select->packages/ui/src/components/select.tsx:Select"
         ],
         "id": "packages/ui/src/components/select.tsx::SelectPopup::SelectPrimitive.Portal[0]/SelectPrimitive.Positioner[0]/SelectPrimitive.Popup[0]::text-foreground#0",
@@ -48136,10 +48192,9 @@
       "apps/web/src/components/reports/report-detail.tsx::ReportDetailScreen::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-export-page.tsx::ReportExportPageScreen::div[0]/div[0]/Link[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-export-page.tsx::ReportExportPageScreen::div[0]/div[0]/p[0]::text-muted-foreground#0",
-      "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
-      "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportContextLine::p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportVisual::div[0]/p[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[0]/div[0]/Icon[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[1]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/saved-view/saved-view-detail.tsx::SavedViewDetail::div[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/search.tsx::Search::SidebarGroup[0]/Button[0]::placeholder:text-muted-foreground#0",
@@ -52989,62 +53044,6 @@
           "apps/web/src/routes/agent/_layout.tsx:/_layout",
           "apps/web/src/index.css:body>@apply bg-background"
         ],
-        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "apps/web/src/components/reports/report-table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.new.tsx:/_layout/_authenticated/agent/reports_/new",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
-        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "apps/web/src/components/reports/report-table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.$key.tsx:/_layout/_authenticated/agent/reports_/$key",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
-        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "apps/web/src/components/reports/report-table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.new.tsx:/_layout/_authenticated/agent/reports_/new",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
-        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "apps/web/src/components/reports/report-table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.$key.tsx:/_layout/_authenticated/agent/reports_/$key",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
         "id": "apps/web/src/components/reports/report-view.tsx::ReportContextLine::p[0]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
         "usage": "apps/web/src/components/reports/report-view.tsx"
@@ -53090,6 +53089,20 @@
         "id": "apps/web/src/components/reports/report-view.tsx::ReportVisual::div[0]/p[0]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
         "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports.tsx:/_layout/_authenticated/agent/reports",
+          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+          "apps/web/src/routes/agent/_layout.tsx:/_layout",
+          "apps/web/src/index.css:body>@apply bg-background"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[0]/div[0]/Icon[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
       },
       {
         "backdropLayers": [],
@@ -61638,6 +61651,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
+          "Select->packages/ui/src/components/select.tsx:Select"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectValue::SelectPrimitive.Value[0]::data-placeholder:text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/pages/pages-list.tsx:CreatePageDialog",
           "Select->packages/ui/src/components/select.tsx:Select"
         ],
@@ -62473,34 +62497,6 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.$key.tsx:/_layout/_authenticated/agent/reports_/$key",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
-        "id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "packages/ui/src/components/table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.new.tsx:/_layout/_authenticated/agent/reports_/new",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
-        "id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "packages/ui/src/components/table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
           "apps/web/src/routes/agent/_layout/_authenticated/agent/service-management/changes.tsx:/_layout/_authenticated/agent/service-management/changes",
           "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
           "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
@@ -63321,10 +63317,9 @@
       "apps/web/src/components/reports/report-detail.tsx::ReportDetailScreen::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-export-page.tsx::ReportExportPageScreen::div[0]/div[0]/Link[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-export-page.tsx::ReportExportPageScreen::div[0]/div[0]/p[0]::text-muted-foreground#0",
-      "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
-      "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportContextLine::p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportVisual::div[0]/p[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[0]/div[0]/Icon[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[1]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/saved-view/saved-view-detail.tsx::SavedViewDetail::div[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/search.tsx::Search::SidebarGroup[0]/Button[0]::placeholder:text-muted-foreground#0",
@@ -68176,62 +68171,6 @@
           "apps/web/src/routes/agent/_layout.tsx:/_layout",
           "apps/web/src/index.css:body>@apply bg-background"
         ],
-        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "apps/web/src/components/reports/report-table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.new.tsx:/_layout/_authenticated/agent/reports_/new",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
-        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "apps/web/src/components/reports/report-table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.$key.tsx:/_layout/_authenticated/agent/reports_/$key",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
-        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "apps/web/src/components/reports/report-table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.new.tsx:/_layout/_authenticated/agent/reports_/new",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
-        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "apps/web/src/components/reports/report-table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.$key.tsx:/_layout/_authenticated/agent/reports_/$key",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
         "id": "apps/web/src/components/reports/report-view.tsx::ReportContextLine::p[0]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
         "usage": "apps/web/src/components/reports/report-view.tsx"
@@ -68277,6 +68216,20 @@
         "id": "apps/web/src/components/reports/report-view.tsx::ReportVisual::div[0]/p[0]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
         "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports.tsx:/_layout/_authenticated/agent/reports",
+          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+          "apps/web/src/routes/agent/_layout.tsx:/_layout",
+          "apps/web/src/index.css:body>@apply bg-background"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[0]/div[0]/Icon[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
       },
       {
         "backdropLayers": [],
@@ -76923,6 +76876,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/onboarding/onboarding-flow.tsx:renderWorkspaceStep",
+          "Select->packages/ui/src/components/select.tsx:Select"
+        ],
+        "id": "packages/ui/src/components/select.tsx::SelectValue::SelectPrimitive.Value[0]::data-placeholder:text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/select.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/pages/page-detail.tsx:PageView",
           "jsx:div[0]/div[1]/div[0]/Select[0]/SelectTrigger[0]/SelectValue[0]"
         ],
@@ -77756,34 +77720,6 @@
         "chain": [
           "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/pages_.$pageId.tsx:/_layout/_authenticated/agent/projects/$projectKey/pages_/$pageId",
           "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey.tsx:/_layout/_authenticated/agent/projects/$projectKey",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
-        "id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "packages/ui/src/components/table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.$key.tsx:/_layout/_authenticated/agent/reports_/$key",
-          "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-          "apps/web/src/routes/agent/_layout.tsx:/_layout",
-          "apps/web/src/index.css:body>@apply bg-background"
-        ],
-        "id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-        "surfaceContext": "caller-chain",
-        "usage": "packages/ui/src/components/table.tsx"
-      },
-      {
-        "backdropLayers": [],
-        "category": "body",
-        "chain": [
-          "apps/web/src/routes/agent/_layout/_authenticated/agent/reports_.new.tsx:/_layout/_authenticated/agent/reports_/new",
           "apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
           "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
           "apps/web/src/routes/agent/_layout.tsx:/_layout",
@@ -79699,13 +79635,17 @@
       "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dd[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dt[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#1",
+      "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#1",
       "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#2",
-      "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::ReportCard::Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[1]/div[0]/Link[0]/Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]::text-muted-foreground#0",
       "apps/web/src/components/saved-view/saved-view-editor.tsx::SavedViewEditor::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/service-calendar/calendar-details-card.tsx::CalendarDetailsCard::Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/service-calendar/calendar-details-card.tsx::CalendarDetailsCard::Card[0]/CardContent[0]/div[2]/p[0]::text-muted-foreground#0",
@@ -79779,6 +79719,7 @@
       "apps/web/src/components/sla-policy/sla-policy-editor.tsx::SlaPolicyEditor::div[0]/form[0]/Card[0]/CardContent[0]/fieldset[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/sla-policy/sla-policy-editor.tsx::SlaPolicyEditor::div[0]/form[0]/Card[1]/CardContent[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/sla-policy/sla-policy-editor.tsx::SlaPolicyEditor::div[0]/form[0]/Card[1]/CardContent[0]/p[0]::text-muted-foreground#1",
+      "apps/web/src/components/sla-policy/sla-policy-summary-card.tsx::SlaPolicySummaryCard::Card[0]/CardHeader[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/time-tracking/project-budget.tsx::BudgetCard::Card[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/time-tracking/project-budget.tsx::BudgetCard::Card[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
       "apps/web/src/components/time-tracking/project-budget.tsx::BudgetCard::Card[0]/div[0]/div[0]/p[0]::text-muted-foreground#2",
@@ -83168,7 +83109,29 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/reports/report-view.tsx:ReportVisual",
+          "Card->packages/ui/src/components/card.tsx:Card"
+        ],
+        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/reports/report-table.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/reports/dashboard-widget.tsx:DashboardWidgetCard",
+          "Card->packages/ui/src/components/card.tsx:Card"
+        ],
+        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/reports/report-table.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/report-view.tsx:ReportVisual",
           "Card->packages/ui/src/components/card.tsx:Card"
         ],
         "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
@@ -83186,6 +83149,30 @@
         "id": "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dd[0]::text-muted-foreground#0",
         "surfaceContext": "imported-opaque-wrapper",
         "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "jsx:Card[0]/CardContent[0]/p[0]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "jsx:Card[0]/CardContent[0]/p[1]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
       },
       {
         "backdropLayers": [],
@@ -83214,12 +83201,46 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "Card->packages/ui/src/components/card.tsx:Card"
+        ],
+        "id": "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/reports/report-view.tsx:ReportMetrics",
           "Card->packages/ui/src/components/card.tsx:Card"
         ],
         "id": "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#1",
         "surfaceContext": "caller-chain",
         "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "Card->packages/ui/src/components/card.tsx:Card"
+        ],
+        "id": "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#1",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "jsx:Link[0]/Card[0]/CardContent[0]/div[0]/p[0]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
       },
       {
         "backdropLayers": [],
@@ -83259,13 +83280,25 @@
       },
       {
         "backdropLayers": [],
-        "category": "body",
+        "category": "non-text",
         "chain": [
-          "apps/web/src/components/reports/reports-index.tsx:Kpi",
-          "jsx:Link[0]/Card[0]/CardContent[0]/p[1]",
+          "apps/web/src/components/reports/reports-index.tsx:ReportCard",
+          "jsx:Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]",
           "Card->packages/ui/src/components/card.tsx:Card>bg-card"
         ],
-        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
+        "id": "apps/web/src/components/reports/reports-index.tsx::ReportCard::Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "non-text",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:ReportsIndexScreen",
+          "jsx:PageContainer[0]/section[1]/div[0]/Link[0]/Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[1]/div[0]/Link[0]/Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]::text-muted-foreground#0",
         "surfaceContext": "imported-opaque-wrapper",
         "usage": "apps/web/src/components/reports/reports-index.tsx"
       },
@@ -84279,6 +84312,18 @@
         "id": "apps/web/src/components/sla-policy/sla-policy-editor.tsx::SlaPolicyEditor::div[0]/form[0]/Card[1]/CardContent[0]/p[0]::text-muted-foreground#1",
         "surfaceContext": "imported-opaque-wrapper",
         "usage": "apps/web/src/components/sla-policy/sla-policy-editor.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/sla-policy-summary-card.tsx:SlaPolicySummaryCard",
+          "jsx:Card[0]/CardHeader[0]/p[0]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/sla-policy/sla-policy-summary-card.tsx::SlaPolicySummaryCard::Card[0]/CardHeader[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/sla-policy/sla-policy-summary-card.tsx"
       },
       {
         "backdropLayers": [],
@@ -86749,6 +86794,17 @@
         "chain": [
           "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
           "jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]"
+        ],
+        "id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/table.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/report-view.tsx:ReportVisual",
+          "Card->packages/ui/src/components/card.tsx:Card"
         ],
         "id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
@@ -87008,13 +87064,17 @@
       "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dd[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dt[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#1",
+      "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#1",
       "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#2",
-      "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::ReportCard::Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[1]/div[0]/Link[0]/Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]::text-muted-foreground#0",
       "apps/web/src/components/saved-view/saved-view-editor.tsx::SavedViewEditor::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/service-calendar/calendar-details-card.tsx::CalendarDetailsCard::Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/service-calendar/calendar-details-card.tsx::CalendarDetailsCard::Card[0]/CardContent[0]/div[2]/p[0]::text-muted-foreground#0",
@@ -87088,6 +87148,7 @@
       "apps/web/src/components/sla-policy/sla-policy-editor.tsx::SlaPolicyEditor::div[0]/form[0]/Card[0]/CardContent[0]/fieldset[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/sla-policy/sla-policy-editor.tsx::SlaPolicyEditor::div[0]/form[0]/Card[1]/CardContent[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/sla-policy/sla-policy-editor.tsx::SlaPolicyEditor::div[0]/form[0]/Card[1]/CardContent[0]/p[0]::text-muted-foreground#1",
+      "apps/web/src/components/sla-policy/sla-policy-summary-card.tsx::SlaPolicySummaryCard::Card[0]/CardHeader[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/time-tracking/project-budget.tsx::BudgetCard::Card[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/time-tracking/project-budget.tsx::BudgetCard::Card[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
       "apps/web/src/components/time-tracking/project-budget.tsx::BudgetCard::Card[0]/div[0]/div[0]/p[0]::text-muted-foreground#2",
@@ -90477,7 +90538,29 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/reports/report-view.tsx:ReportVisual",
+          "Card->packages/ui/src/components/card.tsx:Card"
+        ],
+        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/reports/report-table.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/reports/dashboard-widget.tsx:DashboardWidgetCard",
+          "Card->packages/ui/src/components/card.tsx:Card"
+        ],
+        "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/reports/report-table.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/report-view.tsx:ReportVisual",
           "Card->packages/ui/src/components/card.tsx:Card"
         ],
         "id": "apps/web/src/components/reports/report-table.tsx::ReportTable::div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]::text-muted-foreground#0",
@@ -90495,6 +90578,30 @@
         "id": "apps/web/src/components/reports/report-view.tsx::ReportMetrics::div[0]/Card[0]/CardContent[0]/dl[0]/dd[0]::text-muted-foreground#0",
         "surfaceContext": "imported-opaque-wrapper",
         "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "jsx:Card[0]/CardContent[0]/p[0]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "jsx:Card[0]/CardContent[0]/p[1]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
       },
       {
         "backdropLayers": [],
@@ -90523,12 +90630,46 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "Card->packages/ui/src/components/card.tsx:Card"
+        ],
+        "id": "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/reports/report-view.tsx:ReportMetrics",
           "Card->packages/ui/src/components/card.tsx:Card"
         ],
         "id": "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#1",
         "surfaceContext": "caller-chain",
         "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "Card->packages/ui/src/components/card.tsx:Card"
+        ],
+        "id": "apps/web/src/components/reports/report-view.tsx::TrendLine::p[0]::text-muted-foreground#1",
+        "surfaceContext": "caller-chain",
+        "usage": "apps/web/src/components/reports/report-view.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:Kpi",
+          "jsx:Link[0]/Card[0]/CardContent[0]/div[0]/p[0]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
       },
       {
         "backdropLayers": [],
@@ -90568,13 +90709,25 @@
       },
       {
         "backdropLayers": [],
-        "category": "body",
+        "category": "non-text",
         "chain": [
-          "apps/web/src/components/reports/reports-index.tsx:Kpi",
-          "jsx:Link[0]/Card[0]/CardContent[0]/p[1]",
+          "apps/web/src/components/reports/reports-index.tsx:ReportCard",
+          "jsx:Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]",
           "Card->packages/ui/src/components/card.tsx:Card>bg-card"
         ],
-        "id": "apps/web/src/components/reports/reports-index.tsx::Kpi::Link[0]/Card[0]/CardContent[0]/p[1]::text-muted-foreground#0",
+        "id": "apps/web/src/components/reports/reports-index.tsx::ReportCard::Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/reports/reports-index.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "non-text",
+        "chain": [
+          "apps/web/src/components/reports/reports-index.tsx:ReportsIndexScreen",
+          "jsx:PageContainer[0]/section[1]/div[0]/Link[0]/Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[1]/div[0]/Link[0]/Card[0]/CardHeader[0]/CardTitle[0]/span[0]/ChevronRight[0]::text-muted-foreground#0",
         "surfaceContext": "imported-opaque-wrapper",
         "usage": "apps/web/src/components/reports/reports-index.tsx"
       },
@@ -91588,6 +91741,18 @@
         "id": "apps/web/src/components/sla-policy/sla-policy-editor.tsx::SlaPolicyEditor::div[0]/form[0]/Card[1]/CardContent[0]/p[0]::text-muted-foreground#1",
         "surfaceContext": "imported-opaque-wrapper",
         "usage": "apps/web/src/components/sla-policy/sla-policy-editor.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/sla-policy-summary-card.tsx:SlaPolicySummaryCard",
+          "jsx:Card[0]/CardHeader[0]/p[0]",
+          "Card->packages/ui/src/components/card.tsx:Card>bg-card"
+        ],
+        "id": "apps/web/src/components/sla-policy/sla-policy-summary-card.tsx::SlaPolicySummaryCard::Card[0]/CardHeader[0]/p[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/sla-policy/sla-policy-summary-card.tsx"
       },
       {
         "backdropLayers": [],
@@ -94106,6 +94271,17 @@
         "chain": [
           "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
           "jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]"
+        ],
+        "id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/table.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/report-view.tsx:ReportVisual",
+          "Card->packages/ui/src/components/card.tsx:Card"
         ],
         "id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
@@ -101635,6 +101811,21 @@
           "apps/web/src/routes/portal/approvals.tsx:PortalApprovals",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/routes/portal/approvals.tsx:PortalApprovals",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
         "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
@@ -109325,6 +109516,21 @@
           "apps/web/src/routes/portal/approvals.tsx:PortalApprovals",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/routes/portal/approvals.tsx:PortalApprovals",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
         "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
@@ -111161,6 +111367,21 @@
         "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
         "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
       }
     ],
     "backdropLayers": [
@@ -112616,6 +112837,21 @@
           "apps/web/src/routes/portal/approvals.tsx:PortalApprovals",
           "Alert->packages/ui/src/components/alert.tsx:Alert",
           "apps/web/src/routes/portal/approvals.tsx:PortalApprovals",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-popover"
+        ],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
         "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
@@ -121832,6 +122068,7 @@
       "apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverContent[0]/div[0]/Button[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/dashboard-editor.tsx::DraggableWidget::div[0]/div[0]/Popover[0]/PopoverContent[0]/div[0]/ArrowLeftRight[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/dashboard-editor.tsx::DraggableWidget::div[0]/div[0]/Popover[0]/PopoverContent[0]/div[0]/ArrowUpDown[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/report-chart.tsx::ReportChart::figure[0]/p[0]/span[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportContextLine::p[0]::text-muted-foreground#0",
       "apps/web/src/components/search-command-menu/index.tsx::SearchCommandMenu::CommandDialog[0]/CommandDialogPopup[0]/Command[0]/CommandPanel[0]/CommandEmpty[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/search-command-menu/index.tsx::SearchCommandMenu::CommandDialog[0]/CommandDialogPopup[0]/Command[0]/CommandPanel[0]/CommandEmpty[0]/div[0]/Search[0]::text-muted-foreground#0",
@@ -121871,6 +122108,7 @@
       "apps/web/src/components/shared/modals/project-kind-fields.tsx::ProjectKindFields::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/shared/modals/project-kind-fields.tsx::ProjectKindFields::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#1",
       "apps/web/src/components/shared/modals/project-kind-fields.tsx::ProjectKindFields::div[0]/div[0]/RadioGroup[0]/Label[0]/span[0]/span[1]::text-muted-foreground#0",
+      "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx::ApplySlaOpenDialog::Dialog[0]/DialogContent[0]/div[0]/dl[0]/div[0]/dt[0]::text-muted-foreground#0",
       "apps/web/src/components/task/relations-section.tsx::RelationsSection::Collapsible[0]/div[0]/Button[0]::text-muted-foreground#0",
       "apps/web/src/components/task/relations-section.tsx::RelationsSection::Collapsible[0]/div[0]/div[0]/CollapsibleTrigger[0]/Button[0]::text-muted-foreground#0",
       "apps/web/src/components/task/relations-section.tsx::RelationsSection::Collapsible[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
@@ -124432,6 +124670,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/reports/report-chart.tsx:ReportChart",
+          "jsx:figure[0]/p[0]/span[0]>bg-popover"
+        ],
+        "id": "apps/web/src/components/reports/report-chart.tsx::ReportChart::figure[0]/p[0]/span[0]::text-muted-foreground#0",
+        "surfaceContext": "nearest-opaque-ancestor",
+        "usage": "apps/web/src/components/reports/report-chart.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/reports/dashboard-widget.tsx:WidgetContext",
           "jsx:div[0]/Popover[0]/PopoverContent[0]/ReportContextLine[0]",
           "component-slot:packages/ui/src/components/popover.tsx:PopoverPopup.children"
@@ -125046,6 +125295,18 @@
         "id": "apps/web/src/components/shared/modals/project-kind-fields.tsx::ProjectKindFields::div[0]/div[0]/RadioGroup[0]/Label[0]/span[0]/span[1]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
         "usage": "apps/web/src/components/shared/modals/project-kind-fields.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
+          "jsx:Dialog[0]/DialogContent[0]/div[0]/dl[0]/div[0]/dt[0]",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup>bg-popover"
+        ],
+        "id": "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx::ApplySlaOpenDialog::Dialog[0]/DialogContent[0]/div[0]/dl[0]/div[0]/dt[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx"
       },
       {
         "backdropLayers": [],
@@ -127101,6 +127362,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/bulk-selection/bulk-toolbar-presentation.tsx:BulkToolbarPresentation",
           "CommandPanel->packages/ui/src/components/command.tsx:CommandPanel"
         ],
@@ -128034,6 +128306,17 @@
         "category": "body",
         "chain": [
           "apps/web/src/routes/portal/approvals.tsx:PortalApprovals",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/dialog.tsx::DialogDescription::DialogPrimitive.Description[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/dialog.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
         "id": "packages/ui/src/components/dialog.tsx::DialogDescription::DialogPrimitive.Description[0]::text-muted-foreground#0",
@@ -128468,6 +128751,7 @@
       "apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverContent[0]/div[0]/Button[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/dashboard-editor.tsx::DraggableWidget::div[0]/div[0]/Popover[0]/PopoverContent[0]/div[0]/ArrowLeftRight[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/dashboard-editor.tsx::DraggableWidget::div[0]/div[0]/Popover[0]/PopoverContent[0]/div[0]/ArrowUpDown[0]::text-muted-foreground#0",
+      "apps/web/src/components/reports/report-chart.tsx::ReportChart::figure[0]/p[0]/span[0]::text-muted-foreground#0",
       "apps/web/src/components/reports/report-view.tsx::ReportContextLine::p[0]::text-muted-foreground#0",
       "apps/web/src/components/search-command-menu/index.tsx::SearchCommandMenu::CommandDialog[0]/CommandDialogPopup[0]/Command[0]/CommandPanel[0]/CommandEmpty[0]/div[0]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/search-command-menu/index.tsx::SearchCommandMenu::CommandDialog[0]/CommandDialogPopup[0]/Command[0]/CommandPanel[0]/CommandEmpty[0]/div[0]/Search[0]::text-muted-foreground#0",
@@ -128507,6 +128791,7 @@
       "apps/web/src/components/shared/modals/project-kind-fields.tsx::ProjectKindFields::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
       "apps/web/src/components/shared/modals/project-kind-fields.tsx::ProjectKindFields::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#1",
       "apps/web/src/components/shared/modals/project-kind-fields.tsx::ProjectKindFields::div[0]/div[0]/RadioGroup[0]/Label[0]/span[0]/span[1]::text-muted-foreground#0",
+      "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx::ApplySlaOpenDialog::Dialog[0]/DialogContent[0]/div[0]/dl[0]/div[0]/dt[0]::text-muted-foreground#0",
       "apps/web/src/components/task/relations-section.tsx::RelationsSection::Collapsible[0]/div[0]/Button[0]::text-muted-foreground#0",
       "apps/web/src/components/task/relations-section.tsx::RelationsSection::Collapsible[0]/div[0]/div[0]/CollapsibleTrigger[0]/Button[0]::text-muted-foreground#0",
       "apps/web/src/components/task/relations-section.tsx::RelationsSection::Collapsible[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
@@ -131068,6 +131353,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/reports/report-chart.tsx:ReportChart",
+          "jsx:figure[0]/p[0]/span[0]>bg-popover"
+        ],
+        "id": "apps/web/src/components/reports/report-chart.tsx::ReportChart::figure[0]/p[0]/span[0]::text-muted-foreground#0",
+        "surfaceContext": "nearest-opaque-ancestor",
+        "usage": "apps/web/src/components/reports/report-chart.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/reports/dashboard-widget.tsx:WidgetContext",
           "jsx:div[0]/Popover[0]/PopoverContent[0]/ReportContextLine[0]",
           "component-slot:packages/ui/src/components/popover.tsx:PopoverPopup.children"
@@ -131682,6 +131978,18 @@
         "id": "apps/web/src/components/shared/modals/project-kind-fields.tsx::ProjectKindFields::div[0]/div[0]/RadioGroup[0]/Label[0]/span[0]/span[1]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
         "usage": "apps/web/src/components/shared/modals/project-kind-fields.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
+          "jsx:Dialog[0]/DialogContent[0]/div[0]/dl[0]/div[0]/dt[0]",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup>bg-popover"
+        ],
+        "id": "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx::ApplySlaOpenDialog::Dialog[0]/DialogContent[0]/div[0]/dl[0]/div[0]/dt[0]::text-muted-foreground#0",
+        "surfaceContext": "imported-opaque-wrapper",
+        "usage": "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx"
       },
       {
         "backdropLayers": [],
@@ -133761,6 +134069,17 @@
         "backdropLayers": [],
         "category": "body",
         "chain": [
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
           "apps/web/src/components/bulk-selection/bulk-toolbar-presentation.tsx:BulkToolbarPresentation",
           "CommandPanel->packages/ui/src/components/command.tsx:CommandPanel"
         ],
@@ -134694,6 +135013,17 @@
         "category": "body",
         "chain": [
           "apps/web/src/routes/portal/approvals.tsx:PortalApprovals",
+          "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+        ],
+        "id": "packages/ui/src/components/dialog.tsx::DialogDescription::DialogPrimitive.Description[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/dialog.tsx"
+      },
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/apply-sla-open-dialog.tsx:ApplySlaOpenDialog",
           "DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
         ],
         "id": "packages/ui/src/components/dialog.tsx::DialogDescription::DialogPrimitive.Description[0]::text-muted-foreground#0",
@@ -139538,6 +139868,27 @@
         "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
         "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-background"
+        ],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/sla-policy-editor.tsx:SlaPolicyEditor",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/sla-policies/$id.tsx:/_layout/_authenticated/dashboard/settings/workspace/sla-policies/$id",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/sla-policies.tsx:/_layout/_authenticated/dashboard/settings/workspace/sla-policies",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace.tsx:/_layout/_authenticated/dashboard/settings/workspace",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings.tsx:/_layout/_authenticated/dashboard/settings",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard.tsx:/_layout/_authenticated/dashboard",
+          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+          "apps/web/src/routes/agent/_layout.tsx:/_layout",
+          "apps/web/src/index.css:body>@apply bg-background"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
       }
     ],
     "backdropLayers": [
@@ -141644,6 +141995,27 @@
         "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
         "surfaceContext": "caller-chain",
         "usage": "packages/ui/src/components/alert.tsx"
+      },
+      {
+        "backdropLayers": [
+          "bg-background"
+        ],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/sla-policy/sla-policy-editor.tsx:SlaPolicyEditor",
+          "Alert->packages/ui/src/components/alert.tsx:Alert",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/sla-policies/$id.tsx:/_layout/_authenticated/dashboard/settings/workspace/sla-policies/$id",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/sla-policies.tsx:/_layout/_authenticated/dashboard/settings/workspace/sla-policies",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace.tsx:/_layout/_authenticated/dashboard/settings/workspace",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings.tsx:/_layout/_authenticated/dashboard/settings",
+          "apps/web/src/routes/agent/_layout/_authenticated/dashboard.tsx:/_layout/_authenticated/dashboard",
+          "apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+          "apps/web/src/routes/agent/_layout.tsx:/_layout",
+          "apps/web/src/index.css:body>@apply bg-background"
+        ],
+        "id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+        "surfaceContext": "caller-chain",
+        "usage": "packages/ui/src/components/alert.tsx"
       }
     ],
     "backdropLayers": [
@@ -142296,6 +142668,7 @@
     },
     "surfaceContext": "same-element",
     "occurrenceIds": [
+      "apps/web/src/components/reports/report-chart.tsx::ReportChart::figure[0]/p[0]::text-popover-foreground#0",
       "packages/ui/src/components/alert-dialog.tsx::AlertDialogPopup::AlertDialogPortal[0]/AlertDialogViewport[0]/AlertDialogPrimitive.Popup[0]::text-popover-foreground#0",
       "packages/ui/src/components/command.tsx::CommandDialogPopup::CommandDialogPortal[0]/CommandDialogViewport[0]/CommandDialogPrimitive.Popup[0]::text-popover-foreground#0",
       "packages/ui/src/components/context-menu.tsx::ContextMenuContent::ContextMenuPrimitive.Portal[0]/ContextMenuPrimitive.Positioner[0]/ContextMenuPrimitive.Popup[0]::text-popover-foreground#0",
@@ -142310,6 +142683,17 @@
       "packages/ui/src/components/tooltip.tsx::TooltipPopup::TooltipPrimitive.Portal[0]/TooltipPrimitive.Positioner[0]/TooltipPrimitive.Popup[0]::text-popover-foreground#0"
     ],
     "occurrences": [
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/report-chart.tsx:ReportChart",
+          "jsx:figure[0]/p[0]>bg-popover"
+        ],
+        "id": "apps/web/src/components/reports/report-chart.tsx::ReportChart::figure[0]/p[0]::text-popover-foreground#0",
+        "surfaceContext": "same-element",
+        "usage": "apps/web/src/components/reports/report-chart.tsx"
+      },
       {
         "backdropLayers": [],
         "category": "body",
@@ -142460,6 +142844,7 @@
     },
     "surfaceContext": "same-element",
     "occurrenceIds": [
+      "apps/web/src/components/reports/report-chart.tsx::ReportChart::figure[0]/p[0]::text-popover-foreground#0",
       "packages/ui/src/components/alert-dialog.tsx::AlertDialogPopup::AlertDialogPortal[0]/AlertDialogViewport[0]/AlertDialogPrimitive.Popup[0]::text-popover-foreground#0",
       "packages/ui/src/components/command.tsx::CommandDialogPopup::CommandDialogPortal[0]/CommandDialogViewport[0]/CommandDialogPrimitive.Popup[0]::text-popover-foreground#0",
       "packages/ui/src/components/context-menu.tsx::ContextMenuContent::ContextMenuPrimitive.Portal[0]/ContextMenuPrimitive.Positioner[0]/ContextMenuPrimitive.Popup[0]::text-popover-foreground#0",
@@ -142474,6 +142859,17 @@
       "packages/ui/src/components/tooltip.tsx::TooltipPopup::TooltipPrimitive.Portal[0]/TooltipPrimitive.Positioner[0]/TooltipPrimitive.Popup[0]::text-popover-foreground#0"
     ],
     "occurrences": [
+      {
+        "backdropLayers": [],
+        "category": "body",
+        "chain": [
+          "apps/web/src/components/reports/report-chart.tsx:ReportChart",
+          "jsx:figure[0]/p[0]>bg-popover"
+        ],
+        "id": "apps/web/src/components/reports/report-chart.tsx::ReportChart::figure[0]/p[0]::text-popover-foreground#0",
+        "surfaceContext": "same-element",
+        "usage": "apps/web/src/components/reports/report-chart.tsx"
+      },
       {
         "backdropLayers": [],
         "category": "body",

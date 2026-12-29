@@ -215,9 +215,34 @@ export async function listWorkspaceAuditRows(
         ),
       ),
   );
+  // A multi-project SLA activation is one workspace-level row naming its projects in `after`. It
+  // stays hidden unless the reader reaches every recorded project; other rows with no project
+  // stay visible to every workspace administrator.
+  const recordedProjects = sql`${auditLogTable.after} -> 'projectIds'`;
+  const projectReach =
+    currentProjectReachPredicate(
+      identity,
+      sql`ap.id`,
+      sql`ap.workspace_id`,
+      sql`ap.organisation_id`,
+      tx,
+    ) ?? sql`false`;
+  const everyRecordedProjectReachable = sql`jsonb_typeof(${recordedProjects}) = 'array'
+    AND jsonb_array_length(${recordedProjects}) > 0
+    AND NOT EXISTS (
+      SELECT 1 FROM jsonb_array_elements_text(${recordedProjects}) AS pid(id)
+      WHERE NOT EXISTS (
+        SELECT 1 FROM project ap
+        WHERE ap.id = pid.id AND ap.workspace_id = ${workspaceId} AND ${projectReach}))`;
   const rowReach =
     identity.side === "staff"
-      ? or(isNull(auditLogTable.projectId), anyReachableProject)
+      ? or(
+          and(
+            isNull(auditLogTable.projectId),
+            sql`(${auditLogTable.action} <> 'sla_policy.applied_to_open_items' OR (${everyRecordedProjectReachable}))`,
+          ),
+          anyReachableProject,
+        )
       : sql`false`;
   const rows = await tx
     .select()

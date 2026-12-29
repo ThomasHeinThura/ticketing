@@ -143,6 +143,22 @@ function rawGet(port: number, path: string) {
   });
 }
 
+/** The structured JSON lines the process logger writes to stdout while the spy is active. */
+function captureStdoutLogs() {
+  const records: Record<string, unknown>[] = [];
+  vi.spyOn(process.stdout, "write").mockImplementation(((chunk: unknown) => {
+    for (const line of String(chunk).split("\n")) {
+      try {
+        records.push(JSON.parse(line) as Record<string, unknown>);
+      } catch {
+        // Not a structured log line.
+      }
+    }
+    return true;
+  }) as typeof process.stdout.write);
+  return records;
+}
+
 function contractApp() {
   return createApp({
     registerAdditionalRoutes: (routes) => {
@@ -243,6 +259,40 @@ describe("WebSocket upgrade contract", () => {
     ).resolves.toBe(404);
 
     expect((await upgradeMetric("rejected", "host_mismatch")) - before).toBe(1);
+  });
+
+  it("logs the exact rejection reason on a rejected upgrade warning, and none on other HTTP warnings", async () => {
+    const records = captureStdoutLogs();
+    const nodeServer = await startContractServer();
+    const address = nodeServer.server.address() as AddressInfo;
+
+    await expect(
+      rejectedHandshake(websocketUrl(nodeServer.server, "/api/ws/user"), {
+        host: "unknown.example.test",
+      }),
+    ).resolves.toBe(404);
+    expect(
+      await rawGet(address.port, "/api/no-such-route"),
+    ).toBeGreaterThanOrEqual(400);
+
+    const warnings = () =>
+      records.filter((r) => r.messageKey === "http.request" && r.level === 40);
+    await vi.waitFor(() =>
+      expect(
+        warnings().filter((r) => r.wsUpgradeRejectionReason !== undefined),
+      ).toHaveLength(1),
+    );
+    const withReason = warnings().filter(
+      (r) => r.wsUpgradeRejectionReason !== undefined,
+    );
+    expect(withReason[0]).toMatchObject({
+      wsUpgradeRejectionReason: "host_mismatch",
+    });
+    // The ordinary 404 is a warning too, but carries no upgrade reason.
+    await vi.waitFor(() => expect(warnings().length).toBeGreaterThanOrEqual(2));
+    expect(
+      warnings().filter((r) => r.wsUpgradeRejectionReason === undefined).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it("counts an ordinary HTTP request to a socket endpoint as not_upgrade", async () => {

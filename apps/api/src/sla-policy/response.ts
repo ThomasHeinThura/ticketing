@@ -68,3 +68,13 @@ export const slaPolicyVersionConflictSchema = z.object({
   assertedVersion: z.number().int().optional(),
   currentVersion: z.number().int().optional(),
 });
+
+export const applyOpenResponseSchema = z.object({
+  dryRun: z.boolean(),
+  eligibleCount: z.number().int().nonnegative(),
+  appliedCount: z.number().int().nonnegative(),
+  projectCount: z.number().int().nonnegative(),
+  skippedNoPolicyCount: z.number().int().nonnegative(),
+  remainingCount: z.number().int().nonnegative(),
+  hasMore: z.boolean(),
+});

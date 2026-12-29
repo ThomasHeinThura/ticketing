@@ -4,6 +4,7 @@ import { HttpError } from "@/lib/http-error";
 
 export type PortalNotificationFilter = "all" | "unread" | "mentions";
 export type PortalNotificationKind =
+  | "prerequisite.overdue"
   | "work_item.commented"
   | "work_item.mentioned"
   | "work_item.transitioned"
@@ -16,14 +17,15 @@ export type PortalNotificationKind =
 
 export type PortalNotification = {
   id: string;
-  kind: PortalNotificationKind;
+  /** Open on the v2 API: a newer server may send a kind this build does not know. */
+  kind: PortalNotificationKind | (string & {});
   isRead: boolean;
   createdAt: string;
   /**
-   * What the row opens: a submission, a request the team raised for the customer (U-12), or
-   * the Approvals screen.
+   * What the row opens: a submission, a request the team raised for the customer (U-12),
+   * the Approvals screen or a project. A row with an unknown target has no link.
    */
-  targetKind: "submission" | "request" | "approval";
+  targetKind: "submission" | "request" | "approval" | "project" | (string & {});
   /** Null for an approval event, which opens the Approvals screen. */
   requestRef: string | null;
   commentId: string | null;
@@ -66,7 +68,7 @@ export async function getPortalNotifications(
   if (input.cursor) query.set("cursor", input.cursor);
   return parsePage(
     await apiFetch(
-      getApiUrl(`/portal/notification/inbox?${query.toString()}`),
+      getApiUrl(`/portal/notification/v2/inbox?${query.toString()}`),
       { cache: "no-store", referrerPolicy: "no-referrer" },
     ),
   );
@@ -91,5 +93,5 @@ export function markPortalNotificationUnread(id: string) {
 }
 
 export function markAllPortalNotificationsRead() {
-  return mutate("/portal/notification/read-all");
+  return mutate("/portal/notification/v2/read-all");
 }

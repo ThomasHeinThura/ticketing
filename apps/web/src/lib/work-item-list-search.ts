@@ -31,8 +31,7 @@ export const WORK_ITEM_SORT_FIELDS = [
   "dueDate",
 ] as const;
 export type WorkItemSortField =
-  | (typeof WORK_ITEM_SORT_FIELDS)[number]
-  | `cf.${string}`;
+  (typeof WORK_ITEM_SORT_FIELDS)[number] | `cf.${string}`;
 
 /**
  * The sort fields `POST /api/work-items/search` accepts (api-design.md, Work-item search v1).
@@ -47,8 +46,7 @@ export const WORK_ITEM_SEARCH_SORT_FIELDS = [
   "dueDate",
 ] as const;
 export type WorkItemSearchSortField =
-  | (typeof WORK_ITEM_SEARCH_SORT_FIELDS)[number]
-  | `cf.${string}`;
+  (typeof WORK_ITEM_SEARCH_SORT_FIELDS)[number] | `cf.${string}`;
 
 export type WorkItemSort = {
   field: WorkItemSortField;

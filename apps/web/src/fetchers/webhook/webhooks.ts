@@ -12,11 +12,7 @@ import {
  */
 
 export type WebhookHealth =
-  | "healthy"
-  | "failing"
-  | "paused"
-  | "inactive"
-  | "untested";
+  "healthy" | "failing" | "paused" | "inactive" | "untested";
 
 export type Webhook = {
   id: string;

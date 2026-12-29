@@ -26,16 +26,9 @@ export type CspReportOutcome =
   | "rate_limited"
   | "limiter_unavailable";
 export type CspReportMediaClass =
-  | "csp_report"
-  | "reports_json"
-  | "json"
-  | "unsupported";
+  "csp_report" | "reports_json" | "json" | "unsupported";
 export type CspReportSizeBucket =
-  | "le_1kib"
-  | "le_4kib"
-  | "le_16kib"
-  | "over_16kib"
-  | "unknown";
+  "le_1kib" | "le_4kib" | "le_16kib" | "over_16kib" | "unknown";
 
 const diagnosticCounts: Record<CspReportOutcome, number> = {
   accepted: 0,

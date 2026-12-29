@@ -161,8 +161,7 @@ const png = (bytes: number) =>
   Buffer.concat([PNG_HEADER, Buffer.alloc(bytes - PNG_HEADER.length, 7)]);
 
 type Settled<T> =
-  | { status: "fulfilled"; value: T }
-  | { status: "rejected"; reason: unknown };
+  { status: "fulfilled"; value: T } | { status: "rejected"; reason: unknown };
 
 /** Attaches handlers immediately, so a rejection is never unhandled while the test waits. */
 function settle<T>(operation: Promise<T>): Promise<Settled<T>> {

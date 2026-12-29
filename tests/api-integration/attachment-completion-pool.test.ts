@@ -41,8 +41,7 @@ const png = (bytes: number) =>
   Buffer.concat([PNG_HEADER, Buffer.alloc(bytes - PNG_HEADER.length, 7)]);
 
 type Settled<T> =
-  | { status: "fulfilled"; value: T }
-  | { status: "rejected"; reason: unknown };
+  { status: "fulfilled"; value: T } | { status: "rejected"; reason: unknown };
 const settle = <T>(operation: Promise<T>): Promise<Settled<T>> =>
   operation.then(
     (value) => ({ status: "fulfilled" as const, value }),

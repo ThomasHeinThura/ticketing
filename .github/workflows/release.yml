@@ -193,9 +193,11 @@ jobs:
 
           # Per required check, on one commit: take the latest run of each check suite (a
           # rerun replaces its own suite's earlier run; a run still in progress counts as the
-          # newest). Every suite must end in success. Skipped suites are ignored when another
-          # suite succeeded; all-skipped or no run at all is "skipped"/"none". When the
-          # ruleset pins an app (integration_id), only that app's runs count.
+          # newest). No suite may fail or remain in progress. Skipped or cancelled suites
+          # are ignored only when another suite for the same check succeeded; cancelled-only
+          # or cancelled+skipped is "fail" and never falls back to the parent commit.
+          # All-skipped or no run at all is "skipped"/"none". When the ruleset pins an app
+          # (integration_id), only that app's runs count.
           # The source commit decides. Only "none" or "skipped" on the source falls back to
           # the tree-identical parent's verdict; any other source verdict is final.
           failures="$(jq -r --argjson src "$source_runs" --argjson par "$parent_runs" '
@@ -205,9 +207,10 @@ jobs:
               | group_by([.app_id, .suite_id])
               | map(sort_by([(.completed_at // "9999"), .id]) | last | .conclusion) as $latest
               | if ($latest | length) == 0 then "none"
-                elif any($latest[]; . != "success" and . != "skipped") then "fail"
+                elif any($latest[]; . != "success" and . != "skipped" and . != "cancelled") then "fail"
                 elif any($latest[]; . == "success") then "success"
-                else "skipped" end;
+                elif all($latest[]; . == "skipped") then "skipped"
+                else "fail" end;
             .[] | . as $c
             | verdict($src; $c) as $s
             | (if $s == "none" or $s == "skipped" then verdict($par; $c) else $s end) as $v

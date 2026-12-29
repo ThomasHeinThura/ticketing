@@ -9,6 +9,7 @@ import { applyImportedCustomFields, applyImportedState } from "./fields";
 import { resolveImportAssignee, resolveImportPerson } from "./people";
 import { upsertWorkItemProvenance } from "./provenance";
 import { writeImportedLinks } from "./relations";
+import { resetImportedWorkItemUpdatedAt } from "./relations.repository";
 import { type ImportWriterContext, recordLoss } from "./types";
 
 export * from "./activity";
@@ -118,6 +119,14 @@ export async function writeImportedRecordExtras(
   });
   const comments = await writeImportedComments(ctx, { workItemId, record });
   const history = await writeImportedHistory(ctx, { workItemId, record });
+  // The create path and the writers above stamp `updated_at` with the import's own work (assignee,
+  // labels, fields). An untouched imported item keeps `updated_at = created_at`, so any later edit
+  // is the only thing that moves it (Stale Work).
+  if (input.created)
+    await resetImportedWorkItemUpdatedAt(ctx.tx, {
+      workItemId,
+      workspaceId: ctx.workspaceId,
+    });
   const attachmentJobs = await planImportAttachments(ctx, {
     workItemId,
     record,

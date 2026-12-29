@@ -214,7 +214,8 @@ describe("delivery", () => {
     await w.addItem({ createdDaysAgo: 2, priority: "urgent" });
     await w.addItem({ createdDaysAgo: 2, priority: "low" });
     const { body } = await w.report(w.owner.user, "work_mix", "&window=30");
-    const task = body.rows.find((row) => row.type === "Task");
+    const task = body.rows.find((row) => row._drill === w.itemA.typeId);
+    expect(task?.type).toMatch(/^Task \(type-/);
     expect(task?.urgent).toBe(2);
     expect(task?.low).toBe(1);
   });

@@ -69,7 +69,13 @@ vi.mock("@/hooks/queries/work-item/use-schedule-project", () => ({
   }),
 }));
 vi.mock("@/components/work-item/work-item-calendar-reschedule", () => ({
-  useRescheduleWorkItem: () => ({ mutate: reschedule.mutate }),
+  useRescheduleWorkItem: () => ({
+    reschedule: (task: unknown, dayShift: number, onError: () => void) =>
+      reschedule.mutate({ task, dayShift }, { onError }),
+  }),
+}));
+vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
+  default: () => "UTC",
 }));
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({

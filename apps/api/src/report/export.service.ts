@@ -11,6 +11,7 @@ import {
 import { holdsAtProject } from "../time-tracking/http";
 import { assertCallerHasCapability } from "../utils/require-workspace-capability";
 import {
+  cleanFilters,
   currentReportExecutor,
   reachPredicate,
   selectRows,
@@ -30,6 +31,7 @@ import {
   EXPORT_TTL_HOURS,
 } from "./export.logic";
 import { workspaceFeatureEnabled } from "./feature";
+import { reportFeatureScope } from "./feature-scope";
 import { type ReportWindow, resolveWindow, type WindowInput } from "./logic";
 import {
   type ReportEnvelope,
@@ -164,6 +166,10 @@ async function renderExportInContext(
     now,
     exporting: input.exporting,
     ...(input.exportPage ? { exportPage: input.exportPage } : {}),
+  }).catch((error) => {
+    if (error instanceof ReportFeatureDisabledError)
+      throw new ExportRuleError("feature_disabled");
+    throw error;
   });
   return {
     envelope,
@@ -366,15 +372,81 @@ export async function coveredProjectIds(
   workspaceId: string,
   identity: ResolvedIdentity,
   executor: Executor,
+  { projectId, organisationId }: ReportFilters = {},
 ): Promise<string[]> {
-  const rows = await selectRows<{ id: string }>(
-    sql`SELECT p.id
+  const rows = await selectRows<{ id: string; organisation_id: string | null }>(
+    sql`SELECT p.id, p.organisation_id
     FROM project p
     WHERE p.workspace_id = ${workspaceId} AND p.deleted_at IS NULL
       AND ${reachPredicate(identity, false, executor)}`,
     executor,
   );
-  return rows.map((row) => row.id);
+  return rows
+    .filter(
+      (row) =>
+        (!projectId || row.id === projectId) &&
+        (!organisationId || row.organisation_id === organisationId),
+    )
+    .map((row) => row.id);
+}
+
+/**
+ * A file of SLA rows (a fixed SLA report or a custom `sla_event` query) records that it needs
+ * `feature.sla` and the SLA-enabled projects it drew from (within its project and customer
+ * filters), so a download can be refused once SLA is off for the workspace or for one of them.
+ */
+async function slaExportCoverage(
+  spec: ExportSpec,
+  workspaceId: string,
+  identity: ResolvedIdentity,
+  executor: Executor,
+): Promise<{ requiredFeature?: "feature.sla"; slaProjectIds?: string[] }> {
+  const feature =
+    spec.kind === "custom"
+      ? spec.query.entity === "sla_event"
+        ? "feature.sla"
+        : undefined
+      : reportByKey(spec.key)?.feature;
+  if (feature !== "feature.sla") return {};
+  const scope = await reportFeatureScope(feature, workspaceId, executor);
+  const reached = new Set(
+    await coveredProjectIds(
+      workspaceId,
+      identity,
+      executor,
+      spec.kind === "custom"
+        ? cleanFilters(spec.query.filter ?? {})
+        : spec.filters,
+    ),
+  );
+  return {
+    requiredFeature: "feature.sla",
+    slaProjectIds: Array.isArray(scope)
+      ? scope.filter((id) => reached.has(id))
+      : [],
+  };
+}
+
+/** True when a stored SLA file's workspace or any project it covered has `feature.sla` off now. */
+export async function exportFeatureLost(
+  row: Pick<ExportRow, "caps" | "workspaceId">,
+): Promise<boolean> {
+  const stored = row.caps as {
+    requiredFeature?: unknown;
+    slaProjectIds?: unknown;
+  };
+  if (stored.requiredFeature === undefined) return false;
+  if (
+    stored.requiredFeature !== "feature.sla" ||
+    !Array.isArray(stored.slaProjectIds) ||
+    stored.slaProjectIds.some((id) => typeof id !== "string")
+  )
+    return true;
+  const on = await reportFeatureScope("feature.sla", row.workspaceId);
+  return (
+    !Array.isArray(on) ||
+    (stored.slaProjectIds as string[]).some((id) => !on.includes(id))
+  );
 }
 
 /**
@@ -509,16 +581,19 @@ export async function processExport(
           await appendExportChunk(tx, row.id, 0, rendered.csv);
         }
 
-        const stored = caps.readAll
-          ? caps
-          : {
-              ...caps,
-              projectIds: await coveredProjectIds(
-                row.workspaceId,
-                identity,
-                tx,
-              ),
-            };
+        const stored = {
+          ...caps,
+          ...(caps.readAll
+            ? {}
+            : {
+                projectIds: await coveredProjectIds(
+                  row.workspaceId,
+                  identity,
+                  tx,
+                ),
+              }),
+          ...(await slaExportCoverage(spec, row.workspaceId, identity, tx)),
+        };
         const finished = await tx.execute<{
           id: string;
         }>(sql`UPDATE report_export

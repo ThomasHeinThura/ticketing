@@ -3,6 +3,7 @@ import { windowId } from "@taskdesk/libs";
 import { useEffect, useRef } from "react";
 import { getApiUrl, toWebSocketBase } from "@/fetchers/get-api-url";
 import { authClient } from "@/lib/auth-client";
+import { checkSessionOutcome } from "@/lib/check-session-outcome";
 
 export function getUserWsUrl() {
   const wsBase = toWebSocketBase(getApiUrl("ws"));
@@ -12,7 +13,6 @@ export function getUserWsUrl() {
 const WS_PING_INTERVAL_MS = 30_000;
 export const USER_WS_MAX_RECONNECT_ATTEMPTS = 8;
 const USER_WS_PASSIVE_RECONNECT_INTERVAL_MS = 60_000;
-const OPAQUE_CLOSE_SESSION_REFRESH_THRESHOLD = 3;
 const CONNECTION_LIMIT_CLOSE_CODE = 1008;
 const CONNECTION_LIMIT_REASONS = new Set([
   "connection limit",
@@ -34,46 +34,6 @@ function isSessionExpiryClose(event?: CloseEvent): boolean {
   return SESSION_EXPIRY_CLOSE_REASONS.has((event?.reason ?? "").toLowerCase());
 }
 
-function isTransientSessionError(error: { status?: number }): boolean {
-  const status = error.status;
-  return (
-    status === undefined ||
-    status === 0 ||
-    status === 408 ||
-    status === 429 ||
-    status >= 500
-  );
-}
-
-type SessionCheckOutcome =
-  | "confirmed_valid"
-  | "confirmed_absent"
-  | "inconclusive";
-
-async function checkSessionOutcome(
-  expectedUserId: string,
-): Promise<SessionCheckOutcome> {
-  try {
-    const getSession = authClient.getSession as
-      | (() => Promise<{
-          data?: { user?: { id?: string } } | null;
-          error?: { status?: number } | null;
-        }>)
-      | undefined;
-    if (!getSession) return "inconclusive";
-    const { data, error } = await getSession();
-    if (error) {
-      return isTransientSessionError(error)
-        ? "inconclusive"
-        : "confirmed_absent";
-    }
-    return data?.user?.id === expectedUserId
-      ? "confirmed_valid"
-      : "confirmed_absent";
-  } catch {
-    return "inconclusive";
-  }
-}
 /**
  * The first connection follows the page's own inbox read, so it does not ask it again. It
  * refreshes once a read that realtime marked as changed (`isInvalidated`) or one made before this
@@ -115,11 +75,10 @@ export function useUserWebSocket() {
     let pausedForRecovery = false;
     let pausedForAuthentication = false;
     let stoppedForConnectionLimit = false;
-    let opaqueCloseCount = 0;
     let sessionRefreshAttempted = false;
     let sessionCheckInFlight = false;
-    let sessionCheckGeneration = 0;
-    let lastSessionCheckOutcome: SessionCheckOutcome | "pending" | null = null;
+    // Disposal settles a pending check at once, so it clears its timer and retries nothing.
+    const sessionCheckCancel = new AbortController();
     const expectedUserId = session.user.id;
 
     function clearPing() {
@@ -142,22 +101,19 @@ export function useUserWebSocket() {
       clearReconnectTimeout();
     }
 
-    function checkSessionForAuthPause() {
+    // Awaits the session check BEFORE retrying: an expired session stops after one failed open.
+    function checkSessionThenReconnect() {
+      sessionRefreshAttempted = true;
       if (sessionCheckInFlight) return;
       sessionCheckInFlight = true;
-      const generation = ++sessionCheckGeneration;
-      lastSessionCheckOutcome = "pending";
-      void checkSessionOutcome(expectedUserId)
-        .then((outcome) => {
-          if (generation !== sessionCheckGeneration) return;
-          lastSessionCheckOutcome = outcome;
-          if (!disposed && outcome === "confirmed_absent")
-            pauseForAuthentication();
-        })
-        .finally(() => {
-          if (generation === sessionCheckGeneration)
-            sessionCheckInFlight = false;
-        });
+      void checkSessionOutcome(expectedUserId, sessionCheckCancel.signal).then(
+        (outcome) => {
+          sessionCheckInFlight = false;
+          if (disposed) return;
+          if (outcome === "confirmed_absent") pauseForAuthentication();
+          else scheduleReconnect();
+        },
+      );
     }
 
     function schedulePassiveRetry() {
@@ -187,16 +143,9 @@ export function useUserWebSocket() {
         navigator.onLine === false
       )
         return;
-      if (
-        lastSessionCheckOutcome === "inconclusive" ||
-        lastSessionCheckOutcome === "pending"
-      ) {
-        sessionRefreshAttempted = false;
-        if (lastSessionCheckOutcome === "pending") {
-          sessionCheckGeneration += 1;
-          sessionCheckInFlight = false;
-        }
-      }
+      // Every recovery cycle may recheck the session once, so one earlier valid check
+      // cannot leave an expired session retrying forever.
+      sessionRefreshAttempted = false;
       pausedForRecovery = false;
       retriesRef.current = 0;
       connect();
@@ -222,7 +171,6 @@ export function useUserWebSocket() {
       ws.onopen = () => {
         opened = true;
         retriesRef.current = 0;
-        opaqueCloseCount = 0;
         sessionRefreshAttempted = false;
         // Recover persisted notifications missed while this socket was disconnected.
         void queryClient.invalidateQueries({
@@ -268,33 +216,32 @@ export function useUserWebSocket() {
           clearReconnectTimeout();
           return;
         }
-        if (isSessionExpiryClose(event)) {
-          checkSessionForAuthPause();
-        }
-        if (!opened) {
-          opaqueCloseCount += 1;
-          if (
-            opaqueCloseCount >= OPAQUE_CLOSE_SESSION_REFRESH_THRESHOLD &&
-            !sessionRefreshAttempted
-          ) {
-            sessionRefreshAttempted = true;
-            checkSessionForAuthPause();
-          }
-        }
-        if (pausedForAuthentication) return;
         if (
-          retriesRef.current >= USER_WS_MAX_RECONNECT_ATTEMPTS ||
-          navigator.onLine === false
+          (!opened && !sessionRefreshAttempted) ||
+          isSessionExpiryClose(event)
         ) {
-          pauseForRecovery();
+          checkSessionThenReconnect();
           return;
         }
-
-        const ceiling = Math.min(30_000, 1_000 * 2 ** retriesRef.current);
-        retriesRef.current += 1;
-        const delay = Math.floor(ceiling * (0.5 + Math.random() * 0.5));
-        timeoutRef.current = setTimeout(connect, delay);
+        scheduleReconnect();
       };
+    }
+
+    function scheduleReconnect() {
+      if (disposed || pausedForAuthentication || stoppedForConnectionLimit)
+        return;
+      if (
+        retriesRef.current >= USER_WS_MAX_RECONNECT_ATTEMPTS ||
+        navigator.onLine === false
+      ) {
+        pauseForRecovery();
+        return;
+      }
+
+      const ceiling = Math.min(30_000, 1_000 * 2 ** retriesRef.current);
+      retriesRef.current += 1;
+      const delay = Math.floor(ceiling * (0.5 + Math.random() * 0.5));
+      timeoutRef.current = setTimeout(connect, delay);
     }
 
     window.addEventListener("online", resumeAfterRecovery);
@@ -304,6 +251,7 @@ export function useUserWebSocket() {
 
     return () => {
       disposed = true;
+      sessionCheckCancel.abort();
       window.removeEventListener("online", resumeAfterRecovery);
       window.removeEventListener("focus", resumeAfterRecovery);
       document.removeEventListener("visibilitychange", resumeWhenVisible);

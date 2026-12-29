@@ -1,10 +1,11 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   applyWorkItemFieldValues,
   CustomFieldValidationError,
 } from "../../custom-field/repository";
 import { schema } from "../../database";
 import type { ImportRecord } from "../schema";
+import { setImportedWorkItemState } from "./relations.repository";
 import { type ImportWriterContext, recordLoss } from "./types";
 
 const WORK_ITEM = schema.workItemTable;
@@ -19,7 +20,10 @@ const STATE = schema.stateTable;
  * SLA design (import-and-cutover.md "Timestamps preserved", feature-contracts-p2 SLA-8/WF-17):
  * an imported item never carries a live SLA clock. `createWorkItemInTransaction` is called with
  * `sla: "none"`, so no policy version is pinned and the SLA scan never evaluates, breaches or
- * escalates a historical item, open or closed. What is still recorded, so every reader sees the
+ * escalates a historical item, open or closed. The one later way to start a clock on an open
+ * imported item is the opt-in prospective `POST /api/sla-policies/apply-open` (Thomas, 26 Dec
+ * 2026): it starts at that instant, never backfills, and a source response earlier than the start
+ * evaluates as `none`. What is still recorded, so every reader sees the
  * item as the source had it, is the lifecycle the workflow would have written: entering the
  * `completed` group sets `resolved_at` (WF-17; the source resolved time, else the source
  * updated/created time, never later than the import) and `first_response_at` (no later than
@@ -60,19 +64,12 @@ export async function applyImportedState(
   }
   const resolvedAt =
     state.group === "completed" ? importedResolvedAt(ctx, input.record) : null;
-  await ctx.tx
-    .update(WORK_ITEM)
-    .set({
-      stateId: state.id,
-      version: sql`${WORK_ITEM.version} + 1`,
-      ...(resolvedAt ? { resolvedAt, firstResponseAt: resolvedAt } : {}),
-    })
-    .where(
-      and(
-        eq(WORK_ITEM.id, input.workItemId),
-        eq(WORK_ITEM.workspaceId, ctx.workspaceId),
-      ),
-    );
+  await setImportedWorkItemState(ctx.tx, {
+    workItemId: input.workItemId,
+    workspaceId: ctx.workspaceId,
+    stateId: state.id,
+    resolvedAt,
+  });
 }
 
 /** Source resolved time, else source updated, else source created, else now; never in the future. */

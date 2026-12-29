@@ -61,7 +61,7 @@ test("readiness waits for loaded content and rejects redirected routes", async (
     },
   );
   await expect(
-    expect.poll(() => ready, { timeout: 250 }).toBe(true),
+    (async () => await expect.poll(() => ready, { timeout: 250 }).toBe(true))(),
   ).rejects.toThrow();
   await page.evaluate(() => {
     document.body.insertAdjacentHTML("beforeend", "<p>ABCDEFGHIJKLMNO</p>");
@@ -89,7 +89,7 @@ test("portal readiness requires the loaded empty state", async ({ page }) => {
     ready = true;
   });
   await expect(
-    expect.poll(() => ready, { timeout: 250 }).toBe(true),
+    (async () => await expect.poll(() => ready, { timeout: 250 }).toBe(true))(),
   ).rejects.toThrow();
   await page.evaluate(() => {
     document.body.insertAdjacentHTML("beforeend", "<p>No projects yet</p>");

@@ -32,9 +32,7 @@ import {
  * - `in_reach`: deliver.
  */
 export type OwnerReachDecision =
-  | { kind: "in_reach" }
-  | { kind: "out_of_reach" }
-  | { kind: "owner_gone" };
+  { kind: "in_reach" } | { kind: "out_of_reach" } | { kind: "owner_gone" };
 
 /**
  * True when the identity sees every project of the workspace without per-project membership:

@@ -5,8 +5,10 @@ import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import db, { schema } from "../database";
+import type { Executor } from "../database/executor";
 import { customerProjectAccessExists } from "../database/repositories/identity-scope.repository";
 import {
+  type CustomerPortalScope,
   customerPortalScope,
   projectsWithFeatureEnabled,
 } from "../feature-flag/enforce";
@@ -186,8 +188,11 @@ export type PortalHome = z.infer<typeof portalHomeSchema>;
 // ---------------------------------------------------------------------------------------------
 // SQL
 // ---------------------------------------------------------------------------------------------
-async function intakeWorkspaceIds(organisationId: string): Promise<string[]> {
-  const rows = await db
+async function intakeWorkspaceIds(
+  organisationId: string,
+  executor: Executor,
+): Promise<string[]> {
+  const rows = await executor
     .selectDistinct({ workspaceId: schema.requestTypeTable.workspaceId })
     .from(schema.submissionTable)
     .innerJoin(
@@ -197,28 +202,26 @@ async function intakeWorkspaceIds(organisationId: string): Promise<string[]> {
     .where(eq(schema.submissionTable.organisationId, organisationId));
   const workspaceIds = rows.map((row) => row.workspaceId);
   if (workspaceIds.length === 0) return [];
-  const [[instance], workspaceFlags] = await Promise.all([
-    db
-      .select({
-        enabled: schema.instanceFeatureFlagTable.enabled,
-        locked: schema.instanceFeatureFlagTable.locked,
-      })
-      .from(schema.instanceFeatureFlagTable)
-      .where(eq(schema.instanceFeatureFlagTable.featureKey, "feature.intake"))
-      .limit(1),
-    db
-      .select({
-        workspaceId: schema.workspaceFeatureFlagTable.workspaceId,
-        enabled: schema.workspaceFeatureFlagTable.enabled,
-      })
-      .from(schema.workspaceFeatureFlagTable)
-      .where(
-        and(
-          inArray(schema.workspaceFeatureFlagTable.workspaceId, workspaceIds),
-          eq(schema.workspaceFeatureFlagTable.featureKey, "feature.intake"),
-        ),
+  const [instance] = await executor
+    .select({
+      enabled: schema.instanceFeatureFlagTable.enabled,
+      locked: schema.instanceFeatureFlagTable.locked,
+    })
+    .from(schema.instanceFeatureFlagTable)
+    .where(eq(schema.instanceFeatureFlagTable.featureKey, "feature.intake"))
+    .limit(1);
+  const workspaceFlags = await executor
+    .select({
+      workspaceId: schema.workspaceFeatureFlagTable.workspaceId,
+      enabled: schema.workspaceFeatureFlagTable.enabled,
+    })
+    .from(schema.workspaceFeatureFlagTable)
+    .where(
+      and(
+        inArray(schema.workspaceFeatureFlagTable.workspaceId, workspaceIds),
+        eq(schema.workspaceFeatureFlagTable.featureKey, "feature.intake"),
       ),
-  ]);
+    );
   return workspaceIds.filter(
     (workspaceId) =>
       resolveFeatureFlag({
@@ -235,11 +238,16 @@ async function caseSource(
   viewer: PortalViewer,
   hiddenMapped?: HiddenMapped,
   workOnly?: boolean,
+  executor: Executor = db,
+  flags?: CustomerPortalScope | null,
 ): Promise<SQL> {
-  const [workspaceIds, portalScope] = await Promise.all([
-    intakeWorkspaceIds(viewer.organisationId),
-    customerPortalScope(),
-  ]);
+  // One query at a time: `executor` may be a single connection.
+  const workspaceIds = await intakeWorkspaceIds(
+    viewer.organisationId,
+    executor,
+  );
+  const portalScope =
+    flags === undefined ? await customerPortalScope(executor) : flags;
   return caseSourceSql({
     viewer,
     intakeWorkspaceIds: workspaceIds,
@@ -399,6 +407,8 @@ async function selectCases(
     where?: SQL[];
     hiddenMapped?: HiddenMapped | undefined;
     workOnly?: boolean;
+    executor?: Executor;
+    flags?: CustomerPortalScope | null;
   },
 ): Promise<CaseRow[]> {
   const sort = filters.sort ?? "updated_desc";
@@ -424,8 +434,10 @@ async function selectCases(
     viewer,
     options.hiddenMapped,
     options.workOnly,
+    options.executor,
+    options.flags,
   );
-  const result = await db.execute<CaseRow>(sql`
+  const result = await (options.executor ?? db).execute<CaseRow>(sql`
     WITH cases AS (${source})
     SELECT
       c.source, c.id, c.ref, c.title, c.request_type_name, c.priority,
@@ -456,7 +468,7 @@ async function selectCases(
     ORDER BY ${sortAt} ${direction}, case_key ${direction}
     LIMIT ${options.limit}
   `);
-  return withVisibleMappedValues(result.rows);
+  return withVisibleMappedValues(result.rows, options.executor);
 }
 
 /**
@@ -467,14 +479,17 @@ async function selectCases(
  * priority rather than the stored answer. The list, its CSV and every other consumer of
  * {@link selectCases} get this one result.
  */
-async function withVisibleMappedValues(rows: CaseRow[]): Promise<CaseRow[]> {
+async function withVisibleMappedValues(
+  rows: CaseRow[],
+  executor: Executor = db,
+): Promise<CaseRow[]> {
   const fromForm = rows.filter(
     (row) =>
       row.source === "submission" &&
       (row.title_from_form || row.priority_from_form),
   );
   if (fromForm.length === 0) return rows;
-  const stored = await db
+  const stored = await executor
     .select({
       id: schema.submissionTable.id,
       formData: schema.submissionTable.formData,
@@ -840,6 +855,8 @@ export async function findReadableDirectCase(
 export async function findReadableDirectCaseRefs(
   viewer: PortalViewer,
   workItemIds: readonly string[],
+  executor: Executor = db,
+  flags?: CustomerPortalScope | null,
 ): Promise<Map<string, string>> {
   const ids = [...new Set(workItemIds)];
   if (ids.length === 0) return new Map();
@@ -848,6 +865,8 @@ export async function findReadableDirectCaseRefs(
     {},
     {
       limit: ids.length,
+      executor,
+      ...(flags === undefined ? {} : { flags }),
       where: [
         sql`c.source = 'direct'`,
         sql`c.work_item_id IN (${sql.join(

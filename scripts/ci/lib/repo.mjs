@@ -256,3 +256,17 @@ export function finish({ name, failures, warnings = [], ok = "clean" }) {
 
   process.stdout.write(`${name}: ${ok}\n`);
 }
+
+/**
+ * Opens repository files the way the gates relied on under TypeScript 7.0. TypeScript 7.1.2:
+ * - crashes (nil dereference in `acquireConfigForFile`) when `openFiles` reaches a file that the
+ *   solution-style `apps/web/tsconfig.json` does not include, unless that project is already open;
+ * - fails the whole request for a missing file. Dropping it here leaves it with no project, so
+ *   each gate still reports it in its own words.
+ */
+export function createRepoSnapshot(api, root, { openFiles, ...rest }) {
+  const params = { ...rest, openFiles: openFiles.filter(existsSync) };
+  const solution = path.join(root, "apps/web/tsconfig.json");
+  if (!existsSync(solution)) return api.createSnapshot(params);
+  return api.createSnapshot({ openProjects: [solution] }).update(params);
+}

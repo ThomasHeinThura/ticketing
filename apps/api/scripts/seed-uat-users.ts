@@ -88,12 +88,7 @@ const STAFF_DOMAIN = "uat.taskdesk.test";
 type UatSide = "staff" | "customer";
 type UatOrg = "internal" | "contoso" | "fabrikam";
 type UatWorkspaceRole =
-  | "owner"
-  | "admin"
-  | "manager"
-  | "lead"
-  | "member"
-  | "viewer";
+  "owner" | "admin" | "manager" | "lead" | "member" | "viewer";
 type UatProjectRole = "cab" | "agent" | "viewer";
 
 export type UatAccount = SeedAccount & {
@@ -220,7 +215,6 @@ export const UAT_FEATURE_FLAGS = [
   "feature.timeline",
   "feature.calendar",
   "feature.pages",
-  "feature.dev_links",
 ] as const satisfies readonly FeatureFlag[];
 
 const PROJECT_ROLES: Record<

@@ -41,9 +41,7 @@ type ViewerDisposeMessage = {
 };
 
 type ViewerInputMessage =
-  | ViewerDocumentMessage
-  | ViewerPageMessage
-  | ViewerDisposeMessage;
+  ViewerDocumentMessage | ViewerPageMessage | ViewerDisposeMessage;
 
 let trustedParentOrigin: string | null = null;
 let channel: MessagePort | null = null;

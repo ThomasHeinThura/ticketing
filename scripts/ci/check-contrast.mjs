@@ -4,9 +4,9 @@ import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import * as ts from "typescript/unstable/ast";
-import { API } from "typescript/unstable/sync";
-import { repoRoot, violation, walk } from "./lib/repo.mjs";
+import * as ts from "typescript/ast";
+import { API } from "typescript/sync";
+import { createRepoSnapshot, repoRoot, violation, walk } from "./lib/repo.mjs";
 
 const manifestPath = "packages/ui/src/styles/pairs.json";
 const requireFromWeb = createRequire(
@@ -979,7 +979,9 @@ export function observeInheritedForegroundSurfaces(
   const absolutePaths = sourcePaths.map((sourcePath) =>
     path.join(repoRoot, sourcePath),
   );
-  const snapshot = parser.updateSnapshot({ openFiles: absolutePaths });
+  const snapshot = createRepoSnapshot(parser, repoRoot, {
+    openFiles: absolutePaths,
+  });
   const pairs = new Set();
   const uses = new Set();
   const pairDetails = new Map();

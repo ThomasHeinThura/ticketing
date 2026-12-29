@@ -109,9 +109,7 @@ export function parseWorkItemDetailRow(raw: WorkItemDetail): WorkItemDetailRow {
  * silently rendering "No description" for a description that exists.
  */
 export type DescriptionContent =
-  | { kind: "none" }
-  | { kind: "text"; text: string }
-  | { kind: "unsupported" };
+  { kind: "none" } | { kind: "text"; text: string } | { kind: "unsupported" };
 
 /**
  * Text nodes (and hard breaks) continue the current line; anything else is treated as a

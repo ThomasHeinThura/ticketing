@@ -35,8 +35,6 @@ import {
   Import,
   Inbox,
   Layers,
-  LayoutGrid,
-  Link2,
   ListChecks,
   Lock,
   type LucideIcon,
@@ -122,8 +120,6 @@ const FEATURE_GROUPS: readonly FeatureGroupSpec[] = [
     tileClass: "bg-muted text-foreground",
     flags: [
       ["feature.pages", Files],
-      ["feature.public_boards", LayoutGrid],
-      ["feature.dev_links", Link2],
       ["feature.import", Import],
       ["feature.security_confirmation", ShieldCheck],
     ],

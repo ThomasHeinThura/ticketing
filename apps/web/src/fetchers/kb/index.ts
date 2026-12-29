@@ -213,11 +213,7 @@ export function updateKbArticle(
 }
 
 export type KbTransition =
-  | "submit"
-  | "publish"
-  | "unpublish"
-  | "archive"
-  | "restore";
+  "submit" | "publish" | "unpublish" | "archive" | "restore";
 export function transitionKbArticle(
   id: string,
   version: number,

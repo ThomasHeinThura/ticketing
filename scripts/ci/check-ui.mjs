@@ -30,7 +30,7 @@
  * doesn't skip trivia), and a template-literal dynamic import with no substitution
  * (`import(\`radix-ui/slot\`)`, a syntax shape the regex's `["']` alternation never
  * matched at all). check-deps.mjs already established the pattern for this exact class in
- * this repo — parse with `typescript/unstable/ast` via `typescript/unstable/sync`'s `API`
+ * this repo — parse with `typescript/ast` via `typescript/sync`'s `API`
  * and read the parser's own decoded literal text — and this file now follows it. Every one
  * of the three findings, and the general class behind them (any escape form, any trivia
  * placement, any no-substitution template literal), closes for free: `moduleSpecifiersIn`
@@ -50,10 +50,11 @@ import { readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import * as ts from "typescript/unstable/ast";
-import { API } from "typescript/unstable/sync";
+import * as ts from "typescript/ast";
+import { API } from "typescript/sync";
 import { agentShellFrameForPathname } from "../../apps/web/src/lib/agent-shell-routes.ts";
 import {
+  createRepoSnapshot,
   finish,
   isCode,
   readText,
@@ -2296,7 +2297,7 @@ function collectUtilityTokensInSources(entries) {
     if (files.length === 0) return entries.map(() => new Set());
     const api = new API({ cwd: dir });
     try {
-      const snapshot = api.updateSnapshot({ openFiles: files });
+      const snapshot = api.createSnapshot({ openFiles: files });
       try {
         return files.map((file) => {
           const project = snapshot.getDefaultProjectForFile(file);
@@ -2424,7 +2425,7 @@ async function runLayoutCheck(options) {
   );
   const api = new API({ cwd: repoRoot });
   try {
-    const snapshot = api.updateSnapshot({ openFiles: files });
+    const snapshot = createRepoSnapshot(api, repoRoot, { openFiles: files });
     try {
       for (const absolute of files) {
         const relative = rel(absolute);
@@ -2867,7 +2868,7 @@ export function moduleSpecifiersIn(sourceFile) {
 /**
  * Parse a raw source string into a real TypeScript AST, for `radixImportsIn`'s unit tests
  * only — `main()` below never calls this. The API this gate is built on
- * (`typescript/unstable/sync`) parses files on disk, not in-memory strings, and a unit
+ * (`typescript/sync`) parses files on disk, not in-memory strings, and a unit
  * test's fixture is a string; a fresh scratch directory and a short-lived API instance per
  * call give it a real file to parse without leaving anything behind or touching the real
  * repository tree. `main()` instead opens every real file in one batch (see below) — one
@@ -2880,7 +2881,7 @@ function withAdHocSourceFile(source, extension, inspect) {
     writeFileSync(file, source);
     const api = new API({ cwd: dir });
     try {
-      const snapshot = api.updateSnapshot({ openFiles: [file] });
+      const snapshot = api.createSnapshot({ openFiles: [file] });
       try {
         const project = snapshot.getDefaultProjectForFile(file);
         const sourceFile = project?.program.getSourceFile(file);
@@ -3112,7 +3113,7 @@ async function main() {
   // any other and simply find nothing (they contain zero real Radix imports).
   const api = new API({ cwd: repoRoot });
   try {
-    const snapshot = api.updateSnapshot({ openFiles: files });
+    const snapshot = createRepoSnapshot(api, repoRoot, { openFiles: files });
     try {
       for (const absolute of files) {
         const relative = rel(absolute);

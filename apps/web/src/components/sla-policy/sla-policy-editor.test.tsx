@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   checking: false,
   failed: false,
   canManage: true,
+  canManageCalendars: true,
 }));
 
 vi.mock("react-i18next", () => ({
@@ -57,7 +58,8 @@ vi.mock("@/hooks/queries/work-item/use-get-work-item-types", () => ({
 }));
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
-    canManageServiceCalendars: () => mocks.canManage,
+    canManageServiceCalendars: () => mocks.canManageCalendars,
+    canManageSlaPolicies: () => mocks.canManage,
     isCheckingPermissions: mocks.checking,
   }),
 }));
@@ -104,6 +106,7 @@ beforeEach(() => {
   mocks.checking = false;
   mocks.failed = false;
   mocks.canManage = true;
+  mocks.canManageCalendars = true;
 });
 afterEach(cleanup);
 
@@ -139,6 +142,66 @@ describe("SLA policy access", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "editor.loadErrorTitle",
     );
+  });
+});
+
+const savedPolicy = {
+  id: "policy-1",
+  key: "response_sla",
+  name: "Response SLA",
+  description: null,
+  version: 3,
+  workspaceId: "workspace-1",
+  activeVersion: null,
+  draftVersion: {
+    number: 3,
+    calendarId: "calendar-1",
+    atRiskThresholdPct: 75,
+    goals: [],
+  },
+};
+
+describe("SLA policy manage capability", () => {
+  it("is read-only for a role that manages calendars but not SLA policies", async () => {
+    mocks.canManage = false;
+    mocks.policy = savedPolicy;
+    renderEditor("policy-1");
+    expect(await screen.findByText("list.readOnlyTitle")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "editor.name" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "editor.publish" })).toBeNull();
+  });
+
+  it("is editable with the SLA capability alone", () => {
+    mocks.canManageCalendars = false;
+    renderEditor();
+    expect(screen.getByRole("textbox", { name: "editor.name" })).toBeEnabled();
+    expect(screen.queryByText("list.readOnlyTitle")).toBeNull();
+  });
+});
+
+describe("SLA policy unpublished banner", () => {
+  it("warns that a saved draft starts no clocks", async () => {
+    mocks.policy = savedPolicy;
+    renderEditor("policy-1");
+    expect(
+      await screen.findByText("editor.unpublishedTitle"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("editor.unpublishedDescription"),
+    ).toBeInTheDocument();
+  });
+
+  it("is absent once a version is active, and on a new policy", () => {
+    mocks.policy = {
+      ...savedPolicy,
+      activeVersion: { ...savedPolicy.draftVersion, number: 2 },
+    };
+    const view = renderEditor("policy-1");
+    expect(screen.queryByText("editor.unpublishedTitle")).toBeNull();
+    view.unmount();
+    mocks.policy = null;
+    renderEditor();
+    expect(screen.queryByText("editor.unpublishedTitle")).toBeNull();
   });
 });
 

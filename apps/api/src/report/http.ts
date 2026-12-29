@@ -2,6 +2,7 @@ import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { canSeeRates, holds, identityOf } from "../time-tracking/http";
 import { rejectNulByte } from "../utils/reject-nul-byte";
+import { apiKeyHasPermissionScope } from "../utils/require-api-key-permission-scope";
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import type { ReportActor } from "./audit";
 import { getDashboardScope } from "./dashboard.repository";
@@ -63,7 +64,12 @@ export async function callerCaps(
       )))(),
     holds(c, "time_entry:read_any"),
   ]);
-  return { readAll: false, showRates, readAnyTime };
+  return {
+    readAll: false,
+    showRates,
+    readAnyTime,
+    slaPolicyRead: apiKeyHasPermissionScope(c, { sla_policy: ["read"] }),
+  };
 }
 
 /**

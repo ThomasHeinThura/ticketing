@@ -31,6 +31,7 @@ const capabilities = {
   manageTeam: true,
   removeMembers: true,
   manageServiceCalendars: true,
+  manageSlaPolicies: true,
 };
 
 function json(body: unknown) {

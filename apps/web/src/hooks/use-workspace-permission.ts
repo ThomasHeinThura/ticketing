@@ -56,6 +56,9 @@ type CapabilityMap = Record<keyof typeof EMPTY_CAPABILITIES, boolean> & {
   // Strict saved_view:create, exactly what `POST /api/views` enforces (the built-in Viewer role
   // lacks it). Optional so an older server fails closed.
   createSavedViews?: boolean;
+  // Strict sla_policy:manage, what the SLA policy APIs enforce. Optional so an older server
+  // fails closed; never inferred from `manageServiceCalendars`.
+  manageSlaPolicies?: boolean;
 };
 
 // Mirrors apps/api/src/capabilities/response.ts's capabilitiesResponseSchema
@@ -209,6 +212,7 @@ export function useWorkspacePermission(
       canManageTeam: () => can.manageTeam,
       canRemoveMembers: () => can.removeMembers,
       canManageServiceCalendars: () => can.manageServiceCalendars,
+      canManageSlaPolicies: () => can.manageSlaPolicies === true,
       canCreateSavedViews: () => can.createSavedViews === true,
       canShareSavedViews: () => can.shareSavedViews,
       canTriageIntake: () => can.triageIntake === true,

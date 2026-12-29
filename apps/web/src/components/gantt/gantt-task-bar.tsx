@@ -38,6 +38,8 @@ type GanttTaskBarProps = {
   isMobile?: boolean;
   onOpenTask: () => void;
   canEditDates?: boolean;
+  /** The left edge is the due date and the right edge the start date. */
+  endpointsSwapped?: boolean;
   onDatesChange?: (start: Date, end: Date) => Promise<void>;
 };
 
@@ -72,6 +74,7 @@ export function GanttTaskBar({
   isMobile = false,
   onOpenTask,
   canEditDates = true,
+  endpointsSwapped = false,
   onDatesChange,
 }: GanttTaskBarProps) {
   const { t } = useTranslation();
@@ -311,6 +314,9 @@ export function GanttTaskBar({
   const handlesInside =
     (lineEnd - lineStart) * pxPerDay - 8 >= 2 * handleWidthPx + 16;
   const showHandles = handlesInside || pxPerDay >= 24;
+  const [leftLabel, rightLabel] = endpointsSwapped
+    ? (["tasksExtra:gantt.resizeDue", "tasksExtra:gantt.resizeStart"] as const)
+    : (["tasksExtra:gantt.resizeStart", "tasksExtra:gantt.resizeDue"] as const);
 
   return (
     <div
@@ -332,7 +338,7 @@ export function GanttTaskBar({
           <Button
             variant="ghost"
             type="button"
-            aria-label={t("tasksExtra:gantt.resizeStart")}
+            aria-label={t(leftLabel)}
             disabled={!canEditDates}
             onPointerDown={handleResizeLeftPointerDown}
             className={cn(
@@ -393,7 +399,7 @@ export function GanttTaskBar({
           <Button
             variant="ghost"
             type="button"
-            aria-label={t("tasksExtra:gantt.resizeDue")}
+            aria-label={t(rightLabel)}
             disabled={!canEditDates}
             onPointerDown={handleResizeRightPointerDown}
             className={cn(

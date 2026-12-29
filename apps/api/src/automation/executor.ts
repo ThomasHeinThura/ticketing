@@ -416,8 +416,7 @@ async function recordRuleOutcome(
 }
 
 export type AutomationDrainResult =
-  | { kind: "idle" }
-  | { kind: "ran"; runs: number };
+  { kind: "idle" } | { kind: "ran"; runs: number };
 
 /** Claims and executes one event's group of runs. */
 export async function processNextAutomationEvent(): Promise<AutomationDrainResult> {

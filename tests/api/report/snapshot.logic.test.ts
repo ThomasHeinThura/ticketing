@@ -35,7 +35,7 @@ const at = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
 describe("which part of a window is read from snapshots (RP-9)", () => {
   it("publishes coverage only for the complete versioned report fact family", () => {
-    expect(SNAPSHOT_FAMILY_VERSION).toBe(2);
+    expect(SNAPSHOT_FAMILY_VERSION).toBe(3);
     expect(SNAPSHOT_METRICS).toEqual([
       "sla_resolution",
       "sla_first_response",

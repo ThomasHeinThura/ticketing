@@ -18,6 +18,8 @@ export const savedViewSchema = z
     queueVersion: z.number().int().safe().min(1).nullable().optional(),
     layout: z.string(),
     query: z.unknown(),
+    /** Whether this caller may `PATCH` the view (not whether it may delete it). */
+    canEdit: z.boolean().optional(),
     createdAt: responseTimestamp,
     updatedAt: responseTimestamp,
   })

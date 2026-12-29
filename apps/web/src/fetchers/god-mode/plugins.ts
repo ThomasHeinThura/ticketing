@@ -23,16 +23,10 @@ export type PluginSettingsFormManifest =
   | { version: 1; available: false };
 
 export type SupportedPluginKind =
-  | "notification"
-  | "storage"
-  | "identity"
-  | "observability";
+  "notification" | "storage" | "identity" | "observability";
 
 export type SubprocessorCategory =
-  | "outbound_email"
-  | "object_storage"
-  | "identity_provider"
-  | "telemetry";
+  "outbound_email" | "object_storage" | "identity_provider" | "telemetry";
 
 export type SupportedPluginConfigPath =
   | "/god-mode/notifications"

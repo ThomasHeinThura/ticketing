@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { projectTable } from "../../database/schema";
+import { ensureGeneralRequestTypesAfterCommit } from "../../intake/general-request-type.repository";
 import { invalidateNativeAuthorization } from "../../ws";
 import { lockProjectHierarchy } from "../hierarchy.repository";
 
@@ -14,6 +15,8 @@ async function unarchiveProject(id: string, workspaceId: string) {
   });
 
   await invalidateNativeAuthorization({ projectId: id });
+  if (unarchivedProject.organisationId)
+    await ensureGeneralRequestTypesAfterCommit(workspaceId);
 
   return unarchivedProject;
 }

@@ -44,6 +44,12 @@ type RealtimePool = Pick<Pool, "connect">;
 type ClientRecord = {
   client: RealtimeClient;
   closed: boolean;
+  /** Notifications reach the app only until teardown begins; handlers outlive this. */
+  delivering: boolean;
+  listenPromise: Promise<unknown> | null;
+  releasing: Promise<void> | null;
+  fatal: Promise<void>;
+  signalFatal: () => void;
   onNotification: (message: { channel?: string; payload?: string }) => void;
   onError: (error: Error) => void;
   onEnd: () => void;
@@ -101,26 +107,75 @@ export function createInboxPostgresRealtime(options: {
     record.client.off("end", record.onEnd);
   };
 
+  const noop = () => {};
+
+  const close = (record: ClientRecord, attachErrorSink = false) => {
+    if (record.closed) return;
+    record.closed = true;
+    record.delivering = false;
+    removeListeners(record);
+    // A socket error after destructive teardown must not become an uncaught emitter error.
+    if (attachErrorSink) {
+      record.client.on("error", noop);
+    }
+    if (current === record) current = null;
+  };
+
   const release = async (
     record: ClientRecord,
     options_: { destroy?: Error; unlisten?: boolean } = {},
   ) => {
-    if (record.closed) return;
-    record.closed = true;
-    removeListeners(record);
-    if (current === record) current = null;
-    if (!options_.destroy && options_.unlisten) {
+    if (options_.destroy) {
+      record.signalFatal();
+      if (record.closed) return;
+      close(record, true);
       try {
-        await record.client.query(UNLISTEN_SQL);
+        record.client.release(options_.destroy);
       } catch {
-        // Releasing the checked-out connection is still required on failed UNLISTEN.
+        /* pool already closed */
       }
+      return;
     }
-    try {
-      record.client.release(options_.destroy);
-    } catch {
-      // Pool shutdown may race release; connection ownership is already cleared here.
-    }
+    // One release per record: a concurrent stop waits for it, never a second UNLISTEN.
+    if (record.releasing) return record.releasing;
+    if (record.closed) return;
+    record.releasing = (async () => {
+      if (options_.unlisten) {
+        // UNLISTEN must not overlap an in-flight LISTEN on the same connection.
+        await Promise.race([
+          record.listenPromise?.catch(() => {}),
+          record.fatal,
+        ]);
+        if (record.closed) return;
+        // Stop delivery now, but keep the record, its error/end handlers and `current`
+        // reachable: a socket failure or the shutdown deadline must still destroy it.
+        record.delivering = false;
+        try {
+          await record.client.query(UNLISTEN_SQL);
+        } catch (error) {
+          // Possibly still listening: destroy it, never return it to the pool as healthy.
+          if (!record.closed) {
+            close(record, true);
+            try {
+              record.client.release(
+                error instanceof Error ? error : new Error("UNLISTEN failed"),
+              );
+            } catch {
+              /* pool already closed */
+            }
+          }
+          return;
+        }
+        if (record.closed) return;
+      }
+      close(record);
+      try {
+        record.client.release();
+      } catch {
+        // Pool shutdown may race release; connection ownership is already cleared here.
+      }
+    })();
+    return record.releasing;
   };
 
   const failConnection = (
@@ -149,21 +204,25 @@ export function createInboxPostgresRealtime(options: {
         client = null;
         return;
       }
+      let signalFatal!: () => void;
+      const fatal = new Promise<void>((resolve) => {
+        signalFatal = resolve;
+      });
       let connectionRecord!: ClientRecord;
       connectionRecord = {
         client,
         closed: false,
+        delivering: true,
+        listenPromise: null,
+        releasing: null,
+        fatal,
+        signalFatal,
         onNotification: (message) => {
           const parsed = parseInboxCreatedNotification(
             message.channel,
             message.payload,
           );
-          if (
-            !parsed ||
-            connectionRecord.closed ||
-            current !== connectionRecord
-          )
-            return;
+          if (!parsed || !connectionRecord.delivering) return;
           try {
             options.deliverLocalInvalidation(parsed.userId);
           } catch {
@@ -183,7 +242,10 @@ export function createInboxPostgresRealtime(options: {
       client.on("notification", connectionRecord.onNotification);
       client.on("error", connectionRecord.onError);
       client.on("end", connectionRecord.onEnd);
-      await client.query(LISTEN_SQL);
+      connectionRecord.listenPromise = client.query(LISTEN_SQL);
+      // A fatal teardown can win the race below; a late LISTEN failure must stay handled.
+      connectionRecord.listenPromise.catch(() => undefined);
+      await Promise.race([connectionRecord.listenPromise, fatal]);
       if (!isCurrentGeneration(candidate) || connectionRecord.closed) {
         await release(connectionRecord, { unlisten: true });
         return;
@@ -274,13 +336,30 @@ export function startInboxPostgresRealtime(
   processListener.start();
 }
 
+// Kept reachable until each stop settles, so overlapping graceful stops after a restart
+// stay reachable to the shutdown deadline. `processListener` clears at once so a restart
+// gets a new listener.
+const stoppingListeners = new Set<
+  ReturnType<typeof createInboxPostgresRealtime>
+>();
+
 export async function stopInboxPostgresRealtime() {
   const currentListener = processListener;
   processListener = null;
-  await currentListener?.stop();
+  if (!currentListener) return;
+  stoppingListeners.add(currentListener);
+  try {
+    await currentListener.stop();
+  } finally {
+    stoppingListeners.delete(currentListener);
+  }
 }
 
 export function forceStopInboxPostgresRealtime() {
   processListener?.forceStop();
   processListener = null;
+  for (const listener of [...stoppingListeners]) {
+    listener.forceStop();
+  }
+  stoppingListeners.clear();
 }

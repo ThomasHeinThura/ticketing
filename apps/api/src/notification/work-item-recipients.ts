@@ -34,9 +34,7 @@ import {
  * decides the notification audience.
  */
 export type WorkItemRecipientRole =
-  | "assignee"
-  | "previous_assignee"
-  | "watcher";
+  "assignee" | "previous_assignee" | "watcher";
 
 export type PlannedWorkItemRecipient = {
   personId: string;

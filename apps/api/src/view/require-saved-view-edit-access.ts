@@ -5,17 +5,21 @@ import {
   setShadowLegacyAuthorization,
 } from "../permissions/shadow-context";
 import type { ApiKeyPermissionScope } from "../utils/require-api-key-permission-scope";
-import { assertCanEditView } from "./assert-can-edit-view";
+import {
+  assertCanDeleteView,
+  assertCanEditView,
+  type SavedViewEditGrant,
+} from "./assert-can-edit-view";
 import { teamMemberInWorkspace } from "./repository";
 import { resolveCallerPersonId } from "./resolve-person-id";
 
 /**
- * Admission gate for the saved-view PATCH/DELETE `orOwner` policy. The preceding
- * `workspaceAccess.fromSavedView()` middleware supplies both the row's workspace and
- * persisted creator after its existence-and-reach lookup; do not derive either from the
- * request. The handler rechecks PATCH against its locked row.
+ * Admission gate for the saved-view PATCH/DELETE `orOwner` policy, and with `allowTeamLead`
+ * (PATCH only) SV-17's team-lead branch. The preceding `workspaceAccess.fromSavedView()`
+ * middleware supplies the row's workspace, creator and audience after its existence-and-reach
+ * lookup; do not derive any of them from the request. The handler rechecks its locked row.
  */
-export function requireSavedViewEditAccess() {
+export function requireSavedViewEditAccess({ allowTeamLead = false } = {}) {
   return async (c: Context, next: Next) => {
     markShadowLegacyAuthorizationUnknown(c);
     const workspaceId = c.get("workspaceId") as string | undefined;
@@ -32,14 +36,19 @@ export function requireSavedViewEditAccess() {
       throw new HTTPException(404, { message: "Saved view not found" });
     }
 
+    let grant: SavedViewEditGrant = "owner_or_manager";
     try {
       const personId = await resolveCallerPersonId(userId);
-      await assertCanEditView(
-        { workspaceId, createdBy: row.createdBy },
-        personId,
-        userId,
-        c.get("apiKey") as ApiKeyPermissionScope | undefined,
-      );
+      const apiKey = c.get("apiKey") as ApiKeyPermissionScope | undefined;
+      const view = {
+        workspaceId,
+        createdBy: row.createdBy,
+        visibility: row.visibility ?? "private",
+        sharedWithTeamId: row.sharedWithTeamId ?? null,
+      };
+      if (allowTeamLead)
+        grant = await assertCanEditView(view, personId, userId, apiKey);
+      else await assertCanDeleteView(view, personId, userId, apiKey);
     } catch (error) {
       if (error instanceof HTTPException && error.status === 403) {
         if (
@@ -60,7 +69,9 @@ export function requireSavedViewEditAccess() {
       throw error;
     }
 
-    setShadowLegacyAuthorization(c, "allowed");
+    // The route policy cannot express the team-lead branch (no `row.is_lead` predicate, as
+    // for TM-3 rosters), so that grant leaves no verdict for the shadow comparison.
+    if (grant !== "team_lead") setShadowLegacyAuthorization(c, "allowed");
     return next();
   };
 }

@@ -137,9 +137,7 @@ test("a description edit refreshes the version used by an open start-date contro
       response.request().method() === "PATCH" &&
       isDetailRequest(response.url()),
   );
-  await page
-    .getByRole("button", { name: "Monday, October 12th, 2026" })
-    .click();
+  await page.getByRole("button", { name: "Monday, October 12, 2026" }).click();
   const writeResponse = await dateWrite;
 
   expect(writeResponse.status()).toBe(200);

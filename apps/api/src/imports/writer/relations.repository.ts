@@ -6,6 +6,48 @@ import type { DeferredLinks } from "./provenance";
 const PROVENANCE = schema.importProvenanceTable;
 const WORK_ITEM = schema.workItemTable;
 
+export async function setImportedWorkItemState(
+  tx: Transaction,
+  input: {
+    workItemId: string;
+    workspaceId: string;
+    stateId: string;
+    resolvedAt: Date | null;
+  },
+) {
+  await tx
+    .update(WORK_ITEM)
+    .set({
+      stateId: input.stateId,
+      version: sql`${WORK_ITEM.version} + 1`,
+      updatedAt: sql`${WORK_ITEM.createdAt}`,
+      ...(input.resolvedAt
+        ? { resolvedAt: input.resolvedAt, firstResponseAt: input.resolvedAt }
+        : {}),
+    })
+    .where(
+      and(
+        eq(WORK_ITEM.id, input.workItemId),
+        eq(WORK_ITEM.workspaceId, input.workspaceId),
+      ),
+    );
+}
+
+export async function resetImportedWorkItemUpdatedAt(
+  tx: Transaction,
+  input: { workItemId: string; workspaceId: string },
+) {
+  await tx
+    .update(WORK_ITEM)
+    .set({ updatedAt: sql`${WORK_ITEM.createdAt}` })
+    .where(
+      and(
+        eq(WORK_ITEM.id, input.workItemId),
+        eq(WORK_ITEM.workspaceId, input.workspaceId),
+      ),
+    );
+}
+
 export type DeferredImportProvenanceRow = {
   id: string;
   workItemId: string | null;
@@ -100,6 +142,8 @@ export async function setImportedWorkItemParentInProject(
     .set({
       parentId: input.parentId,
       version: sql`${WORK_ITEM.version} + 1`,
+      // Linking a parent is part of the import, not a later edit.
+      updatedAt: sql`${WORK_ITEM.updatedAt}`,
     })
     .where(
       and(

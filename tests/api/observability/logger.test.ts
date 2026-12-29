@@ -171,6 +171,61 @@ describe("allowlisted structured logger", () => {
     expect(sink.lines).toHaveLength(0);
   });
 
+  it("accepts only the six rejection reasons on an http.request warning", () => {
+    const sink = capture();
+    const logger = createTaskDeskLogger(
+      defaultLogLevels(),
+      registeredRoutes,
+      sink.stream,
+    );
+    const valid = [
+      "origin_mismatch",
+      "unauthenticated",
+      "local_factor_required",
+      "forbidden",
+      "host_mismatch",
+      "not_upgrade",
+    ] as const;
+    for (const wsUpgradeRejectionReason of valid) {
+      logger.log({
+        module: "http",
+        message: "http.request",
+        level: "warn",
+        wsUpgradeRejectionReason,
+      });
+    }
+    expect(
+      sink.lines.map(
+        (line) =>
+          (JSON.parse(line) as { wsUpgradeRejectionReason: string })
+            .wsUpgradeRejectionReason,
+      ),
+    ).toEqual([...valid]);
+
+    const rejected = (event: Record<string, unknown>) =>
+      expect(() =>
+        logger.log({
+          module: "http",
+          message: "http.request",
+          level: "warn",
+          ...event,
+        } as TaskDeskLogEvent),
+      ).toThrow("Invalid structured log event");
+    rejected({ wsUpgradeRejectionReason: "none" });
+    rejected({ wsUpgradeRejectionReason: "limit" });
+    rejected({
+      wsUpgradeRejectionReason: "https://host.example/ws?token=sk_live_secret",
+    });
+    rejected({ wsUpgradeRejectionReason: 404 });
+    rejected({ level: "info", wsUpgradeRejectionReason: "forbidden" });
+    rejected({
+      message: "http.lifecycle_failure",
+      wsUpgradeRejectionReason: "forbidden",
+    });
+    expect(sink.lines).toHaveLength(valid.length);
+    expect(sink.lines.join("\n")).not.toContain("sk_live_secret");
+  });
+
   it("admits only trusted route templates and the finite unmatched bucket", () => {
     const sink = capture();
     const logger = createTaskDeskLogger(

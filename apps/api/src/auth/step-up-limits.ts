@@ -16,9 +16,7 @@ import { rateLimitClientAddress } from "../identity/home-realm-rate-limit";
 import { resolveAuthSecret } from "../utils/require-auth-secret";
 
 export type StepUpBudgetBucket =
-  | "step_up_challenge"
-  | "step_up_proof_failure"
-  | "step_up_email_otp_send";
+  "step_up_challenge" | "step_up_proof_failure" | "step_up_email_otp_send";
 
 export const STEP_UP_BUDGET_WINDOW_MS = 15 * 60_000;
 export const STEP_UP_BUDGET_LIMITS = {

@@ -119,6 +119,28 @@ describe("SavedViewAudienceFields", () => {
     expect(screen.getByRole("combobox", { name: "Team" })).toBeDisabled();
   });
 
+  it("leaves a locked team it cannot name out instead of showing its id", () => {
+    render(
+      <SavedViewAudienceFields
+        visibility="team"
+        teamId="team-1"
+        onVisibilityChange={vi.fn()}
+        onTeamChange={vi.fn()}
+        canShare={false}
+        canManageSettings={false}
+        currentVisibility="team"
+        teams={{ data: undefined, isLoading: false, isError: false }}
+        disabled
+      />,
+    );
+    expect(
+      screen.getByRole("combobox", {
+        name: translate("savedViews:visibility.label"),
+      }),
+    ).toBeDisabled();
+    expect(screen.queryByRole("combobox", { name: "Team" })).toBeNull();
+  });
+
   it("says the teams could not be loaded and keeps the chooser disabled", () => {
     render(
       <SavedViewAudienceFields

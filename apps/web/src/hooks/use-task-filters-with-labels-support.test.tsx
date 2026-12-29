@@ -23,6 +23,7 @@ describe("filterProjectTasks", () => {
       query: "  ",
       projectSlug: "PROJ",
       weekStartsOn: 1,
+      timeZone: "UTC",
     });
 
     expect(filtered).toEqual([task]);
@@ -84,6 +85,7 @@ describe("filterProjectTasks", () => {
       filters: { ...noFilters, labels: ["label-bug"] },
       projectSlug: "PROJ",
       weekStartsOn: 1,
+      timeZone: "UTC",
     });
 
     expect(filtered).toHaveLength(1);
@@ -143,6 +145,7 @@ describe("filterProjectTasks", () => {
         query: textQuery,
         projectSlug: "PROJ",
         weekStartsOn: 1,
+        timeZone: "UTC",
       });
 
       expect(filtered).toEqual([expect.objectContaining({ id: "task-123" })]);

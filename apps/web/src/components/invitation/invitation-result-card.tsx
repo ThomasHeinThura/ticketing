@@ -37,8 +37,7 @@ type CustomerInvitationResultCardProps = {
 };
 
 export type InvitationResultCardProps =
-  | StaffInvitationResultCardProps
-  | CustomerInvitationResultCardProps;
+  StaffInvitationResultCardProps | CustomerInvitationResultCardProps;
 
 function formatExpiry(expiresAt: string): string {
   if (!expiresAt) return "";

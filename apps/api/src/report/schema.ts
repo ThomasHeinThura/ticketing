@@ -1,6 +1,10 @@
 import { z } from "../openapi";
 
-export const CUSTOM_ENTITIES = ["work_item", "time_entry"] as const;
+export const CUSTOM_ENTITIES = [
+  "work_item",
+  "time_entry",
+  "sla_event",
+] as const;
 export const CUSTOM_CHART_TYPES = ["bar", "line", "table", "number"] as const;
 
 export const customQuerySchema = z.object({

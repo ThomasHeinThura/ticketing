@@ -140,12 +140,12 @@ export function SlaPolicyEditor({ id }: { id: string }) {
     isLoading: typesLoading,
     isError: typesError,
   } = useGetWorkItemTypes({ workspaceId: workspace?.id });
-  const { canManageServiceCalendars, isCheckingPermissions } =
+  const { canManageSlaPolicies, isCheckingPermissions } =
     useWorkspacePermission(workspace?.id);
   const capabilityCheckFailed = useCapabilityCheckFailed(
     isCheckingPermissions ? workspace?.id : undefined,
   );
-  const canManage = canManageServiceCalendars();
+  const canManage = canManageSlaPolicies();
   const createPolicy = useCreateSlaPolicy(workspace?.id ?? "");
   const updatePolicy = useUpdateSlaPolicy();
   const publishPolicy = usePublishSlaPolicy();
@@ -409,6 +409,15 @@ export function SlaPolicyEditor({ id }: { id: string }) {
           <Alert variant="info">
             <AlertTitle>{t("list.readOnlyTitle")}</AlertTitle>
             <AlertDescription>{t("list.readOnlyDescription")}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        {!isNew && policy && !policy.activeVersion ? (
+          <Alert variant="warning">
+            <AlertTitle>{t("editor.unpublishedTitle")}</AlertTitle>
+            <AlertDescription>
+              {t("editor.unpublishedDescription")}
+            </AlertDescription>
           </Alert>
         ) : null}
 

@@ -680,7 +680,8 @@ const archiveProjectRoute = createRoute({
   operationId: "archiveProject",
   path: "/{id}/archive",
   tags: ["Projects"],
-  summary: "Archive project",
+  summary:
+    "Archive project (requires project reach, project:archive and workspace-level project:update)",
   description:
     "Hide a project from the default list without deleting it. Reversible with unarchive.",
   middleware: [
@@ -692,7 +693,9 @@ const archiveProjectRoute = createRoute({
   responses: {
     200: jsonResponse("The archived project", projectSchema),
     400: errorResponse("Malformed project ID (including a NUL byte)"),
-    403: errorResponse("Missing project:archive capability"),
+    403: errorResponse(
+      "Project reach, project:archive and workspace-level project:update are required; API keys also need the project:update scope",
+    ),
     404: errorResponse(
       "Project doesn't exist or doesn't belong to the specified workspace",
     ),
@@ -705,7 +708,8 @@ const unarchiveProjectRoute = createRoute({
   operationId: "unarchiveProject",
   path: "/{id}/unarchive",
   tags: ["Projects"],
-  summary: "Unarchive project",
+  summary:
+    "Unarchive project (requires project reach, project:archive and workspace-level project:update)",
   description: "Return an archived project to the default list.",
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
@@ -716,7 +720,9 @@ const unarchiveProjectRoute = createRoute({
   responses: {
     200: jsonResponse("The restored project", projectSchema),
     400: errorResponse("Malformed project ID (including a NUL byte)"),
-    403: errorResponse("Missing project:archive capability"),
+    403: errorResponse(
+      "Project reach, project:archive and workspace-level project:update are required; API keys also need the project:update scope",
+    ),
     404: errorResponse(
       "Project doesn't exist or doesn't belong to the specified workspace",
     ),
@@ -729,7 +735,8 @@ const restoreProjectRoute = createRoute({
   operationId: "restoreProject",
   path: "/{id}/restore",
   tags: ["Projects"],
-  summary: "Restore a soft-deleted project",
+  summary:
+    "Restore a soft-deleted project (requires project reach, project:archive and workspace-level project:update)",
   description:
     "Return a soft-deleted project to ordinary use during its 30-day recovery window. " +
     "A soft-deleted or archived parent must be restored first. The project's prior " +
@@ -743,7 +750,9 @@ const restoreProjectRoute = createRoute({
   responses: {
     200: jsonResponse("The restored project", projectSchema),
     400: errorResponse("Malformed project ID (including a NUL byte)"),
-    403: errorResponse("Missing project:archive capability"),
+    403: errorResponse(
+      "Project reach, project:archive and workspace-level project:update are required; API keys also need the project:update scope",
+    ),
     404: errorResponse("Project not found or out of reach"),
     409: errorResponse(
       "The 30-day restore window passed or the parent project must be restored first",

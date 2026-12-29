@@ -22,17 +22,9 @@ import {
 } from "./schema";
 
 export type ImportRunState =
-  | "queued"
-  | "running"
-  | "paused"
-  | "completed"
-  | "failed";
+  "queued" | "running" | "paused" | "completed" | "failed";
 export type ImportChunkState =
-  | "previewed"
-  | "pending_approval"
-  | "committed"
-  | "rejected"
-  | "failed";
+  "previewed" | "pending_approval" | "committed" | "rejected" | "failed";
 
 /** Workspace/source-scoped operator mapping; only registered mapping versions are executable. */
 export const importMappingProfileTable = pgTable(
@@ -101,11 +93,7 @@ export const IMPORT_PLUGIN_IDS = [
 ] as const;
 export type ImportPluginId = (typeof IMPORT_PLUGIN_IDS)[number];
 export type ImportEnginePhase =
-  | "created"
-  | "discovered"
-  | "dry_run_ready"
-  | "executing"
-  | "completed";
+  "created" | "discovered" | "dry_run_ready" | "executing" | "completed";
 export type ImportPausedReason =
   | "operator"
   | "authority_lost"

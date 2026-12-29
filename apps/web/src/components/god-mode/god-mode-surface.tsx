@@ -10,11 +10,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export type GodModeTileTone =
-  | "info"
-  | "success"
-  | "warning"
-  | "destructive"
-  | "muted";
+  "info" | "success" | "warning" | "destructive" | "muted";
 
 const TILE_TONE_CLASS: Record<GodModeTileTone, string> = {
   info: "bg-info/8 text-info-foreground",

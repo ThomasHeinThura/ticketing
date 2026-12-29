@@ -1654,6 +1654,18 @@ export const workItemReminderSentTable = pgTable(
   ],
 );
 
+export const prerequisiteReminderSentTable = pgTable(
+  "prerequisite_reminder_sent",
+  {
+    prerequisiteId: text("prerequisite_id")
+      .primaryKey()
+      .references(() => prerequisiteTable.id, { onDelete: "cascade" }),
+    sentAt: timestamp("sent_at", { mode: "date" })
+      .default(sql`now() AT TIME ZONE 'UTC'`)
+      .notNull(),
+  },
+);
+
 export const taskReminderSentTable = pgTable(
   "task_reminder_sent",
   {
@@ -5205,6 +5217,9 @@ export const activityTable = pgTable(
       table.createdAt.desc(),
       table.seq.desc(),
     ),
+    index("activity_work_item_imported_created_idx")
+      .on(table.workItemId, table.createdAt)
+      .where(sql`verb = 'created' AND origin = 'imported'`),
     index("activity_workspaceId_idx").on(table.workspaceId),
     unique("activity_seq_unique").on(table.seq),
     check(

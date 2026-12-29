@@ -40,6 +40,7 @@ import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import useWorkspaceFeatures from "@/hooks/queries/feature-flag/use-workspace-features";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { formatCalendarDateShort, formatDate } from "@/lib/format";
+import { HttpError } from "@/lib/http-error";
 import { routes } from "@/lib/routes";
 import { isoToDay } from "@/lib/work-item-date";
 import { useUserPreferencesStore } from "@/store/user-preferences";
@@ -86,12 +87,13 @@ export function getWorkspaceTimelineBarPosition(
   const due = dueDate ? dueDay(dueDate, timeZone) : null;
   const rangeStart = new Date(`${day(from)}T00:00:00.000Z`).getTime();
   const rangeEnd = new Date(`${day(to)}T23:59:59.999Z`).getTime();
-  const start = new Date(
-    `${day(startDate ?? due ?? "")}T00:00:00.000Z`,
-  ).getTime();
-  const end = new Date(
-    `${day(due ?? startDate ?? "")}T23:59:59.999Z`,
-  ).getTime();
+  // The projected due day can precede the start day; draw from the earlier to the later.
+  const [first, last] = [
+    day(startDate ?? due ?? ""),
+    day(due ?? startDate ?? ""),
+  ].sort();
+  const start = new Date(`${first}T00:00:00.000Z`).getTime();
+  const end = new Date(`${last}T23:59:59.999Z`).getTime();
   const duration = rangeEnd - rangeStart;
   if (
     ![rangeStart, rangeEnd, start, end, duration].every(Number.isFinite) ||
@@ -178,7 +180,8 @@ export default function WorkspaceTimeline({
     to,
   ).left;
   const query = useInfiniteQuery({
-    queryKey: ["workspace-timeline", workspace?.id, from, to],
+    // The API binds its cursor to the instance time zone, so a zone change restarts paging.
+    queryKey: ["workspace-timeline", workspace?.id, from, to, timeZone],
     queryFn: ({ pageParam }) =>
       getWorkspaceTimeline(workspace?.id ?? "", {
         from,
@@ -588,7 +591,13 @@ export default function WorkspaceTimeline({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void query.fetchNextPage()}
+                // A refused cursor (400) never succeeds again; reload from the first page.
+                onClick={() =>
+                  void (query.error instanceof HttpError &&
+                  query.error.status === 400
+                    ? query.refetch()
+                    : query.fetchNextPage())
+                }
               >
                 <RefreshCw className="mr-2 size-4" />
                 {t("common:actions.retry")}

@@ -64,6 +64,7 @@ export const AUDIT_ONLY_ACTIONS = new Set<string>([
   "sla_policy.created",
   "sla_policy.updated",
   "sla_policy.published",
+  "sla_policy.applied_to_open_items",
   "request_type.created",
   "request_type.updated",
   "request_type.group_order_updated",

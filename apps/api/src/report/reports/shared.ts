@@ -1,5 +1,5 @@
 import { type SQL, sql } from "drizzle-orm";
-import { itemFilterSql, num, selectRows, timeFrom, tsn } from "../context";
+import { itemFilterSql, num, selectRows, timeFrom } from "../context";
 import { capFor } from "../export.logic";
 import {
   DEFAULT_MIN_SAMPLE,
@@ -141,26 +141,6 @@ export async function itemsOf(
   }));
 }
 
-/** Items created before `window.from` and still relevant: the "outside the window" total (RP-5). */
-export async function countOutside(
-  ctx: ReportContext,
-  column: "created_at" | "resolved_at",
-  extra: ReturnType<typeof sql> = sql`true`,
-): Promise<number> {
-  ctx.snapshots.sources.liveComponents.add("outside_window");
-  const [row] = await selectRows<{ n: string }>(sql`SELECT count(*) AS n
-    FROM work_item w
-    JOIN project p ON p.id = w.project_id
-    JOIN state s ON s.id = w.state_id
-    JOIN state_template st ON st.id = s.state_template_id
-    WHERE w.workspace_id = ${ctx.workspaceId}
-      AND w.deleted_at IS NULL AND p.deleted_at IS NULL
-      AND ${ctx.reach} AND ${itemFilterSql(ctx)} AND ${extra}
-      AND w.${sql.raw(column)} IS NOT NULL
-      AND w.${sql.raw(column)} < ${tsn(ctx.window.from)}`);
-  return num(row?.n);
-}
-
 export type { Row };
 
 /**
@@ -199,3 +179,5 @@ export async function timeItemsOf(
     workItemKey: row.work_item_key,
   }));
 }
+
+export { countOutside } from "./outside.repository";

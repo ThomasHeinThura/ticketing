@@ -1,5 +1,5 @@
-import { addDays, format } from "date-fns";
-import { dayToIso, isoToDay } from "@/lib/work-item-date";
+import { addDays } from "date-fns";
+import { isoToDay, validateScheduleMove } from "@/lib/work-item-date";
 import { DAYS_PER_WEEK } from "./month-grid-model";
 
 /** A rectangle reduced to the numbers the calendar's drag arithmetic needs. */
@@ -84,31 +84,23 @@ export function resolveCalendarMove({
 }
 
 /**
- * Moves a stored date by whole calendar days. This is the write the detail pane makes when a
- * person picks the day `days` away (`dayToIso` over `isoToDay`): the day moves, the stored
- * UTC time of day stays, and no daylight-saving arithmetic can shift the stored date. A plain
- * date stays a plain date.
- */
-export function shiftStoredDate(value: string, days: number): string {
-  const day = isoToDay(value);
-  if (!day || Number.isNaN(day.getTime())) return value;
-  const shifted = addDays(day, days);
-  return value.length <= 10
-    ? format(shifted, "yyyy-MM-dd")
-    : (dayToIso(shifted, value) ?? value);
-}
-
-/**
  * The fields a calendar move writes. Only a date the item has is moved, so an item with a
  * due date alone keeps no start date, and a spanning item keeps its length.
  */
 export function rescheduledFields(
   task: { startDate?: string | null; dueDate?: string | null },
   dayShift: number,
-): { startDate?: string; dueDate?: string } {
-  const fields: { startDate?: string; dueDate?: string } = {};
-  if (task.startDate)
-    fields.startDate = shiftStoredDate(task.startDate, dayShift);
-  if (task.dueDate) fields.dueDate = shiftStoredDate(task.dueDate, dayShift);
-  return fields;
+  timeZone?: string,
+): { startDate?: string; dueDate?: string } | null {
+  const start = task.startDate ? isoToDay(task.startDate) : undefined;
+  const due = task.dueDate ? isoToDay(task.dueDate, timeZone) : undefined;
+  if ((task.startDate && !start) || (task.dueDate && !due)) return null;
+  return validateScheduleMove(
+    task,
+    {
+      ...(start ? { start: addDays(start, dayShift) } : {}),
+      ...(due ? { due: addDays(due, dayShift) } : {}),
+    },
+    timeZone,
+  );
 }

@@ -506,7 +506,7 @@ describe("workflow-gates A9 — the step-level change-scope shape only", () => {
       workflow({
         jobLines: [
           "    container:",
-          "      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27",
+          "      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199",
           "      options: --ipc=host",
         ],
         steps: [...CHECKOUT, ...SAFE_DIRECTORY, ...SCOPE_STEP, ...GATE_STEP],
@@ -693,7 +693,7 @@ describe("workflow-gates A9 — the step-level change-scope shape only", () => {
         jobLines: [
           ...[
             "    container:",
-            "      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27",
+            "      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199",
             "      options: --ipc=host",
           ],
           "      env:",
@@ -745,7 +745,7 @@ describe("workflow-gates A9 — the step-level change-scope shape only", () => {
       {
         jobLines: [
           "    container:",
-          "      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27",
+          "      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199",
           "      options: --ipc=host",
         ],
         steps: [

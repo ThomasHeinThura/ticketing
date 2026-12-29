@@ -1,17 +1,29 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { Button } from "@taskdesk/ui";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@/lib/http-error";
 import { Route as InvitationsRoute } from "@/routes/agent/_layout/_authenticated/invitations";
 import { translate } from "@/test/en-translation";
 import { OnboardingFlow } from "./onboarding-flow";
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  createWorkspace: vi.fn(),
+  patchSettings: vi.fn(),
+  hasWorkspaces: false,
   canCreate: false,
   isLoading: false,
   workspaces: [] as { id: string }[],
   workspaceError: null as Error | null,
   workspacesLoading: false,
   workspacesFetching: false,
+  savedTimezone: "UTC",
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -20,12 +32,34 @@ vi.mock("@tanstack/react-router", () => ({
   Navigate: ({ to }: { to: string }) => <div data-testid="redirect">{to}</div>,
 }));
 vi.mock("@tanstack/react-query", () => ({
+  useMutation: ({
+    mutationFn,
+  }: {
+    mutationFn: (input: unknown) => Promise<unknown>;
+  }) => ({ mutateAsync: mutationFn }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQuery: () => ({
+    data: {
+      hasWorkspaces: mocks.hasWorkspaces,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      settings: { timezone: mocks.savedTimezone },
+    },
+    isPending: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
 }));
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: translate }),
   Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
+}));
+vi.mock("@/lib/timezone-options", () => ({
+  timezoneOptions: (current: string) => [current, "UTC"],
+}));
+vi.mock("@/fetchers/god-mode/instance-settings", () => ({
+  getInstanceSettings: vi.fn(),
+  patchInstanceSettings: mocks.patchSettings,
 }));
 vi.mock("@/components/common/logo", () => ({ Logo: () => null }));
 vi.mock("@/components/page-title", () => ({ default: () => null }));
@@ -58,19 +92,34 @@ vi.mock("@/hooks/use-can-create-workspace", () => ({
   default: () => mocks.canCreate,
 }));
 vi.mock("@/hooks/queries/workspace/use-create-workspace", () => ({
-  default: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  default: () => ({ mutateAsync: mocks.createWorkspace, isPending: false }),
 }));
 vi.mock("@/components/workspace/workspace-owner-picker", () => ({
-  WorkspaceOwnerPicker: () => <div data-testid="owner-picker" />,
+  WorkspaceOwnerPicker: ({ onChange }: { onChange: (id: string) => void }) => (
+    <Button
+      type="button"
+      data-testid="owner-picker"
+      onClick={() => onChange("u-1")}
+    />
+  ),
 }));
 vi.mock("@/fetchers/workspace/activate-workspace", () => ({
   default: vi.fn(),
 }));
 
+beforeEach(() => {
+  vi.stubEnv("TZ", "Europe/London");
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
+  mocks.savedTimezone = "UTC";
   cleanup();
   mocks.navigate.mockClear();
   mocks.canCreate = false;
+  mocks.hasWorkspaces = false;
+  mocks.createWorkspace.mockReset();
+  mocks.patchSettings.mockReset();
   mocks.isLoading = false;
   mocks.workspaces = [];
   mocks.workspaceError = null;
@@ -148,6 +197,71 @@ describe("OnboardingFlow (D-A, 12 Nov 2026)", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "God Mode" }));
     expect(mocks.navigate).toHaveBeenCalledWith({ to: "/god-mode" });
+  });
+
+  it("shows timezone only for the first workspace and saves it before creation", async () => {
+    mocks.canCreate = true;
+    mocks.patchSettings.mockResolvedValue({});
+    mocks.createWorkspace.mockRejectedValue(new Error("stop after save"));
+    render(<OnboardingFlow />);
+    expect(screen.getByLabelText("Time zone")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Workspace name"), {
+      target: { value: "Operations" },
+    });
+    fireEvent.click(screen.getByTestId("owner-picker"));
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(mocks.patchSettings).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.createWorkspace).toHaveBeenCalled());
+    expect(mocks.patchSettings.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.createWorkspace.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("keeps a saved instance timezone instead of the browser zone", async () => {
+    mocks.canCreate = true;
+    mocks.savedTimezone = "Asia/Yangon";
+    mocks.createWorkspace.mockRejectedValue(new Error("stop after create"));
+    render(<OnboardingFlow />);
+    expect(screen.getByLabelText("Time zone")).toHaveTextContent("Asia/Yangon");
+    fireEvent.change(screen.getByLabelText("Workspace name"), {
+      target: { value: "Operations" },
+    });
+    fireEvent.click(screen.getByTestId("owner-picker"));
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(mocks.createWorkspace).toHaveBeenCalled());
+    expect(mocks.patchSettings).not.toHaveBeenCalled();
+  });
+
+  it("preselects the browser zone while the saved zone is UTC", () => {
+    mocks.canCreate = true;
+    render(<OnboardingFlow />);
+    expect(screen.getByLabelText("Time zone")).toHaveTextContent(
+      "Europe/London",
+    );
+  });
+
+  it("keeps the form and stops workspace creation when the timezone save conflicts", async () => {
+    mocks.canCreate = true;
+    mocks.patchSettings.mockRejectedValue(
+      new HttpError(409, "version_conflict"),
+    );
+    render(<OnboardingFlow />);
+    const name = screen.getByLabelText("Workspace name");
+    fireEvent.change(name, { target: { value: "Operations" } });
+    fireEvent.click(screen.getByTestId("owner-picker"));
+    const zoneBefore = screen.getByLabelText("Time zone").textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(mocks.patchSettings).toHaveBeenCalled());
+    expect(mocks.createWorkspace).not.toHaveBeenCalled();
+    expect(name).toHaveValue("Operations");
+    expect(screen.getByLabelText("Time zone").textContent).toBe(zoneBefore);
+  });
+
+  it("does not show the timezone picker when an instance workspace already exists", () => {
+    mocks.canCreate = true;
+    mocks.hasWorkspaces = true;
+    render(<OnboardingFlow />);
+    expect(screen.queryByLabelText("Time zone")).toBeNull();
   });
 
   it("shows neither screen while the signed-in role is still loading", () => {

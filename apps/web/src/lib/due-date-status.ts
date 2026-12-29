@@ -1,10 +1,7 @@
 import { isPastDue } from "@taskdesk/domain/due-date";
 
 export type DueDateStatus =
-  | "overdue"
-  | "due-soon"
-  | "far-future"
-  | "no-due-date";
+  "overdue" | "due-soon" | "far-future" | "no-due-date";
 
 type CompletionColumn = { slug: string; isFinal: boolean };
 

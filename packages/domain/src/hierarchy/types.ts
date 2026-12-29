@@ -12,5 +12,4 @@ export type WorkItemId = string;
 export type ReparentRejectionReason = "self" | "cycle" | "max_depth";
 
 export type ReparentValidationResult =
-  | { ok: true }
-  | { ok: false; reason: ReparentRejectionReason };
+  { ok: true } | { ok: false; reason: ReparentRejectionReason };

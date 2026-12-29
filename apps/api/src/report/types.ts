@@ -29,12 +29,7 @@ export type Column = {
 };
 
 export type MetricUnit =
-  | "percent"
-  | "count"
-  | "hours"
-  | "days"
-  | "score"
-  | "money";
+  "percent" | "count" | "hours" | "days" | "score" | "money";
 
 export type Metric = {
   key: string;
@@ -57,6 +52,8 @@ export type ChartSeries = {
 
 export type Chart = {
   type: "bar" | "line";
+  display?: string;
+  targetLine?: { value: number; label: string };
   unit: MetricUnit;
   categories: string[];
   series: ChartSeries[];
@@ -108,6 +105,8 @@ export type ReportContext = {
   filters: ReportFilters;
   /** A predicate over alias `p` (project): the caller's reach, applied to every query. */
   reach: SQL;
+  /** False when the calling API key lacks the exact `sla_policy:read` scope (workspace SLA metadata). */
+  slaPolicyRead: boolean;
   /** Extra options of one report (`cycle`, `stale_days`, ...). */
   options: Record<string, string>;
   /**

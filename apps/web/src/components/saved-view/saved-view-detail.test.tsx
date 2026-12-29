@@ -290,6 +290,38 @@ describe("saved view action permissions", () => {
       screen.queryByRole("button", { name: translate("savedViews:edit") }),
     ).toBeNull();
   });
+  it("lets a team lead edit another person's team view but never its audience (SV-17)", async () => {
+    mocks.personId = "person-other";
+    mocks.getSavedView.mockResolvedValue({
+      ...baseView,
+      visibility: "team",
+      sharedWithTeamId: "team-1",
+      canEdit: true,
+    });
+    renderDetail(storedSearch);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit view" }));
+    expect(mocks.editorProps).toMatchObject({ audienceLocked: true });
+    expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "rename" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save view" }));
+    await waitFor(() => expect(mocks.updateSavedView).toHaveBeenCalled());
+    const saved = mocks.updateSavedView.mock.calls[0]?.[0];
+    expect(saved).toMatchObject({ id: "view-1", name: "Renamed" });
+    expect(saved).not.toHaveProperty("visibility");
+    expect(saved).not.toHaveProperty("sharedWithTeamId");
+  });
+  it("leaves the owner's audience controls open", async () => {
+    mocks.getSavedView.mockResolvedValue({ ...baseView, canEdit: true });
+    renderDetail(storedSearch);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit view" }));
+    expect(mocks.editorProps).toMatchObject({ audienceLocked: false });
+  });
+  it("hides edit when the server says the view cannot be edited", async () => {
+    mocks.getSavedView.mockResolvedValue({ ...baseView, canEdit: false });
+    renderDetail(storedSearch);
+    await screen.findByText("Stored result");
+    expect(screen.queryByRole("button", { name: "Edit view" })).toBeNull();
+  });
   it("shows no access for a forbidden view without a complete shared URL", async () => {
     unreadable(403);
     renderDetail({});

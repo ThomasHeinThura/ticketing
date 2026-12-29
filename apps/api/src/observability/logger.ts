@@ -11,6 +11,8 @@ import {
   type RegisteredHttpRoute,
   registeredRouteKey,
   UNMATCHED_ROUTE,
+  WS_UPGRADE_REASONS,
+  type WsUpgradeReason,
 } from "./metrics.js";
 import { SAFE_STACK_FUNCTIONS } from "./server-error-frames.js";
 import {
@@ -73,6 +75,7 @@ export interface TaskDeskLogEvent {
   route?: RegisteredHttpRoute | typeof UNMATCHED_ROUTE;
   auditOperation?: AuditFailureOperation;
   strictPolicyWitness?: StrictPolicyWitness;
+  wsUpgradeRejectionReason?: Exclude<WsUpgradeReason, "none" | "limit">;
   status?: number;
   method?:
     | "GET"
@@ -110,6 +113,7 @@ const allowedEventKeys = new Set([
   "route",
   "auditOperation",
   "strictPolicyWitness",
+  "wsUpgradeRejectionReason",
   "status",
   "method",
   "errorClass",
@@ -217,6 +221,18 @@ function validateEvent(
       !Number.isInteger(input.status) ||
       input.status < 500 ||
       input.status > 599)
+  )
+    throw new TypeError("Invalid structured log event");
+  if (
+    input.wsUpgradeRejectionReason !== undefined &&
+    (message !== "http.request" ||
+      level !== "warn" ||
+      typeof input.wsUpgradeRejectionReason !== "string" ||
+      !WS_UPGRADE_REASONS.includes(
+        input.wsUpgradeRejectionReason as WsUpgradeReason,
+      ) ||
+      input.wsUpgradeRejectionReason === "none" ||
+      input.wsUpgradeRejectionReason === "limit")
   )
     throw new TypeError("Invalid structured log event");
   const operatorMessage =
@@ -392,6 +408,9 @@ function validateEvent(
   safeEvent.message = message as LogMessage;
   safeEvent.level = level as LogLevel;
   if (frames !== undefined) safeEvent.frames = frames;
+  if (input.wsUpgradeRejectionReason !== undefined)
+    safeEvent.wsUpgradeRejectionReason =
+      input.wsUpgradeRejectionReason as TaskDeskLogEvent["wsUpgradeRejectionReason"];
   if (input.method !== undefined)
     safeEvent.method = input.method as TaskDeskLogEvent["method"];
   if (input.status !== undefined) safeEvent.status = input.status as number;
@@ -553,6 +572,8 @@ export function createTaskDeskLogger(
         module: safeEvent.module,
         messageKey: safeEvent.message,
       };
+      if (safeEvent.wsUpgradeRejectionReason !== undefined)
+        fields.wsUpgradeRejectionReason = safeEvent.wsUpgradeRejectionReason;
       if (safeEvent.frames !== undefined) fields.frames = safeEvent.frames;
       if (safeEvent.method !== undefined) fields.method = safeEvent.method;
       if (safeEvent.status !== undefined) fields.status = safeEvent.status;

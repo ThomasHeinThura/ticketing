@@ -270,6 +270,7 @@ function wrapperFor(client: QueryClient) {
 }
 
 beforeEach(() => {
+  vi.spyOn(Math, "random").mockReturnValue(0);
   vi.stubGlobal("WebSocket", MockWebSocket);
   MockWebSocket.instances = [];
   mocks.useSession.mockReset();
@@ -305,6 +306,142 @@ afterEach(() => {
 });
 
 describe("work-item list realtime composition", () => {
+  it("jitter separates invalidation flushes for two tabs", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0.8);
+    const firstClient = new QueryClient();
+    const secondClient = new QueryClient();
+    const firstInvalidation = vi.spyOn(firstClient, "invalidateQueries");
+    const secondInvalidation = vi.spyOn(secondClient, "invalidateQueries");
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(firstClient),
+    });
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(secondClient),
+    });
+    const [first, second] = MockWebSocket.instances;
+    if (!first || !second) throw new Error("Expected two sockets");
+    act(() => {
+      first.open();
+      second.open();
+      first.frame({ type: "subscribed", topic: "project:project-1" });
+      second.frame({ type: "subscribed", topic: "project:project-1" });
+    });
+    firstInvalidation.mockClear();
+    secondInvalidation.mockClear();
+    act(() => {
+      const event = {
+        type: "work_item.updated",
+        topic: "project:project-1",
+        eventId: "evt-jitter",
+        payload: { key: "WI-1" },
+      };
+      first.frame(event);
+      second.frame(event);
+      vi.advanceTimersByTime(150);
+    });
+    expect(firstInvalidation).toHaveBeenCalled();
+    expect(secondInvalidation).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(280));
+    expect(secondInvalidation).toHaveBeenCalled();
+  });
+
+  it("lets a slow reread finish, then runs one trailing pass, and unmounts cleanly", async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    const queryKey = ["work-items", "project-1"];
+    client.setQueryData(queryKey, 0);
+    const startedAt: number[] = [];
+    let aborts = 0;
+    const read = renderHook(
+      () =>
+        useQuery({
+          queryKey,
+          staleTime: Number.POSITIVE_INFINITY,
+          queryFn: ({ signal }) =>
+            new Promise<number>((resolve) => {
+              const version = startedAt.push(Date.now());
+              signal.addEventListener("abort", () => {
+                aborts += 1;
+              });
+              setTimeout(() => resolve(version), 400);
+            }),
+        }).data,
+      { wrapper: wrapperFor(client) },
+    );
+    const realtime = renderHook(
+      () => useNativeWorkItemRealtime(["project:project-1"]),
+      { wrapper: wrapperFor(client) },
+    );
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected a socket");
+    act(() => {
+      socket.open();
+      socket.frame({ type: "subscribed", topic: "project:project-1" });
+    });
+    let sent = 0;
+    const event = async (ms: number) => {
+      await act(async () => {
+        socket.frame({
+          type: "work_item.updated",
+          topic: "project:project-1",
+          eventId: `evt-slow-${sent++}`,
+        });
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    };
+    // One event every 100 ms against a 400 ms read and a 150 ms delay.
+    for (let index = 0; index < 15; index += 1) await event(100);
+    const lastEventAt = Date.now() - 100;
+    expect(read.result.current).toBeGreaterThan(0);
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(aborts).toBe(0);
+    expect(startedAt.at(-1)).toBeGreaterThan(lastEventAt);
+    expect(read.result.current).toBe(startedAt.length);
+
+    // Unmount with a reread running and another event pending.
+    await event(150);
+    await event(0);
+    const reads = startedAt.length;
+    realtime.unmount();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(startedAt).toHaveLength(reads);
+    expect(aborts).toBe(0);
+    expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+  });
+
+  it("still flushes while events keep arriving faster than the delay", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.8);
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(client),
+    });
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected a socket");
+    act(() => {
+      socket.open();
+      socket.frame({ type: "subscribed", topic: "project:project-1" });
+    });
+    invalidate.mockClear();
+    // One event every 100 ms; the delay is 430 ms.
+    for (let index = 0; index < 6; index += 1)
+      act(() => {
+        socket.frame({
+          type: "work_item.updated",
+          topic: "project:project-1",
+          eventId: `evt-steady-${index}`,
+          payload: { key: "WI-1" },
+        });
+        vi.advanceTimersByTime(100);
+      });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ["work-items", "project-1"],
+      refetchType: "active",
+    });
+  });
+
   it("refreshes the original grouped item's detail after the project changes while saving", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -1608,7 +1745,7 @@ describe("work-item list realtime composition", () => {
     expect(MockWebSocket.instances).toHaveLength(1);
   });
 
-  it("bounds reconnect attempts, then recovers passively and resyncs while signed in", () => {
+  it("bounds reconnect attempts, then recovers passively and resyncs while signed in", async () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0);
     const client = new QueryClient();
@@ -1617,15 +1754,15 @@ describe("work-item list realtime composition", () => {
       wrapper: wrapperFor(client),
     });
     for (const delay of [500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
-      act(() => MockWebSocket.instances.at(-1)?.close());
+      await act(async () => MockWebSocket.instances.at(-1)?.close());
       const count = MockWebSocket.instances.length;
       act(() => vi.advanceTimersByTime(delay));
       expect(MockWebSocket.instances).toHaveLength(count + 1);
     }
-    act(() => MockWebSocket.instances.at(-1)?.close());
+    await act(async () => MockWebSocket.instances.at(-1)?.close());
     act(() => vi.advanceTimersByTime(15_000));
     expect(MockWebSocket.instances).toHaveLength(9);
-    act(() => MockWebSocket.instances.at(-1)?.close());
+    await act(async () => MockWebSocket.instances.at(-1)?.close());
     act(() => vi.advanceTimersByTime(59_999));
     expect(MockWebSocket.instances).toHaveLength(9);
 
@@ -1688,6 +1825,90 @@ describe("work-item list realtime composition", () => {
     expect(MockWebSocket.instances).toHaveLength(1);
   });
 
+  it("stops after one failed open when the session is already expired", async () => {
+    vi.useFakeTimers();
+    mocks.getSession.mockResolvedValue({ data: null, error: null });
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(new QueryClient()),
+    });
+    await act(async () => MockWebSocket.instances[0]?.close());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(180_000);
+    });
+    expect(mocks.getSession).toHaveBeenCalledTimes(1);
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it("treats a never-answering session check as inconclusive after 3 s and still reconnects", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    mocks.getSession.mockReturnValue(new Promise(() => {}));
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(new QueryClient()),
+    });
+    await act(async () => MockWebSocket.instances[0]?.close());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_999);
+    });
+    expect(MockWebSocket.instances).toHaveLength(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    // The timeout lands as inconclusive; normal backoff then opens the next socket.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(MockWebSocket.instances).toHaveLength(2);
+    expect(mocks.getSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels a pending session check on unmount and schedules no retry", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    mocks.getSession.mockReturnValue(new Promise(() => {}));
+    const view = renderHook(
+      () => useNativeWorkItemRealtime(["project:project-1"]),
+      { wrapper: wrapperFor(new QueryClient()) },
+    );
+    await act(async () => MockWebSocket.instances[0]?.close());
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(180_000);
+    });
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it("rechecks the session on passive recovery after a valid check and pauses once it expired", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    mocks.getSession
+      .mockResolvedValueOnce({
+        data: { user: { id: "person-1" } },
+        error: null,
+      })
+      .mockResolvedValue({ data: null, error: null });
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(new QueryClient()),
+    });
+    for (const delay of [500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
+      await act(async () => MockWebSocket.instances.at(-1)?.close());
+      act(() => vi.advanceTimersByTime(delay));
+    }
+    await act(async () => MockWebSocket.instances.at(-1)?.close());
+    act(() => vi.advanceTimersByTime(15_000));
+    await act(async () => MockWebSocket.instances.at(-1)?.close());
+    expect(mocks.getSession).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(MockWebSocket.instances).toHaveLength(10);
+
+    await act(async () => MockWebSocket.instances.at(-1)?.close());
+    expect(mocks.getSession).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(180_000));
+    expect(MockWebSocket.instances).toHaveLength(10);
+  });
+
   it("pauses while signed out and starts when a session arrives", () => {
     mocks.useSession.mockReturnValue({ data: null });
     const client = new QueryClient();
@@ -1703,7 +1924,7 @@ describe("work-item list realtime composition", () => {
     expect(MockWebSocket.instances).toHaveLength(1);
   });
 
-  it("refreshes the session once after repeated opaque pre-open failures", () => {
+  it("refreshes the session once after repeated opaque pre-open failures", async () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0);
     const client = new QueryClient();
@@ -1711,7 +1932,7 @@ describe("work-item list realtime composition", () => {
       wrapper: wrapperFor(client),
     });
     for (const delay of [500, 1_000, 2_000, 4_000]) {
-      act(() => MockWebSocket.instances.at(-1)?.close());
+      await act(async () => MockWebSocket.instances.at(-1)?.close());
       act(() => vi.advanceTimersByTime(delay));
     }
     expect(mocks.getSession).toHaveBeenCalledTimes(1);
@@ -1731,25 +1952,21 @@ describe("work-item list realtime composition", () => {
       wrapper: wrapperFor(client),
     });
     for (const delay of [500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
-      act(() => MockWebSocket.instances.at(-1)?.close());
+      await act(async () => MockWebSocket.instances.at(-1)?.close());
       act(() => vi.advanceTimersByTime(delay));
     }
-    act(() => MockWebSocket.instances.at(-1)?.close());
+    await act(async () => MockWebSocket.instances.at(-1)?.close());
     act(() => vi.advanceTimersByTime(15_000));
-    act(() => MockWebSocket.instances.at(-1)?.close());
+    await act(async () => MockWebSocket.instances.at(-1)?.close());
     expect(mocks.getSession).toHaveBeenCalledTimes(1);
     act(() => vi.advanceTimersByTime(60_000));
     expect(MockWebSocket.instances).toHaveLength(10);
 
-    for (const delay of [500, 1_000]) {
-      act(() => MockWebSocket.instances.at(-1)?.close());
-      act(() => vi.advanceTimersByTime(delay));
-    }
-    act(() => MockWebSocket.instances.at(-1)?.close());
+    // The recheck after passive recovery sees the expired session and stops at once.
+    await act(async () => MockWebSocket.instances.at(-1)?.close());
     expect(mocks.getSession).toHaveBeenCalledTimes(2);
-    await act(async () => {});
     act(() => vi.advanceTimersByTime(180_000));
-    expect(MockWebSocket.instances).toHaveLength(12);
+    expect(MockWebSocket.instances).toHaveLength(10);
   });
 
   it.each(["first-connect", "reconnect"] as const)(

@@ -13,6 +13,8 @@ const SRC = join(__dirname, "../../../apps/api/src");
 
 /** Audit actions written by the API that are deliberately not Settings History, with why. */
 const NOT_SETTINGS_HISTORY: Record<string, string> = {
+  "sla_policy.applied_to_open_items":
+    "work item activation, not a settings change",
   "api_key.auto_disabled":
     "api key automatic or protocol event, not a settings change",
   "approval.closed": "approval workflow lifecycle, not a settings change",

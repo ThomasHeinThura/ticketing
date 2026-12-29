@@ -182,7 +182,7 @@ it.each([401, 403, 404, 200])(
               page: { nextCursor: null, hasMore: false },
               meta: { total: 0 },
             });
-      if (path.endsWith("/api/portal/notification/inbox"))
+      if (path.endsWith("/api/portal/notification/v2/inbox"))
         return json({
           data: [],
           unreadCount: 0,
@@ -676,7 +676,7 @@ async function startAsA() {
         page: { nextCursor: null, hasMore: false },
         meta: { total: 0 },
       });
-    if (path.endsWith("/api/portal/notification/inbox"))
+    if (path.endsWith("/api/portal/notification/v2/inbox"))
       return json({
         data: [],
         unreadCount: 0,

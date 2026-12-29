@@ -14,6 +14,7 @@ import { headingLevels } from "@/test/headings";
 const mocks = vi.hoisted(() => ({
   getProjectOverview: vi.fn(),
   getProjectContract: vi.fn(),
+  getResolvedFeatures: vi.fn(),
   listMilestones: vi.fn(),
   archiveProject: vi.fn(),
   unarchiveMutate: vi.fn(),
@@ -127,9 +128,20 @@ const project = {
   statusNote: "Waiting for VPN",
   statusNoteAt: "2026-10-30T10:00:00.000Z",
 };
-const cycleState = vi.hoisted(() => ({ count: 0 }));
+const cycleState = vi.hoisted(() => ({
+  count: 0,
+  enabled: undefined as boolean | undefined,
+}));
 vi.mock("@/hooks/queries/agile/use-cycle-count", () => ({
-  default: () => cycleState.count,
+  default: (_projectKey: unknown, enabled: boolean) => {
+    cycleState.enabled = enabled;
+    return cycleState.count;
+  },
+}));
+vi.mock("@/fetchers/agile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/fetchers/agile")>()),
+  getResolvedFeatures: (...args: unknown[]) =>
+    mocks.getResolvedFeatures(...args),
 }));
 vi.mock("@/hooks/queries/agile/use-project-by-key", () => ({
   default: () => ({
@@ -241,6 +253,10 @@ beforeEach(() => {
   mocks.toastSuccess.mockReset();
   mocks.getProjectOverview.mockReset();
   mocks.getProjectContract.mockReset();
+  mocks.getResolvedFeatures.mockReset();
+  mocks.getResolvedFeatures.mockResolvedValue([
+    { key: "feature.cycles", enabled: true },
+  ]);
   mocks.closeCreateDialog = undefined;
   mocks.createFinalFocus = undefined;
   mocks.preloadCreateDialog.mockReset();
@@ -736,6 +752,39 @@ describe("ProjectOverviewPage", () => {
       await screen.findByTestId("managed-service-unused-notice"),
     ).toBeVisible();
     cycleState.count = 0;
+  });
+
+  it("counts a managed service's cycles only after the feature read resolves on or errors", async () => {
+    const managed = project as { kind?: string };
+    managed.kind = "managed_service";
+    try {
+      mocks.getProjectOverview.mockResolvedValue(overview("managed_service"));
+      let rejectFeatures!: (reason: Error) => void;
+      mocks.getResolvedFeatures.mockReturnValue(
+        new Promise((_resolve, reject) => {
+          rejectFeatures = reject;
+        }),
+      );
+      // Wait while the feature flag read is still loading so cycles-off projects avoid a 404.
+      const failed = renderPage();
+      await screen.findByTestId("project-facts-panel");
+      await waitFor(() => expect(mocks.getResolvedFeatures).toHaveBeenCalled());
+      expect(cycleState.enabled).toBe(false);
+      // A failed read must not hide the notice; the server still enforces the switch.
+      await act(async () => {
+        rejectFeatures(new Error("features down"));
+      });
+      await waitFor(() => expect(cycleState.enabled).toBe(true));
+      failed.unmount();
+
+      mocks.getResolvedFeatures.mockResolvedValue([
+        { key: "feature.cycles", enabled: false },
+      ]);
+      renderPage();
+      await waitFor(() => expect(cycleState.enabled).toBe(false));
+    } finally {
+      delete managed.kind;
+    }
   });
 
   it("shows read-only service levels for a managed service", async () => {

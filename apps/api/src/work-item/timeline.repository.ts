@@ -1,8 +1,10 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { isIanaTimeZone } from "@taskdesk/domain";
 import { can } from "@taskdesk/permissions";
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db, { schema } from "../database";
+import { findInstanceTimezone } from "../instance/settings/repository";
 import type { AuthenticatedApiKey } from "../permissions/resolve-request-identity";
 import { resolveAuthSecret } from "../utils/require-auth-secret";
 import { resolveWorkItemSearchAccess } from "./search/repository";
@@ -44,6 +46,7 @@ function queryHash(input: {
   to: string;
   limit: number;
   includeUndated: boolean;
+  timeZone: string;
 }) {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
 }
@@ -127,6 +130,8 @@ export async function getWorkspaceTimeline(input: {
   includeUndated: boolean;
 }) {
   const { start, end } = validateTimelineRange(input.from, input.to);
+  const configuredZone = await findInstanceTimezone();
+  const timeZone = isIanaTimeZone(configuredZone) ? configuredZone : "UTC";
   const access = await resolveWorkItemSearchAccess({
     userId: input.userId,
     apiKey: input.apiKey,
@@ -151,6 +156,7 @@ export async function getWorkspaceTimeline(input: {
     to: input.to,
     limit: input.limit,
     includeUndated: input.includeUndated,
+    timeZone,
   });
   const cursor = input.cursor
     ? decodeTimelineCursor(input.cursor, hash, input.includeUndated)
@@ -168,21 +174,16 @@ export async function getWorkspaceTimeline(input: {
     isNull(p.deletedAt),
     isNull(p.archivedAt),
   );
-  const sortDateExpr = sql<
-    string | null
-  >`coalesce(${w.startDate}, ${w.dueDate})::date`;
-  const sortDate = sql<
-    string | null
-  >`to_char(coalesce(${w.startDate}, ${w.dueDate})::date, 'YYYY-MM-DD')`;
-  const effStart = sql<Date | null>`coalesce(${w.startDate}, ${w.dueDate})`;
-  const effEnd = sql<Date | null>`coalesce(${w.dueDate}, ${w.startDate})`;
-  // Bind naive UTC timestamps explicitly: raw `sql` expressions bypass Drizzle's
-  // `timestamp.mapToDriverValue`, so `pg` would otherwise serialize JS Dates in host local time.
-  const startTs = sql`${start.toISOString()}::timestamp`;
-  const endTs = sql`${end.toISOString()}::timestamp`;
+  const startDay = sql`${w.startDate}::date`;
+  const dueDay = sql`CASE WHEN ${w.dueDate} IS NULL THEN NULL WHEN ${w.dueDate}::time = TIME '00:00:00' THEN ${w.dueDate}::date ELSE ((${w.dueDate} AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone})::date END`;
+  // A west-of-UTC due time can fall on the local day before the start day.
+  const effStart = sql`least(${startDay}, ${dueDay})`;
+  const effEnd = sql`greatest(${startDay}, ${dueDay})`;
+  const sortDateExpr = effStart;
+  const sortDate = sql<string | null>`to_char(${effStart}, 'YYYY-MM-DD')`;
   const overlaps = and(
-    sql`${effStart} <= ${endTs}`,
-    sql`${effEnd} >= ${startTs}`,
+    sql`${effStart} <= ${input.to}::date`,
+    sql`${effEnd} >= ${input.from}::date`,
   );
   const dateMatch = input.includeUndated
     ? or(overlaps, and(isNull(w.startDate), isNull(w.dueDate)))
@@ -275,7 +276,7 @@ export async function getWorkspaceTimeline(input: {
     .map(({ sortDate: _sortDate, ...row }) => row);
   const countRows = await db
     .select({
-      outside: sql<number>`count(*) filter (where coalesce(${w.startDate}, ${w.dueDate}) is not null and not (coalesce(${w.startDate}, ${w.dueDate}) <= ${endTs} and coalesce(${w.dueDate}, ${w.startDate}) >= ${startTs}))::int`,
+      outside: sql<number>`count(*) filter (where ${effStart} is not null and not (${effStart} <= ${input.to}::date and ${effEnd} >= ${input.from}::date))::int`,
       undated: sql<number>`count(*) filter (where ${w.startDate} is null and ${w.dueDate} is null)::int`,
     })
     .from(w)

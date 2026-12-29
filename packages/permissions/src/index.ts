@@ -90,6 +90,7 @@ export {
   isFeatureFlag,
   LOCKED_FEATURE_DEFAULTS,
   NO_PROJECT_OVERRIDE_FEATURES,
+  RESERVED_FEATURE_FLAGS,
   resolveFeatureFlag,
 } from "./features.js";
 export {

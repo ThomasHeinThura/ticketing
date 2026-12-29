@@ -5,12 +5,7 @@ export type TokenSource = {
 };
 
 export type Json =
-  | null
-  | boolean
-  | number
-  | string
-  | Json[]
-  | { [key: string]: Json };
+  null | boolean | number | string | Json[] | { [key: string]: Json };
 
 /**
  * A failed API call. `message` is trusted (path and HTTP status only); `detail` is the

@@ -13,7 +13,9 @@ const selfSession = {
 
 export const portalNotificationPolicies = {
   "GET /api/portal/notification/inbox": selfSession,
+  "GET /api/portal/notification/v2/inbox": selfSession,
   "PATCH /api/portal/notification/{id}/read": selfSession,
   "PATCH /api/portal/notification/{id}/unread": selfSession,
   "PATCH /api/portal/notification/read-all": selfSession,
+  "PATCH /api/portal/notification/v2/read-all": selfSession,
 } as const satisfies PolicyMap;

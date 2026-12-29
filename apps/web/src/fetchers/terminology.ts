@@ -29,8 +29,7 @@ export type TerminologyResponse = {
   etag: string;
 };
 export type TerminologyTarget =
-  | { scope: "instance" }
-  | { scope: "workspace"; workspaceId: string };
+  { scope: "instance" } | { scope: "workspace"; workspaceId: string };
 
 function path(target: TerminologyTarget) {
   return target.scope === "instance"

@@ -162,11 +162,7 @@ export function nextCycleAfter(
 }
 
 export type StateGroup =
-  | "backlog"
-  | "unstarted"
-  | "started"
-  | "completed"
-  | "cancelled";
+  "backlog" | "unstarted" | "started" | "completed" | "cancelled";
 
 /** Anything not completed and not cancelled is still open work when a cycle closes. */
 export function isIncomplete(group: StateGroup): boolean {

@@ -387,7 +387,10 @@ export const AUDITED_ROUTES: AuditedRoute[] = [
     api: "instance/settings/index.ts",
     actions: ["instance.settings_changed"],
     fetchers: [`${F}god-mode/instance-settings.ts#patchInstanceSettings`],
-    mutations: [`${C}god-mode/instance-settings-form.tsx`],
+    mutations: [
+      `${C}god-mode/instance-settings-form.tsx`,
+      `${C}onboarding/onboarding-flow.tsx`,
+    ],
   },
   {
     route: "PUT /instance/branding/logo",

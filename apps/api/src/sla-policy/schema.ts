@@ -109,3 +109,12 @@ export function validatePolicyGoals(
   }
   return goals as PolicyGoalInput[];
 }
+
+export const applyOpenBody = z
+  .object({
+    workspaceId: identifier,
+    projectId: identifier.optional(),
+    dryRun: z.boolean().default(false),
+    limit: z.number().int().min(1).max(500).default(500),
+  })
+  .strict();

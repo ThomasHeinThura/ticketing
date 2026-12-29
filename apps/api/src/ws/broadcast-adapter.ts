@@ -42,8 +42,7 @@ export type NativeAuthorizationInvalidation = {
 };
 
 export type ControlMessage =
-  | NativeAuthorizationInvalidation
-  | { type: "auth.reload" };
+  NativeAuthorizationInvalidation | { type: "auth.reload" };
 
 export type BroadcastAdapter = {
   /** Publish a message to all instances watching this project */

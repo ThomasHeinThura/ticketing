@@ -2,10 +2,7 @@ import { homedir } from "node:os";
 import path, { join } from "node:path";
 
 export type InstallTargetId =
-  | "cursor-user"
-  | "cursor-project"
-  | "claude-desktop"
-  | "custom";
+  "cursor-user" | "cursor-project" | "claude-desktop" | "custom";
 
 export type InstallTarget = {
   id: InstallTargetId;

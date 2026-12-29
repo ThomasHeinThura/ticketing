@@ -174,7 +174,13 @@ describe("the honesty rule", () => {
 
   it("shows an empty population as empty with the total outside the window (RP-5)", async () => {
     await w.addItem({ createdDaysAgo: 80, resolvedDaysAgo: 70 });
-    const { body } = await w.report(w.owner.user, "throughput", "&window=7");
+    const from = daysAgo(60).toISOString().slice(0, 10);
+    const to = daysAgo(54).toISOString().slice(0, 10);
+    const { body } = await w.report(
+      w.owner.user,
+      "throughput",
+      `&window=custom&from=${from}&to=${to}`,
+    );
     expect(body.empty).toEqual({
       reason: "no_data_in_window",
       outsideWindow: 1,

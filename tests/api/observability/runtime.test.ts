@@ -33,6 +33,14 @@ vi.mock("../../../apps/api/src/observability/metrics-listener.js", () => ({
   METRICS_LISTENER_MANIFEST: { port: 9464 },
   createMetricsListener: mocks.createMetricsListener,
 }));
+vi.mock(
+  "../../../apps/api/src/instance/observability/operator-anomaly-notifier",
+  () => ({
+    clearOperatorAnomaly: vi.fn(),
+    notifyOperatorAnomaly: vi.fn(),
+    renewOperatorAnomaly: vi.fn(),
+  }),
+);
 
 import {
   startObservabilityRuntime,

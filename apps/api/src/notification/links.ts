@@ -10,8 +10,7 @@ type LinkRow = {
 };
 
 export type NotificationDeepLink =
-  | { type: "webhook"; id: string }
-  | { type: "api_key"; id: string };
+  { type: "webhook"; id: string } | { type: "api_key"; id: string };
 
 /** Webhook notifications are deep-linked only for the retained WH-7 event. */
 export function resolveNotificationDeepLinks(

@@ -189,7 +189,8 @@ export const CAPABILITIES = {
   "project:archive": {
     group: "Projects",
     implies: ["project:update"],
-    description: "Archive and restore",
+    description:
+      "Archive, unarchive and restore require project reach, project:archive and workspace-level project:update; API keys also require the project:update scope.",
   },
   "project:delete": {
     group: "Projects",

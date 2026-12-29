@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { API } from "typescript/unstable/sync";
+import { API } from "typescript/sync";
 import {
   analyzeQueryOwnership,
   applyBaseline,
@@ -407,7 +407,7 @@ export const nestedResult = { payload: "value" as unknown };`,
   const api = new API({ cwd: repoRoot });
   let snapshot;
   try {
-    snapshot = api.updateSnapshot({
+    snapshot = api.createSnapshot({
       openProjects: [fixtureConfig],
       openFiles: absoluteFiles,
     });
@@ -782,7 +782,7 @@ test("the real analyzer honors all exact persistence files and rejects a nearby 
   const api = new API({ cwd: repoRoot });
   let snapshot;
   try {
-    snapshot = api.updateSnapshot({
+    snapshot = api.createSnapshot({
       openProjects: [path.join(repoRoot, "apps/api/tsconfig.json")],
       openFiles: files,
     });

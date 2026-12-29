@@ -1266,8 +1266,7 @@ export function findRegisteredDeletionTarget(input: {
 }
 
 type RuntimeRegisteredDeletionLoaded =
-  | RegisteredDeletionLoaded<string>
-  | RegisteredDeletionLoaded<null>;
+  RegisteredDeletionLoaded<string> | RegisteredDeletionLoaded<null>;
 
 type RuntimeRegisteredDeletionReadScope = RegisteredDeletionReadScope;
 

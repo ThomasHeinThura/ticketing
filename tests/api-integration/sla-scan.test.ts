@@ -513,6 +513,23 @@ describe("persisted SLA scan and completion", () => {
       detail.metrics.find((metric) => metric.metric === "resolution")?.state,
     ).toBe("missed");
   });
+  it("settles nothing for a first response given before the clock started", async () => {
+    const f = await fixture(20);
+    await db
+      .update(schema.workItemTable)
+      .set({ firstResponseAt: ago(30) })
+      .where(eq(schema.workItemTable.id, f.item.id));
+    await complete(f);
+    const stored = await events();
+    expect(stored.map((event) => event.kind)).toEqual(["sla.met"]);
+    expect(stored[0]?.payload).toMatchObject({
+      payload: { metric: "resolution" },
+    });
+    const cache = await db.select().from(schema.workItemSlaCacheTable);
+    expect(cache.find((row) => row.metric === "first_response")?.state).toBe(
+      "none",
+    );
+  });
   it("rolls back cache with outbox failure instead of swallowing or consuming an edge", async () => {
     const f = await fixture();
     await db.execute(

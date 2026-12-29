@@ -9,6 +9,7 @@ import {
 } from "../../scheduler/position-rebalance";
 import { assertProjectStillLive } from "../assert-work-item-live";
 import { publishRankHint } from "../native-event";
+import { updateRankedWorkItem } from "../repository";
 
 // Fractional rank is last-write-wins (WI-7/11); every persisted position change bumps
 // version. Dense partitions trigger the five-minute leased on-demand repair (WI-12).
@@ -152,18 +153,11 @@ export async function rankWorkItem(
         dense: await hasDenseRankPositions(tx, partition),
       };
 
-    const [updated] = await tx
-      .update(workItemTable)
-      .set({
-        position: position.position,
-        version: sql`${workItemTable.version} + 1`,
-      })
-      .where(eq(workItemTable.id, target.id))
-      .returning({
-        key: workItemTable.key,
-        position: workItemTable.position,
-        version: workItemTable.version,
-      });
+    const updated = await updateRankedWorkItem(
+      tx,
+      target.id,
+      position.position,
+    );
 
     if (!updated) {
       throw new HTTPException(404, { message: "Work item not found" });

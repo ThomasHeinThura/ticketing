@@ -190,7 +190,7 @@ function portalApiBody(kbArticles: typeof KB_ARTICLES) {
         return { data: [], nextCursor: null };
       case "/api/portal/projects":
         return { data: [] };
-      case "/api/portal/notification/inbox":
+      case "/api/portal/notification/v2/inbox":
         return { data: [], unreadCount: 0, hasMore: false, nextCursor: null };
       default:
         return undefined;

@@ -110,6 +110,11 @@ _Figure 2: Workspace Settings → Members — (1) Invite staff member, (2) works
 5. Give customers access to specific projects if they should see project pages. Organisation membership alone does not grant project access.
 6. Invite customers from Settings, Customer invitations, or connect an organisation-bound Entra connection.
 
+Before opening the portal to external customers:
+
+- Complete an external penetration test.
+- Review allowed attachment extensions and size caps. TaskDesk has no built-in attachment malware scanning.
+
 See the [Portal guide](portal-guide.md) for what customers see.
 
 ## Sign-in

@@ -14,6 +14,11 @@ const permission = vi.hoisted(() => ({
   canUpdate: true,
 }));
 
+const instance = vi.hoisted(() => ({ timeZone: "UTC" }));
+
+vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
+  default: () => instance.timeZone,
+}));
 vi.mock("@/fetchers/work-item/update-work-item", () => ({
   default: updateWorkItem,
 }));
@@ -59,8 +64,7 @@ it.each([
   },
 );
 // Built per render so a test can switch TZ first: local-midnight dates follow the zone.
-function fixture() {
-  const rangeStart = new Date(2026, 9, 1);
+function fixture(rangeStart = new Date(2026, 9, 1)) {
   const days = Array.from({ length: 60 }, (_, index) =>
     addDays(rangeStart, index),
   );
@@ -91,20 +95,25 @@ function drag(target: HTMLElement, deltaPx: number) {
   window.dispatchEvent(new MouseEvent("pointerup", { clientX: 100 + deltaPx }));
 }
 
-function renderCanonical(onOpenTask = vi.fn()) {
+function renderCanonical(
+  onOpenTask = vi.fn(),
+  overrides: Record<string, unknown> = {},
+  rangeStart?: Date,
+  pixelsPerDay = PIXELS_PER_DAY,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  const { task, timeline } = fixture();
+  const { task, timeline } = fixture(rangeStart);
   render(
     <CanonicalGanttTaskBar
       workspaceId="workspace-1"
-      task={task}
+      task={{ ...task, ...overrides }}
       timeline={timeline}
-      pixelsPerDay={PIXELS_PER_DAY}
+      pixelsPerDay={pixelsPerDay}
       onOpenTask={onOpenTask}
     />,
     { wrapper },
@@ -122,6 +131,7 @@ beforeEach(() => {
   }));
   permission.isCheckingPermissions = false;
   permission.canUpdate = true;
+  instance.timeZone = "UTC";
 });
 
 afterEach(() => {
@@ -139,6 +149,57 @@ describe("Gantt bar drag and edge resize (VW-29)", () => {
       version: 3,
       startDate: "2026-10-13T09:30:00.000Z",
       dueDate: "2026-10-17T17:45:00.000Z",
+    });
+  });
+
+  it.each([
+    [
+      "Asia/Bangkok",
+      "2026-01-01T17:00:00.000Z",
+      -3,
+      "2025-12-29T17:00:00.000Z",
+    ],
+    ["Asia/Bangkok", "2026-01-01T17:00:00.000Z", 1, "2026-01-02T17:00:00.000Z"],
+    ["Asia/Yangon", "2026-01-01T22:30:00.000Z", 7, "2026-01-08T22:30:00.000Z"],
+  ])(
+    "moves a due-only bar by writing only the due date (%s %s %i days)",
+    async (zone, dueDate, days, expected) => {
+      instance.timeZone = zone;
+      // The due instant falls on 2 January in the instance zone.
+      const day = new Date(2026, 0, 2);
+      renderCanonical(
+        vi.fn(),
+        { startDate: null, dueDate, scheduleStart: day, scheduleEnd: day },
+        new Date(2025, 11, 1),
+      );
+      drag(
+        screen.getByRole("button", { name: /Plan the rollout/ }),
+        days * PIXELS_PER_DAY,
+      );
+
+      await vi.waitFor(() => expect(updateWorkItem).toHaveBeenCalledTimes(1));
+      expect(updateWorkItem).toHaveBeenCalledWith({
+        key: "TD-1",
+        version: 3,
+        dueDate: expected,
+      });
+    },
+  );
+
+  it("moves a start-only bar by writing only the start date", async () => {
+    const day = new Date(2026, 9, 10);
+    renderCanonical(vi.fn(), {
+      dueDate: null,
+      scheduleStart: day,
+      scheduleEnd: day,
+    });
+    drag(screen.getByRole("button", { name: /Plan the rollout/ }), 30);
+
+    await vi.waitFor(() => expect(updateWorkItem).toHaveBeenCalledTimes(1));
+    expect(updateWorkItem).toHaveBeenCalledWith({
+      key: "TD-1",
+      version: 3,
+      startDate: "2026-10-13T09:30:00.000Z",
     });
   });
 
@@ -173,6 +234,56 @@ describe("Gantt bar drag and edge resize (VW-29)", () => {
       startDate: "2026-10-08T09:30:00.000Z",
     });
   });
+
+  // Start 2 January, due 1 January in Los Angeles: a valid UTC range drawn 1-2 January.
+  it.each([
+    [
+      "the whole bar",
+      /Plan the rollout/,
+      1,
+      {
+        startDate: "2026-01-03T00:00:00.000Z",
+        dueDate: "2026-01-03T01:00:00.000Z",
+      },
+    ],
+    [
+      "the left edge (due)",
+      enUS.tasksExtra.gantt.resizeDue,
+      1,
+      { dueDate: "2026-01-03T01:00:00.000Z" },
+    ],
+    [
+      "the right edge (start)",
+      enUS.tasksExtra.gantt.resizeStart,
+      -1,
+      { startDate: "2026-01-01T00:00:00.000Z" },
+    ],
+  ])(
+    "keeps each endpoint's identity when the projected days invert: %s",
+    async (_name, label, days, fields) => {
+      instance.timeZone = "America/Los_Angeles";
+      renderCanonical(
+        vi.fn(),
+        {
+          startDate: "2026-01-02T00:00:00.000Z",
+          dueDate: "2026-01-02T01:00:00.000Z",
+          scheduleStart: new Date(2026, 0, 1),
+          scheduleEnd: new Date(2026, 0, 2),
+        },
+        new Date(2025, 11, 1),
+        // Wide enough for a two-day bar to carry its resize handles.
+        44,
+      );
+      drag(screen.getByRole("button", { name: label }), days * 44);
+
+      await vi.waitFor(() => expect(updateWorkItem).toHaveBeenCalledTimes(1));
+      expect(updateWorkItem).toHaveBeenCalledWith({
+        key: "TD-1",
+        version: 3,
+        ...fields,
+      });
+    },
+  );
 
   it("never lets the start edge pass the due date", async () => {
     renderCanonical();

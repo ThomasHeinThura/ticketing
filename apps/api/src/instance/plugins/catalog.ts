@@ -6,22 +6,13 @@ import { getStorageBackendStatus } from "../../storage";
 import { readS3Draft } from "../../storage/s3-draft-repository";
 
 export type SupportedPluginId =
-  | "notify.email"
-  | "storage.s3"
-  | "identity.sso"
-  | "observability.telemetry";
+  "notify.email" | "storage.s3" | "identity.sso" | "observability.telemetry";
 
 export type SupportedPluginKind =
-  | "notification"
-  | "storage"
-  | "identity"
-  | "observability";
+  "notification" | "storage" | "identity" | "observability";
 
 export type SubprocessorCategory =
-  | "outbound_email"
-  | "object_storage"
-  | "identity_provider"
-  | "telemetry";
+  "outbound_email" | "object_storage" | "identity_provider" | "telemetry";
 
 export type SupportedPluginConfigPath =
   | "/god-mode/notifications"

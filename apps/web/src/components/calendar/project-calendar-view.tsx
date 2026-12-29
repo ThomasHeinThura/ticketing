@@ -26,6 +26,7 @@ import {
 } from "@/components/work-item/work-item-calendar-selection";
 import WorkItemSidePane from "@/components/work-item/work-item-side-pane";
 import { shortcuts } from "@/constants/shortcuts";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useScheduleProject } from "@/hooks/queries/work-item/use-schedule-project";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
@@ -97,13 +98,16 @@ export default function ProjectCalendarView({
   const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
   const permission = useWorkspacePermission(workspaceId, projectId);
   const reschedule = useRescheduleWorkItem(projectId);
+  const timeZone = useInstanceTimezone();
   const canReschedule =
     !permission.isCheckingPermissions && permission.canUpdateTasks();
   const handleReschedule = useCallback(
-    (task: Parameters<typeof reschedule.mutate>[0]["task"], dayShift: number) =>
-      reschedule.mutate(
-        { task, dayShift },
-        { onError: () => toast.error(t("workItems:journey.saveError")) },
+    (task: Parameters<typeof reschedule.reschedule>[0], dayShift: number) =>
+      reschedule.reschedule(
+        task,
+        dayShift,
+        () => toast.error(t("workItems:journey.saveError")),
+        () => toast.error(t("workItems:journey.invalidScheduleMove")),
       ),
     [reschedule, t],
   );
@@ -122,19 +126,23 @@ export default function ProjectCalendarView({
       query: search.q,
       projectSlug: project.slug,
       weekStartsOn,
+      timeZone,
     };
-    return toScheduledTasks({
-      ...project,
-      columns: project.columns.map((column) => ({
-        ...column,
-        tasks: filterProjectTasks(column.tasks, filterOptions),
-      })),
-      plannedTasks: filterProjectTasks(
-        project.plannedTasks ?? [],
-        filterOptions,
-      ),
-    });
-  }, [filters, project, search.q, weekStartsOn]);
+    return toScheduledTasks(
+      {
+        ...project,
+        columns: project.columns.map((column) => ({
+          ...column,
+          tasks: filterProjectTasks(column.tasks, filterOptions),
+        })),
+        plannedTasks: filterProjectTasks(
+          project.plannedTasks ?? [],
+          filterOptions,
+        ),
+      },
+      timeZone,
+    );
+  }, [filters, project, search.q, timeZone, weekStartsOn]);
 
   const isFiltered =
     buildScheduleFilterChips(search).length > 0 || Boolean(search.q?.trim());

@@ -59,5 +59,7 @@ Account (`/account`, also reachable as `/settings`) holds your profile, password
 
 ## Known limitations
 
+- Attachment uploads have no built-in malware scanning.
+
 - Pages are staff-only. A portal read-only view of a Page is not built.
 - Documents is a register of links. Uploading a file as a Documents entry is not built.

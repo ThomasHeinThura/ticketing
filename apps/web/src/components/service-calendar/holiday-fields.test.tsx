@@ -34,7 +34,7 @@ describe("holiday calendar dates", () => {
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "Date" })).toBeVisible(),
     );
-    fireEvent.click(screen.getByRole("button", { name: /October 31st, 2026/ }));
+    fireEvent.click(screen.getByRole("button", { name: /October 31, 2026/ }));
     expect(onPatch).toHaveBeenCalledExactlyOnceWith({ date: "2026-10-31" });
     expect(container.querySelector('input[type="date"]')).toBeNull();
   });

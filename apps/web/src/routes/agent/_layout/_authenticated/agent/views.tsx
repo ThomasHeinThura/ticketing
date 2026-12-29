@@ -55,10 +55,11 @@ import {
 
 /**
  * `docs/02-design/screen-inventory.md` "Saved views index" (`/agent/views`), and the layout
- * of the saved-view detail route below it (`SV-14`..`SV-21`). Team-lead editing and automatic
- * ownership transfer are held for a later release (decision log 2026-10-11); editing and
- * deleting another person's view stay with its owner and workspace managers, which only the
- * server can decide, so a refusal is shown rather than predicted.
+ * of the saved-view detail route below it (`SV-14`..`SV-21`). A team lead may edit a team's
+ * shared views from the detail route (`SV-17`); automatic ownership transfer is held for a later
+ * release (decision log 2026-10-11). Deleting another person's view stays with its owner and
+ * workspace managers, which only the server can decide, so a refusal is shown rather than
+ * predicted.
  */
 export const Route = createFileRoute("/_layout/_authenticated/agent/views")({
   validateSearch: parseSavedViewsSearch,

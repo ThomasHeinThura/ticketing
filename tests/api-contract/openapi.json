@@ -239,6 +239,9 @@
           "manageServiceCalendars": {
             "type": "boolean"
           },
+          "manageSlaPolicies": {
+            "type": "boolean"
+          },
           "createSavedViews": {
             "type": "boolean",
             "description": "Strict saved_view:create (also held through saved_view:share): may save a view or a custom report. Absent means denied."
@@ -274,7 +277,7 @@
           },
           "archiveProjects": {
             "type": "boolean",
-            "description": "Strict project:archive; gates Archive, Unarchive and Restore of a project. Absent means denied."
+            "description": "Archive, unarchive and restore require project reach, project:archive and workspace-level project:update; API keys also require the project:update scope. Absent means denied."
           },
           "manageRoles": {
             "type": "boolean",
@@ -9170,6 +9173,9 @@
             "type": "string"
           },
           "query": {},
+          "canEdit": {
+            "type": "boolean"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -15096,7 +15102,7 @@
         "tags": [
           "Projects"
         ],
-        "summary": "Archive project",
+        "summary": "Archive project (requires project reach, project:archive and workspace-level project:update)",
         "description": "Hide a project from the default list without deleting it. Reversible with unarchive.",
         "parameters": [
           {
@@ -15133,7 +15139,7 @@
             "description": "Missing or invalid credentials"
           },
           "403": {
-            "description": "Missing project:archive capability",
+            "description": "Project reach, project:archive and workspace-level project:update are required; API keys also need the project:update scope",
             "content": {
               "text/plain": {
                 "schema": {
@@ -15171,7 +15177,7 @@
         "tags": [
           "Projects"
         ],
-        "summary": "Unarchive project",
+        "summary": "Unarchive project (requires project reach, project:archive and workspace-level project:update)",
         "description": "Return an archived project to the default list.",
         "parameters": [
           {
@@ -15208,7 +15214,7 @@
             "description": "Missing or invalid credentials"
           },
           "403": {
-            "description": "Missing project:archive capability",
+            "description": "Project reach, project:archive and workspace-level project:update are required; API keys also need the project:update scope",
             "content": {
               "text/plain": {
                 "schema": {
@@ -15246,7 +15252,7 @@
         "tags": [
           "Projects"
         ],
-        "summary": "Restore a soft-deleted project",
+        "summary": "Restore a soft-deleted project (requires project reach, project:archive and workspace-level project:update)",
         "description": "Return a soft-deleted project to ordinary use during its 30-day recovery window. A soft-deleted or archived parent must be restored first. The project's prior archive state is preserved.",
         "parameters": [
           {
@@ -15283,7 +15289,7 @@
             "description": "Missing or invalid credentials"
           },
           "403": {
-            "description": "Missing project:archive capability",
+            "description": "Project reach, project:archive and workspace-level project:update are required; API keys also need the project:update scope",
             "content": {
               "text/plain": {
                 "schema": {
@@ -37107,6 +37113,131 @@
           },
           "422": {
             "description": "Referenced calendar or work-item type is invalid",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sla-policies/apply-open": {
+      "post": {
+        "operationId": "applySlaPoliciesToOpenItems",
+        "tags": [
+          "SLA policies"
+        ],
+        "summary": "Apply published SLA policies to open items",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "workspaceId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dryRun": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500,
+                    "default": 500
+                  }
+                },
+                "required": [
+                  "workspaceId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Application result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dryRun": {
+                      "type": "boolean"
+                    },
+                    "eligibleCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "appliedCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "projectCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "skippedNoPolicyCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "remainingCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dryRun",
+                    "eligibleCount",
+                    "appliedCount",
+                    "projectCount",
+                    "skippedNoPolicyCount",
+                    "remainingCount",
+                    "hasMore"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Missing permission",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
             "content": {
               "text/plain": {
                 "schema": {
@@ -61762,7 +61893,190 @@
         "tags": [
           "Portal notifications"
         ],
-        "summary": "List the current customer's notifications",
+        "deprecated": true,
+        "summary": "List the current customer's notifications (deprecated, use v2)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "unread",
+                "mentions"
+              ],
+              "default": "all"
+            },
+            "required": false,
+            "name": "filter",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Customer-safe notification inbox",
+            "headers": {
+              "Deprecation": {
+                "schema": {
+                  "type": "string",
+                  "example": "@1798243200"
+                }
+              },
+              "Sunset": {
+                "schema": {
+                  "type": "string",
+                  "example": "Wed, 30 Jun 2027 00:00:00 GMT"
+                }
+              },
+              "Link": {
+                "schema": {
+                  "type": "string",
+                  "example": "</api/portal/notification/v2/inbox>; rel=\"successor-version\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "work_item.commented",
+                              "work_item.mentioned",
+                              "work_item.transitioned",
+                              "submission.replied",
+                              "submission.accepted",
+                              "submission.declined",
+                              "approval.requested",
+                              "approval.expiring",
+                              "approval.withdrawn"
+                            ]
+                          },
+                          "isRead": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "targetKind": {
+                            "type": "string",
+                            "enum": [
+                              "submission",
+                              "request",
+                              "approval"
+                            ]
+                          },
+                          "requestRef": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "commentId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "isRead",
+                          "createdAt",
+                          "targetKind",
+                          "requestRef",
+                          "commentId"
+                        ]
+                      }
+                    },
+                    "unreadCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "unreadCount",
+                    "hasMore",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid inbox cursor",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/portal/notification/v2/inbox": {
+      "get": {
+        "operationId": "getPortalNotificationInboxV2",
+        "tags": [
+          "Portal notifications"
+        ],
+        "summary": "List the current customer's notifications, all kinds",
         "parameters": [
           {
             "schema": {
@@ -61816,18 +62130,7 @@
                             "type": "string"
                           },
                           "kind": {
-                            "type": "string",
-                            "enum": [
-                              "work_item.commented",
-                              "work_item.mentioned",
-                              "work_item.transitioned",
-                              "submission.replied",
-                              "submission.accepted",
-                              "submission.declined",
-                              "approval.requested",
-                              "approval.expiring",
-                              "approval.withdrawn"
-                            ]
+                            "type": "string"
                           },
                           "isRead": {
                             "type": "boolean"
@@ -61837,12 +62140,7 @@
                             "format": "date-time"
                           },
                           "targetKind": {
-                            "type": "string",
-                            "enum": [
-                              "submission",
-                              "request",
-                              "approval"
-                            ]
+                            "type": "string"
                           },
                           "requestRef": {
                             "type": [
@@ -62032,7 +62330,70 @@
         "tags": [
           "Portal notifications"
         ],
-        "summary": "Mark all reachable customer notifications as read",
+        "deprecated": true,
+        "summary": "Mark the notification kinds of the v1 inbox as read (deprecated, use v2)",
+        "responses": {
+          "200": {
+            "description": "Updated notification state",
+            "headers": {
+              "Deprecation": {
+                "schema": {
+                  "type": "string",
+                  "example": "@1798243200"
+                }
+              },
+              "Sunset": {
+                "schema": {
+                  "type": "string",
+                  "example": "Wed, 30 Jun 2027 00:00:00 GMT"
+                }
+              },
+              "Link": {
+                "schema": {
+                  "type": "string",
+                  "example": "</api/portal/notification/v2/read-all>; rel=\"successor-version\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/portal/notification/v2/read-all": {
+      "patch": {
+        "operationId": "markAllPortalNotificationsReadV2",
+        "tags": [
+          "Portal notifications"
+        ],
+        "summary": "Mark all reachable customer notifications as read, all kinds",
         "responses": {
           "200": {
             "description": "Updated notification state",
@@ -72102,7 +72463,7 @@
           "Views"
         ],
         "summary": "Update saved view",
-        "description": "A caller with workspace:manage_settings, or the owner with saved_view:create, may edit a view. Changing a view's team audience additionally requires saved_view:share and membership in the target team. Paired intake queue views must be edited through their queue.",
+        "description": "A caller with workspace:manage_settings, or the owner with saved_view:create, may edit a view. A lead of the team a view is shared with may edit its name, layout and query in a browser session with saved_view:create, but not its audience. Changing a view's team audience additionally requires saved_view:share and membership in the target team. Paired intake queue views must be edited through their queue.",
         "parameters": [
           {
             "schema": {
@@ -72229,7 +72590,7 @@
             "description": "Missing or invalid credentials"
           },
           "403": {
-            "description": "Missing workspace:manage_settings and not the owner with saved_view:create, saved_view:share permission / membership in the target team",
+            "description": "Missing workspace:manage_settings and not the owner with saved_view:create or a lead of the shared team, a team lead changing the audience, or missing saved_view:share permission / membership in the target team",
             "content": {
               "text/plain": {
                 "schema": {
@@ -107662,6 +108023,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "hasWorkspaces": {
+                      "type": "boolean"
+                    },
                     "updatedAt": {
                       "type": "string",
                       "format": "date-time"
@@ -107766,6 +108130,7 @@
                     }
                   },
                   "required": [
+                    "hasWorkspaces",
                     "updatedAt",
                     "settings"
                   ]
@@ -107965,6 +108330,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "hasWorkspaces": {
+                      "type": "boolean"
+                    },
                     "updatedAt": {
                       "type": "string",
                       "format": "date-time"
@@ -108069,6 +108437,7 @@
                     }
                   },
                   "required": [
+                    "hasWorkspaces",
                     "updatedAt",
                     "settings"
                   ]
@@ -109135,7 +109504,7 @@
             }
           },
           "400": {
-            "description": "A weakening change requires expectedVersion",
+            "description": "Reserved feature flag, or a weakening change without expectedVersion",
             "content": {
               "text/plain": {
                 "schema": {
@@ -109609,6 +109978,16 @@
                   "required": [
                     "features"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or reserved feature flag",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -110232,6 +110611,16 @@
                   "required": [
                     "features"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or reserved feature flag",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -134870,6 +135259,24 @@
                             "line"
                           ]
                         },
+                        "display": {
+                          "type": "string"
+                        },
+                        "targetLine": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "label"
+                          ]
+                        },
                         "unit": {
                           "type": "string",
                           "enum": [
@@ -135050,6 +135457,28 @@
                         "count",
                         "reason"
                       ]
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "actionPath": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "count"
+                        ]
+                      }
                     },
                     "notes": {
                       "type": "array",
@@ -135513,7 +135942,8 @@
                         "type": "string",
                         "enum": [
                           "work_item",
-                          "time_entry"
+                          "time_entry",
+                          "sla_event"
                         ],
                         "default": "work_item"
                       },
@@ -135753,7 +136183,8 @@
                         "type": "string",
                         "enum": [
                           "work_item",
-                          "time_entry"
+                          "time_entry",
+                          "sla_event"
                         ],
                         "default": "work_item"
                       },
@@ -136649,7 +137080,8 @@
                         "type": "string",
                         "enum": [
                           "work_item",
-                          "time_entry"
+                          "time_entry",
+                          "sla_event"
                         ],
                         "default": "work_item"
                       },
@@ -137014,6 +137446,24 @@
                             "line"
                           ]
                         },
+                        "display": {
+                          "type": "string"
+                        },
+                        "targetLine": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "label"
+                          ]
+                        },
                         "unit": {
                           "type": "string",
                           "enum": [
@@ -137194,6 +137644,28 @@
                         "count",
                         "reason"
                       ]
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "actionPath": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "count"
+                        ]
+                      }
                     },
                     "notes": {
                       "type": "array",
@@ -138801,6 +139273,24 @@
                             "line"
                           ]
                         },
+                        "display": {
+                          "type": "string"
+                        },
+                        "targetLine": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "label"
+                          ]
+                        },
                         "unit": {
                           "type": "string",
                           "enum": [
@@ -138981,6 +139471,28 @@
                         "count",
                         "reason"
                       ]
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "actionPath": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "count"
+                        ]
+                      }
                     },
                     "notes": {
                       "type": "array",

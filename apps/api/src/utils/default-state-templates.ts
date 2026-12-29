@@ -17,11 +17,7 @@
 /** `state_template.group` -- `state_template_group_allowed`'s CHECK constraint, in
  * ADR 0011's own listed order. The only fixed lifecycle vocabulary in the system. */
 export type StateTemplateGroup =
-  | "backlog"
-  | "unstarted"
-  | "started"
-  | "completed"
-  | "cancelled";
+  "backlog" | "unstarted" | "started" | "completed" | "cancelled";
 
 export type DefaultStateTemplate = {
   /** Unique per workspace (`state_template_workspace_key_unique`). */

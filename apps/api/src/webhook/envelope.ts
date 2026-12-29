@@ -58,8 +58,7 @@ export type WebhookBody = {
 };
 
 export type ProjectionResult =
-  | { kind: "deliver"; body: WebhookBody }
-  | { kind: "nothing_visible" };
+  { kind: "deliver"; body: WebhookBody } | { kind: "nothing_visible" };
 
 type Change = { field?: unknown; visibility?: unknown } & Record<
   string,

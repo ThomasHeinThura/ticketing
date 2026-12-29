@@ -33,11 +33,7 @@ export type ApprovalKind = "customer" | "cab";
  * for another state — see `isLegalApprovalAction`/`applyApprovalAction`, below.
  */
 export type ApprovalState =
-  | "pending"
-  | "approved"
-  | "rejected"
-  | "expired"
-  | "withdrawn";
+  "pending" | "approved" | "rejected" | "expired" | "withdrawn";
 
 /**
  * The four ways a pending approval leaves `pending` (`AP-6` withdraw, `AP-7`/`AP-9`
