@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { expect, type Page, type Route, test } from "@playwright/test";
 import {
   installPerformanceApiFixture,
+  makeWorkItem,
   PROJECT,
   PROJECT_ID,
   WORKSPACE_ID,
@@ -766,6 +767,71 @@ test("mobile project navigation retains keyboard calendar and Timeline (Gantt) j
       .getByRole("region")
       .locator('[data-slot="scroll-area-viewport"]'),
   ).toBeVisible();
+  expect(await seriousOrCriticalViolations(page)).toEqual([]);
+});
+
+test("timeline bars with visible assignee initials pass WCAG 2.5.3 @a11y", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mountProjectAdminApp(page);
+  const dayOffset = (days: number) =>
+    new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+  const scheduled = [
+    {
+      ...makeWorkItem(1),
+      title: "Phishing email reported by reception",
+      assigneeId: "person-laura",
+      assigneeName: "Laura Chen",
+      startDate: dayOffset(-1),
+      dueDate: dayOffset(4),
+    },
+    {
+      ...makeWorkItem(2),
+      title: "Verify Unicode initials spacing",
+      assigneeId: "person-yoshida",
+      assigneeName: "𠮷田 太郎",
+      startDate: dayOffset(0),
+      dueDate: dayOffset(5),
+    },
+  ];
+  await page.route(
+    `**/api/projects/${PROJECT_ID}/work-items**`,
+    async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: {
+          "Access-Control-Allow-Origin": "http://127.0.0.1:4178",
+          "Access-Control-Allow-Credentials": "true",
+        },
+        body: JSON.stringify({
+          data: scheduled,
+          page: { hasMore: false, nextCursor: null },
+          meta: {},
+        }),
+      });
+    },
+  );
+
+  await page.goto(`${PROJECT_VIEW}/gantt`);
+  await expect(
+    page.getByRole("heading", { name: "Gantt Timeline" }),
+  ).toBeVisible();
+  const asciiBar = page.getByRole("button", {
+    name: /^LC Phishing email reported by reception/,
+  });
+  const unicodeBar = page.getByRole("button", {
+    name: /^𠮷太 Verify Unicode initials spacing/,
+  });
+  await expect(asciiBar).toBeVisible();
+  await expect(unicodeBar).toBeVisible();
+  await expect(asciiBar).toBeInViewport();
+  await expect(unicodeBar).toBeInViewport();
   expect(await seriousOrCriticalViolations(page)).toEqual([]);
 });
 

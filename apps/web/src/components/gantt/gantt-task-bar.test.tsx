@@ -299,33 +299,33 @@ describe("Gantt bar drag and edge resize (VW-29)", () => {
 
   it("includes visible assignee initials at the start of the accessible name (WCAG 2.5.3)", () => {
     renderCanonical(vi.fn(), { assigneeName: "Marcus Reid" });
-    expect(
-      screen.getByRole("button", { name: /Plan the rollout/ }),
-    ).toHaveAccessibleName(/^MR Plan the rollout/);
+    let bar = screen.getByRole("button", { name: /Plan the rollout/ });
+    expect(bar).toHaveAccessibleName(/^MR Plan the rollout/);
+    expect(bar.textContent?.trim()).toBe("MR Plan the rollout");
 
     cleanup();
     renderCanonical(vi.fn(), { assigneeName: "𠮷田 太郎" });
-    expect(
-      screen.getByRole("button", { name: /Plan the rollout/ }),
-    ).toHaveAccessibleName(/^𠮷太 Plan the rollout/);
+    bar = screen.getByRole("button", { name: /Plan the rollout/ });
+    expect(bar).toHaveAccessibleName(/^𠮷太 Plan the rollout/);
+    expect(bar.textContent?.trim()).toBe("𠮷太 Plan the rollout");
 
     cleanup();
     renderCanonical(vi.fn(), { assigneeName: "😀" });
-    expect(
-      screen.getByRole("button", { name: /Plan the rollout/ }),
-    ).toHaveAccessibleName(/^😀 Plan the rollout/);
+    bar = screen.getByRole("button", { name: /Plan the rollout/ });
+    expect(bar).toHaveAccessibleName(/^😀 Plan the rollout/);
+    expect(bar.textContent?.trim()).toBe("😀 Plan the rollout");
 
     cleanup();
     renderCanonical(vi.fn(), { assigneeName: "   " });
-    expect(
-      screen.getByRole("button", { name: /Plan the rollout/ }),
-    ).toHaveAccessibleName(/^Plan the rollout/);
+    bar = screen.getByRole("button", { name: /Plan the rollout/ });
+    expect(bar).toHaveAccessibleName(/^Plan the rollout/);
+    expect(bar.textContent?.trim()).toBe("Plan the rollout");
 
     cleanup();
     renderCanonical(vi.fn(), { assigneeName: null });
-    expect(
-      screen.getByRole("button", { name: /Plan the rollout/ }),
-    ).toHaveAccessibleName(/^Plan the rollout/);
+    bar = screen.getByRole("button", { name: /Plan the rollout/ });
+    expect(bar).toHaveAccessibleName(/^Plan the rollout/);
+    expect(bar.textContent?.trim()).toBe("Plan the rollout");
   });
 
   it("opens the item instead of saving when the bar is only clicked", () => {

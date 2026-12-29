@@ -389,12 +389,14 @@ export function GanttTaskBar({
           <div className="absolute inset-0 z-0 bg-current/10 transition-colors group-hover:bg-current/15" />
           <span className="relative z-10 flex min-w-0 items-center gap-1.5">
             {task.assigneeName ? (
-              <Avatar className="size-5 shrink-0" aria-hidden="true">
-                <AvatarImage src={task.assigneeImage ?? ""} alt="" />
-                <AvatarFallback className="text-[8px]">
-                  {assigneeInitials}
-                </AvatarFallback>
-              </Avatar>
+              <>
+                <Avatar className="size-5 shrink-0" aria-hidden="true">
+                  <AvatarImage src={task.assigneeImage ?? ""} alt="" />
+                  <AvatarFallback className="text-[8px]">
+                    {assigneeInitials}
+                  </AvatarFallback>
+                </Avatar>{" "}
+              </>
             ) : null}
             <span className="block min-w-0 truncate">{task.title}</span>
           </span>
