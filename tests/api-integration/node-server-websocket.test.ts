@@ -1,6 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import type { ClientRequest, IncomingMessage } from "node:http";
+import type {
+  ClientRequest,
+  Server as HttpServer,
+  IncomingMessage,
+} from "node:http";
 import { request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo, Socket } from "node:net";
@@ -12,7 +16,13 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { portalAuth } from "../../apps/api/src/auth";
 import db, { schema } from "../../apps/api/src/database";
-import { createApp, createNodeServer } from "../../apps/api/src/index";
+import * as applicationRole from "../../apps/api/src/database/assert-application-role-is-not-privileged";
+import {
+  createApp,
+  createNodeServer,
+  setServerShuttingDownForTest,
+  startServer,
+} from "../../apps/api/src/index";
 import archiveProject from "../../apps/api/src/project/controllers/archive-project";
 import { createWorkItem } from "../../apps/api/src/work-item/controllers/create-work-item";
 import { recordWorkItemEvent } from "../../apps/api/src/work-item/native-event";
@@ -406,6 +416,27 @@ function holdStreamingResponse(port: number) {
     bodyComplete: bodyComplete.promise,
     responseInterrupted: responseInterrupted.promise,
   };
+}
+
+function lifecycleFailures(write: { mock: { calls: unknown[][] } }) {
+  return write.mock.calls.filter(([chunk]) =>
+    String(chunk).includes('"messageKey":"http.lifecycle_failure"'),
+  );
+}
+
+/** A raw client that never closes its end, as a proxy's keep-alive pool would not. */
+async function openRawHttpClient(port: number, request: string) {
+  const socket = createConnection({ host: "127.0.0.1", port });
+  socket.on("error", () => {});
+  await new Promise<void>((resolve) => socket.once("connect", () => resolve()));
+  const responded = new Promise<void>((resolve) =>
+    socket.once("data", () => resolve()),
+  );
+  const closed = new Promise<void>((resolve) =>
+    socket.once("close", () => resolve()),
+  );
+  socket.write(request);
+  return { socket, responded, closed };
 }
 
 function openUnresponsiveWebSocket(port: number, cookie: string) {
@@ -2197,6 +2228,84 @@ describe("P0 #557: real Node HTTP and WebSocket adapter", () => {
     expect(settled).toBe(true);
   });
 
+  it.each([
+    "idle when the shutdown starts",
+    "finishing after the shutdown starts",
+  ])(
+    "drains a keep-alive connection %s without a lifecycle failure",
+    async (state) => {
+      const { app, releaseResponse } = createHeldHttpApp();
+      const node = createNodeServer(app, 0, {
+        shutdownTimeoutMs: 3_000,
+        forceAdapter: vi.fn(),
+      });
+      closeServer = node.close;
+      await listening(node.server);
+      const held = state === "finishing after the shutdown starts";
+      const client = await openRawHttpClient(
+        (node.server.address() as AddressInfo).port,
+        `GET ${held ? "/__shutdown/hold" : "/api/public/health/live"} HTTP/1.1\r\nHost: localhost:1337\r\n\r\n`,
+      );
+      await client.responded;
+      const write = vi.spyOn(process.stdout, "write");
+
+      const closing = node.close();
+      if (held) releaseResponse.resolve();
+
+      await expect(closing).resolves.toBe("graceful");
+      await client.closed;
+      expect(lifecycleFailures(write)).toHaveLength(0);
+      closeServer = undefined;
+    },
+  );
+
+  it.each(["callback", "throw", "closeAllConnections"] as const)(
+    "logs one lifecycle failure and completes teardown when HTTP %s fails",
+    async (failure) => {
+      const { app } = createApp();
+      const forceAdapter = vi.fn();
+      const node = createNodeServer(app, 0, {
+        forceAdapter,
+        shutdownAdapter: async () => {},
+      });
+      await listening(node.server);
+      const actualClose = node.server.close.bind(node.server);
+      const terminate = vi.fn();
+      const client = { terminate, close: vi.fn() } as never;
+      node.websocketServer.clients.add(client);
+      const write = vi.spyOn(process.stdout, "write");
+      const closeAll = vi.spyOn(
+        node.server as HttpServer,
+        "closeAllConnections",
+      );
+      if (failure === "closeAllConnections")
+        closeAll.mockImplementation(() => {
+          throw new Error("injected");
+        });
+      vi.spyOn(node.server, "close").mockImplementation(((
+        callback: (error?: Error) => void,
+      ) => {
+        if (failure === "throw") throw new Error("injected");
+        callback(new Error("injected"));
+        return node.server;
+      }) as typeof node.server.close);
+      vi.spyOn(node.websocketServer, "close").mockImplementation((callback) => {
+        callback?.();
+        return node.websocketServer;
+      });
+      try {
+        await expect(node.close()).resolves.toBe("forced");
+        expect(terminate).toHaveBeenCalledOnce();
+        expect(forceAdapter).toHaveBeenCalledOnce();
+        expect(lifecycleFailures(write)).toHaveLength(1);
+      } finally {
+        node.websocketServer.clients.delete(client);
+        closeAll.mockRestore();
+        await new Promise<void>((resolve) => actualClose(() => resolve()));
+      }
+    },
+  );
+
   it("joins one pending adapter callback and returns one idempotent close promise", async () => {
     const { app } = createApp();
     const adapterGate = deferred<void>();
@@ -2333,5 +2442,76 @@ describe("P0 #557: real Node HTTP and WebSocket adapter", () => {
     expect(forceAdapter).toHaveBeenCalledTimes(1);
     adapterGate.resolve();
     closeServer = undefined;
+  });
+
+  it("logs a forced shutdown exactly once", async () => {
+    const { app } = createHeldHttpApp();
+    const node = createNodeServer(app, 0, {
+      shutdownTimeoutMs: 50,
+      // The real one leaves the module's adapter unusable for the next test.
+      forceAdapter: vi.fn(),
+    });
+    closeServer = node.close;
+    await listening(node.server);
+    const client = await openRawHttpClient(
+      (node.server.address() as AddressInfo).port,
+      "GET /__shutdown/hold HTTP/1.1\r\nHost: localhost:1337\r\n\r\n",
+    );
+    await client.responded;
+    const write = vi.spyOn(process.stdout, "write");
+
+    await expect(node.close()).resolves.toBe("forced");
+    await client.closed;
+    expect(lifecycleFailures(write)).toHaveLength(1);
+    closeServer = undefined;
+  });
+
+  // Last in the file: the SIGTERM handler stops process-wide runtimes.
+  it("logs a forced SIGTERM shutdown exactly once", async () => {
+    vi.spyOn(
+      applicationRole,
+      "assertApplicationRoleIsNotPrivileged",
+    ).mockResolvedValue();
+    const exit = vi
+      .spyOn(process, "exit")
+      .mockImplementation(() => undefined as never);
+    const existing = {
+      SIGTERM: process.listeners("SIGTERM"),
+      SIGINT: process.listeners("SIGINT"),
+    };
+    const added = (signal: "SIGTERM" | "SIGINT") =>
+      process
+        .listeners(signal)
+        .filter((listener) => !existing[signal].includes(listener));
+    const probe = createNodeServer(createApp().app);
+    await listening(probe.server);
+    const { port } = probe.server.address() as AddressInfo;
+    await probe.close();
+
+    try {
+      await startServer(port, { hostname: "127.0.0.1", role: "web" });
+      // An unfinished request is never idle, so only the deadline can end it. It is pipelined
+      // behind a finished one, whose response proves the server has read both.
+      const client = await openRawHttpClient(
+        port,
+        "GET /api/public/health/live HTTP/1.1\r\nHost: localhost:1337\r\n\r\nGET / HTTP/1.1\r\nHost: localhost:1337\r\n",
+      );
+      await client.responded;
+      const write = vi.spyOn(process.stdout, "write");
+
+      const [sigterm] = added("SIGTERM");
+      sigterm?.("SIGTERM");
+
+      await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), {
+        timeout: 15_000,
+      });
+      await client.closed;
+      expect(lifecycleFailures(write)).toHaveLength(1);
+    } finally {
+      for (const signal of ["SIGTERM", "SIGINT"] as const)
+        for (const listener of added(signal))
+          process.removeListener(signal, listener);
+      setServerShuttingDownForTest(false);
+    }
   });
 });
