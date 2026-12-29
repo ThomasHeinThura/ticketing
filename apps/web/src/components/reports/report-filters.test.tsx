@@ -104,6 +104,21 @@ describe("report calendar filters", () => {
 });
 
 describe("report organisation filter (RP-7)", () => {
+  it("stacks filter labels above their picker triggers in a vertical flex column", () => {
+    render(
+      <ReportFilters
+        workspaceId="workspace-one"
+        search={{ window: "30" }}
+        onChange={vi.fn()}
+        live={false}
+        choices={[]}
+        organisations={[{ id: "org-acme", name: "Acme Ltd" }]}
+      />,
+    );
+    const label = screen.getByText("Organisation");
+    expect(label.parentElement).toHaveClass("flex", "flex-col", "gap-1");
+  });
+
   it("offers the organisations of the report's own reach, not the create-project picker", () => {
     render(
       <ReportFilters

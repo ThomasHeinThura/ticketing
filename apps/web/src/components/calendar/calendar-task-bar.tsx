@@ -145,7 +145,7 @@ export default function CalendarTaskBar({
         onClick={() => onOpenTask(task.id)}
         className={cn(
           isDragging ? "z-30 cursor-grabbing shadow-md" : "z-10",
-          "mb-0.5 flex h-auto min-h-6 min-w-0 items-start justify-start overflow-hidden border px-2 py-1 text-left text-xs font-medium leading-snug whitespace-normal text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "mb-0.5 flex h-auto min-h-8 sm:h-auto min-w-0 items-start justify-start overflow-hidden border px-2 py-1 text-left text-xs font-medium leading-snug whitespace-normal text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           getCalendarTaskStatusClass(task),
           isSelected && "ring-2 ring-ring",
           // Bars stay inset from the cell borders; a side that continues into the next
