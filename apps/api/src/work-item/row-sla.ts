@@ -11,13 +11,13 @@ import type {
 import { computeSlaState } from "@taskdesk/domain";
 import { inArray } from "drizzle-orm";
 import type { Executor } from "../database/executor";
-import { slaPauseTable } from "../database/migration-schema";
 import {
   serviceCalendarTable,
   slaGoalTable,
   slaPolicyVersionTable,
 } from "../database/schema";
 import { projectsWithFeatureEnabled } from "../feature-flag/enforce";
+import { readRowSlaFacts } from "./sla-facts.repository";
 
 /** What a list row's SLA badge needs (`VW-16`, `SLA-18`): one metric, its state and clock. */
 export type WorkItemRowSla = {
@@ -203,15 +203,27 @@ export function buildRowSla(input: {
 /**
  * The SLA badge facts for a page of rows, computed on read from the stored facts (ADR 0009;
  * the `work_item_sla_cache` is for the scan's edge detection and is never the answer). Four
- * bounded `IN` lookups for the whole page, however many rows it has, and none at all when no
- * row has a pinned policy version.
+ * bounded lookups for the whole page, however many rows it has. The first reads item facts
+ * and pauses together; policy lookups are skipped when no item has a pinned version.
  */
 export async function loadWorkItemRowSla(
   executor: Executor,
   items: readonly WorkItemRowSlaInput[],
   now: Date = new Date(),
 ): Promise<Map<string, WorkItemRowSla>> {
-  const candidates = items.filter((item) => item.slaPolicyVersionId);
+  const snapshots = await readRowSlaFacts(
+    executor,
+    items.map((item) => item.id),
+  );
+  const scope = new Map(items.map((item) => [item.id, item]));
+  const candidates = snapshots.filter((item) => {
+    const original = scope.get(item.id);
+    return (
+      item.slaPolicyVersionId &&
+      item.workspaceId === original?.workspaceId &&
+      item.projectId === original?.projectId
+    );
+  });
   if (candidates.length === 0) return new Map();
   // P4R1-M2 / P4R2-M2: no SLA badge while `feature.sla` is off for the item's project
   // (project override, workspace override, instance). One read for the whole page.
@@ -236,7 +248,7 @@ export async function loadWorkItemRowSla(
     .from(slaPolicyVersionTable)
     .where(inArray(slaPolicyVersionTable.id, versionIds));
   if (versions.length === 0) return new Map();
-  const [calendars, goals, pauses] = await Promise.all([
+  const [calendars, goals] = await Promise.all([
     executor
       .select({
         id: serviceCalendarTable.id,
@@ -262,28 +274,15 @@ export async function loadWorkItemRowSla(
       })
       .from(slaGoalTable)
       .where(inArray(slaGoalTable.versionId, versionIds)),
-    executor
-      .select({
-        workItemId: slaPauseTable.workItemId,
-        metric: slaPauseTable.metric,
-        startedAt: slaPauseTable.startedAt,
-        endedAt: slaPauseTable.endedAt,
-        reason: slaPauseTable.reason,
-      })
-      .from(slaPauseTable)
-      .where(
-        inArray(
-          slaPauseTable.workItemId,
-          pinned.map((item) => item.id),
-        ),
-      ),
   ]);
   return buildRowSla({
     items: pinned,
     versions,
     calendars,
     goals: goals as GoalRow[],
-    pauses,
+    pauses: pinned.flatMap((item) =>
+      item.pauses.map((pause) => ({ ...pause, workItemId: item.id })),
+    ),
     now,
   });
 }
