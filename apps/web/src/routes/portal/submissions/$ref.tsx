@@ -834,19 +834,16 @@ function PortalSubmissionContent() {
                               ) : null}
                             </span>
                             {file.state === "pending" ? (
-                              // An accepted request that takes no reply takes no file either.
-                              state === "accepted" && !replyOpen ? null : (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => finishUpload.mutate(file.id)}
-                                  disabled={finishUpload.isPending}
-                                >
-                                  {t("portal:intake.completeUpload", {
-                                    defaultValue: "Finish upload",
-                                  })}
-                                </Button>
-                              )
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => finishUpload.mutate(file.id)}
+                                disabled={finishUpload.isPending}
+                              >
+                                {t("portal:intake.completeUpload", {
+                                  defaultValue: "Finish upload",
+                                })}
+                              </Button>
                             ) : (
                               <div className="flex flex-wrap items-center gap-2">
                                 {file.state === "ready" &&

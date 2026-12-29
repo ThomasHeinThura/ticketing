@@ -57,8 +57,14 @@ vi.mock(
 vi.mock("@/hooks/queries/project/use-get-projects", () => ({
   default: () => ({ data: [], isError: false }),
 }));
-vi.mock("@/hooks/use-native-work-item-realtime", () => ({
-  useNativeWorkItemRealtime: () => ({ status: "idle" }),
+vi.mock("@/hooks/use-native-work-item-realtime", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/hooks/use-native-work-item-realtime")
+  >()),
+  useNativeWorkItemRealtime: () => ({
+    status: "idle",
+    subscribedOrder: new Map(),
+  }),
 }));
 vi.mock("@/hooks/mutations/notification/use-clear-notifications", () => ({
   default: () => ({

@@ -39,6 +39,8 @@ type NativeConnection = {
     string,
     { projectId: string; workspaceId: string; customerVisible: boolean }
   >;
+  pendingSubscriptions: Map<string, number>;
+  nextTopicSeq: number;
   frameTimes: number[];
   reauthTimer: ReturnType<typeof setInterval>;
 };
@@ -186,6 +188,8 @@ export function addNativeConnection(
     windowId: validWindowId(windowId),
     reauthenticate,
     topics: new Map(),
+    pendingSubscriptions: new Map(),
+    nextTopicSeq: 0,
     frameTimes: [],
     reauthTimer: setInterval(() => {
       void reauthorizeNativeConnection(connection);
@@ -228,29 +232,48 @@ export async function handleNativeFrame(
     send(connection, { type: "pong" });
     return;
   }
+  const topic = parsed.data.topic;
   if (parsed.data.type === "unsubscribe") {
-    connection.topics.delete(parsed.data.topic);
-    send(connection, { type: "unsubscribed", topic: parsed.data.topic });
+    connection.pendingSubscriptions.delete(topic);
+    connection.topics.delete(topic);
+    send(connection, { type: "unsubscribed", topic });
     return;
   }
-  if (connection.topics.has(parsed.data.topic)) {
-    send(connection, { type: "subscribed", topic: parsed.data.topic });
+  if (connection.topics.has(topic)) {
+    connection.pendingSubscriptions.delete(topic);
+    send(connection, { type: "subscribed", topic });
     return;
   }
-  if (connection.topics.size >= MAX_TOPICS) {
+  const pendingOthers = connection.pendingSubscriptions.has(topic)
+    ? connection.pendingSubscriptions.size - 1
+    : connection.pendingSubscriptions.size;
+  if (connection.topics.size + pendingOthers >= MAX_TOPICS) {
     connection.ws.close(1008, "subscription limit");
     return;
   }
-  const authorization = await authorizeNativeTopic(
-    connection.credential,
-    parsed.data.topic,
-  );
+  const token = ++connection.nextTopicSeq;
+  connection.pendingSubscriptions.set(topic, token);
+  let authorization: Awaited<ReturnType<typeof authorizeNativeTopic>>;
+  try {
+    authorization = await authorizeNativeTopic(connection.credential, topic);
+  } catch (error) {
+    if (connection.pendingSubscriptions.get(topic) === token)
+      connection.pendingSubscriptions.delete(topic);
+    throw error;
+  }
+  if (!nativeConnections.has(connection)) return;
+  if (connection.pendingSubscriptions.get(topic) !== token) return;
+  connection.pendingSubscriptions.delete(topic);
   if (!authorization) {
     send(connection, { type: "subscription_denied" });
     return;
   }
-  connection.topics.set(parsed.data.topic, authorization);
-  send(connection, { type: "subscribed", topic: parsed.data.topic });
+  if (!connection.topics.has(topic) && connection.topics.size >= MAX_TOPICS) {
+    connection.ws.close(1008, "subscription limit");
+    return;
+  }
+  connection.topics.set(topic, authorization);
+  send(connection, { type: "subscribed", topic });
 }
 
 export async function reauthorizeNativeConnection(
@@ -268,8 +291,10 @@ export async function reauthorizeNativeConnection(
       return;
     }
     connection.credential = credential;
-    for (const topic of connection.topics.keys()) {
+    for (const [topic, existing] of [...connection.topics.entries()]) {
       const authorized = await authorizeNativeTopic(credential, topic);
+      if (!nativeConnections.has(connection)) return;
+      if (connection.topics.get(topic) !== existing) continue;
       if (!authorized) {
         connection.topics.delete(topic);
         send(connection, { type: "subscription_denied" });
@@ -310,6 +335,7 @@ export function removeNativeConnection(connection: NativeConnection | null) {
   if (!connection) return;
   clearInterval(connection.reauthTimer);
   connection.topics.clear();
+  connection.pendingSubscriptions.clear();
   nativeConnections.delete(connection);
 }
 

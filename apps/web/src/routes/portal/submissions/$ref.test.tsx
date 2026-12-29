@@ -590,9 +590,11 @@ describe("portal submission route", () => {
       for (const control of [
         screen.queryByRole("button", { name: "intake.sendReply" }),
         screen.queryByLabelText("requestPage.attach"),
-        screen.queryByRole("button", { name: "Finish upload" }),
       ])
         expect(control !== null).toBe(canReply);
+      expect(
+        screen.getByRole("button", { name: "Finish upload" }),
+      ).toBeVisible();
     },
   );
 

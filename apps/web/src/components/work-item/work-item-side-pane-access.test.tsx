@@ -17,7 +17,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/fetchers/work-item/get-work-item", () => ({
   default: (key: string) => mocks.getWorkItem(key),
 }));
-vi.mock("@/hooks/use-native-work-item-realtime", () => ({
+vi.mock("@/hooks/use-native-work-item-realtime", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/hooks/use-native-work-item-realtime")
+  >()),
   useNativeWorkItemRealtime: () => ({ status: "available" }),
 }));
 vi.mock("@/lib/i18n", () => ({

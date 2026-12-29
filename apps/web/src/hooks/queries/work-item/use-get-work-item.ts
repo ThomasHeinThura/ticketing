@@ -6,7 +6,10 @@ import {
 } from "@tanstack/react-query";
 import { useEffect } from "react";
 import getWorkItem from "@/fetchers/work-item/get-work-item";
-import { useNativeWorkItemRealtime } from "@/hooks/use-native-work-item-realtime";
+import {
+  nextRealtimeOrder,
+  useNativeWorkItemRealtime,
+} from "@/hooks/use-native-work-item-realtime";
 import { HttpError } from "@/lib/http-error";
 import type { WorkItemDetailRow } from "@/types/work-item";
 
@@ -34,7 +37,10 @@ const lastClosedByClient = new WeakMap<QueryClient, Map<string, number>>();
  * flight when a topic is acknowledged may have been answered before the server registered it, so
  * the start counts, not `dataUpdatedAt`.
  */
-const readStartedByClient = new WeakMap<QueryClient, Map<string, number>>();
+const readStartedOrderByClient = new WeakMap<
+  QueryClient,
+  Map<string, number>
+>();
 
 function timesFor(
   byClient: WeakMap<QueryClient, Map<string, number>>,
@@ -49,9 +55,9 @@ function timesFor(
 }
 
 async function readWorkItem(queryClient: QueryClient, key: string) {
-  const startedAt = Date.now();
+  const startedOrder = nextRealtimeOrder();
   const item = await getWorkItem(key);
-  timesFor(readStartedByClient, queryClient).set(key, startedAt);
+  timesFor(readStartedOrderByClient, queryClient).set(key, startedOrder);
   return item;
 }
 
@@ -106,14 +112,15 @@ function useGetWorkItem({ key }: { key: string | undefined }) {
   const projectId = queryClient.getQueryData<WorkItemDetailRow>(
     workItemDetailQueryKey(key),
   )?.projectId;
-  const { status: realtimeStatus, subscribedAt } = useNativeWorkItemRealtime(
+  const { status: realtimeStatus, subscribedOrder } = useNativeWorkItemRealtime(
     key
       ? [`work_item:${key}`, ...(projectId ? [`project:${projectId}`] : [])]
       : [],
   );
   // A project hint (customer access) sent before this topic was registered is lost, so a read
   // started before the acknowledgement is repeated by one tick of the fallback poll.
-  const projectSubscribedAt = subscribedAt?.get(`project:${projectId}`) ?? 0;
+  const projectSubscribedOrder =
+    subscribedOrder?.get(`project:${projectId}`) ?? 0;
   const closedAt = () =>
     key ? (timesFor(lastClosedByClient, queryClient).get(key) ?? 0) : 0;
   const query = useQuery({
@@ -133,10 +140,11 @@ function useGetWorkItem({ key }: { key: string | undefined }) {
     refetchInterval:
       realtimeStatus !== "available"
         ? 30_000
-        : projectSubscribedAt
+        : projectSubscribedOrder
           ? () =>
-              (timesFor(readStartedByClient, queryClient).get(key as string) ??
-                0) < projectSubscribedAt
+              (timesFor(readStartedOrderByClient, queryClient).get(
+                key as string,
+              ) ?? 0) < projectSubscribedOrder
                 ? 30_000
                 : false
           : false,

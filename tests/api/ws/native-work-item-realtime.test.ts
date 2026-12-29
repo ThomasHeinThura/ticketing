@@ -5,6 +5,12 @@ vi.mock("../../../apps/api/src/instance/observability/runtime", () => ({
   logTaskDesk: logTaskDeskMock,
 }));
 
+const authorizeProject = vi.hoisted(() => vi.fn());
+vi.mock("../../../apps/api/src/ws/project-read-authorization", () => ({
+  authorizeProjectSocketRead: authorizeProject,
+  resolveSocketIdentity: vi.fn(),
+}));
+
 import {
   addNativeConnection,
   deliverNativeBroadcast,
@@ -35,6 +41,74 @@ describe("native realtime session re-authorization", () => {
       removeNativeConnection(connection);
     }
   });
+
+  it.each(["unsubscribe", "replacement", "remove", "reauthorize"] as const)(
+    "ignores delayed authorization after %s",
+    async (race) => {
+      const send = vi.fn();
+      const socket = mockSocket(send);
+      const credential = { userId: "race-user", portal: "agent" as const };
+      const connection = addNativeConnection(
+        socket.ws,
+        credential,
+        async () => credential,
+      );
+      if (!connection) throw new Error("connection limit unexpectedly reached");
+      connections.push(connection);
+      const topic = "project:p";
+      const auth = { projectId: "p", workspaceId: "w" };
+      let resolve!: (value: typeof auth | null) => void;
+      authorizeProject.mockReset().mockReturnValueOnce(
+        new Promise((done) => {
+          resolve = done;
+        }),
+      );
+      if (race === "reauthorize")
+        connection.topics.set(topic, { ...auth, customerVisible: true });
+      const pending =
+        race === "reauthorize"
+          ? reauthorizeNativeConnection(connection)
+          : handleNativeFrame(
+              connection,
+              JSON.stringify({ type: "subscribe", topic }),
+            );
+      if (race === "reauthorize") await Promise.resolve();
+      if (race === "remove") removeNativeConnection(connection);
+      else
+        await handleNativeFrame(
+          connection,
+          JSON.stringify({ type: "unsubscribe", topic }),
+        );
+      if (race === "replacement") {
+        authorizeProject.mockResolvedValueOnce(auth);
+        await handleNativeFrame(
+          connection,
+          JSON.stringify({ type: "subscribe", topic }),
+        );
+      }
+      resolve(race === "replacement" ? null : auth);
+      await pending;
+      expect(connection.topics.has(topic)).toBe(race === "replacement");
+      expect(send.mock.calls.map(([frame]) => JSON.parse(frame).type)).toEqual(
+        race === "remove"
+          ? []
+          : race === "replacement"
+            ? ["unsubscribed", "subscribed"]
+            : ["unsubscribed"],
+      );
+      send.mockClear();
+      deliverNativeBroadcast({
+        projectId: "p",
+        topics: [topic],
+        eventId: "e",
+        eventType: "work_item.updated",
+        at: "2026-11-12T00:00:00Z",
+        key: "WI-1",
+        customerVisible: true,
+      });
+      expect(send).toHaveBeenCalledTimes(race === "replacement" ? 1 : 0);
+    },
+  );
 
   it("does not exclude an invalid socket ID or a different authenticated user with the same ID", () => {
     const first = mockSocket();

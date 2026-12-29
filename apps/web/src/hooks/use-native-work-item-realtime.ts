@@ -109,6 +109,14 @@ function realtimeUrl() {
   return `${toWebSocketBase(getApiUrl("ws"))}?windowId=${encodeURIComponent(windowId)}`;
 }
 
+let realtimeOrder = 0;
+export function nextRealtimeOrder() {
+  return ++realtimeOrder;
+}
+
+const CLIENT_FRAME_WINDOW_MS = 1_050;
+const CLIENT_MAX_FRAMES_PER_WINDOW = 18;
+
 export function useNativeWorkItemRealtime(topics: readonly string[]) {
   const queryClient = useQueryClient();
   const { data: session } = authClient.useSession();
@@ -116,8 +124,8 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     connectionKey: string;
     status: WorkItemRealtimeStatus;
     /** When the server acknowledged each topic on the current socket. */
-    subscribedAt: ReadonlyMap<string, number>;
-  }>({ connectionKey: "", status: "connecting", subscribedAt: new Map() });
+    subscribedOrder: ReadonlyMap<string, number>;
+  }>({ connectionKey: "", status: "connecting", subscribedOrder: new Map() });
   const socketRef = useRef<WebSocket | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -150,13 +158,29 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       setConnection({
         connectionKey: idleKey,
         status: "idle",
-        subscribedAt: new Map(),
+        subscribedOrder: new Map(),
       });
       return;
     }
     const coverage = topicCoverage(queryClient);
     const selectedTopics = new Set<string>();
-    const subscribedAt = new Map<string, number>();
+    const ackedOrder = new Map<string, number>();
+    const sentTopics = new Set<string>();
+    let sentFrameTimes: number[] = [];
+    let topicFlushTimer: ReturnType<typeof setTimeout> | null = null;
+    function clearTopicFrames() {
+      if (topicFlushTimer) clearTimeout(topicFlushTimer);
+      topicFlushTimer = null;
+      sentTopics.clear();
+      ackedOrder.clear();
+      sentFrameTimes = [];
+    }
+    function pruneFrameTimes() {
+      const now = Date.now();
+      sentFrameTimes = sentFrameTimes.filter(
+        (at) => now - at < CLIENT_FRAME_WINDOW_MS,
+      );
+    }
     // The latest moment one of these topics had no open connection before this one took it up.
     let coverageEndedAt = 0;
     function coverTopic(topic: string) {
@@ -169,7 +193,6 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     }
     function uncoverTopic(topic: string) {
       selectedTopics.delete(topic);
-      subscribedAt.delete(topic);
       const remaining = (coverage.open.get(topic) ?? 1) - 1;
       if (remaining > 0) {
         coverage.open.set(topic, remaining);
@@ -250,17 +273,46 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       setConnection({
         connectionKey: `${userId}\u0001${topicKeyRef.current}`,
         status: nextStatus,
-        subscribedAt: new Map(subscribedAt),
+        subscribedOrder: new Map(
+          [...selectedTopics].flatMap((topic) => {
+            const order = ackedOrder.get(topic);
+            return order ? ([[topic, order]] as const) : [];
+          }),
+        ),
       });
     }
 
-    function sendTopics(
-      type: "subscribe" | "unsubscribe",
-      topicsToSend: Iterable<string>,
-    ) {
+    function flushTopics() {
+      if (topicFlushTimer) clearTimeout(topicFlushTimer);
+      topicFlushTimer = null;
       if (socket?.readyState !== WebSocket.OPEN) return;
-      for (const topic of topicsToSend) {
+      pruneFrameTimes();
+      const changes: Array<["unsubscribe" | "subscribe", string]> = [
+        ...[...sentTopics]
+          .filter((topic) => !selectedTopics.has(topic))
+          .map((topic): ["unsubscribe", string] => ["unsubscribe", topic]),
+        ...[...selectedTopics]
+          .filter((topic) => !sentTopics.has(topic))
+          .map((topic): ["subscribe", string] => ["subscribe", topic]),
+      ];
+      for (const [type, topic] of changes) {
+        if (sentFrameTimes.length >= CLIENT_MAX_FRAMES_PER_WINDOW) {
+          topicFlushTimer = setTimeout(
+            flushTopics,
+            Math.max(
+              1,
+              sentFrameTimes[0] + CLIENT_FRAME_WINDOW_MS - Date.now(),
+            ),
+          );
+          return;
+        }
         socket.send(JSON.stringify({ type, topic }));
+        sentFrameTimes.push(Date.now());
+        if (type === "subscribe") sentTopics.add(topic);
+        else {
+          sentTopics.delete(topic);
+          ackedOrder.delete(topic);
+        }
       }
     }
 
@@ -269,7 +321,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       if (
         denied ||
         socket?.readyState !== WebSocket.OPEN ||
-        [...selectedTopics].some((topic) => !subscribedAt.has(topic))
+        [...selectedTopics].some((topic) => !ackedOrder.has(topic))
       ) {
         setStatus(hasOutage ? "unavailable" : "connecting");
         return;
@@ -300,7 +352,6 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       for (const topic of selectedTopics) {
         if (next.has(topic)) continue;
         uncoverTopic(topic);
-        sendTopics("unsubscribe", [topic]);
       }
       const added = [...next].filter((topic) => !selectedTopics.has(topic));
       for (const topic of added) coverTopic(topic);
@@ -309,11 +360,12 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
         // Ask for every topic again: one that is still refused says so again.
         denied = false;
         hasOutage = false;
-        subscribedAt.clear();
-        sendTopics("subscribe", selectedTopics);
-      } else {
-        sendTopics("subscribe", added);
+        for (const topic of selectedTopics) {
+          sentTopics.delete(topic);
+          ackedOrder.delete(topic);
+        }
       }
+      flushTopics();
       settle();
     }
 
@@ -473,7 +525,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
         return;
       const processedEventInvalidations = new Map<string, Set<string>>();
       denied = false;
-      subscribedAt.clear();
+      ackedOrder.clear();
       refreshOnAck = !hasDisconnected;
       const nextSocket = new WebSocket(realtimeUrl());
       socket = nextSocket;
@@ -484,10 +536,14 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       nextSocket.onopen = () => {
         if (isDisposed || socketRef.current !== nextSocket) return;
         opened = true;
-        sendTopics("subscribe", selectedTopics);
+        clearTopicFrames();
+        flushTopics();
         stopPing();
         pingTimerRef.current = setInterval(() => {
           if (nextSocket.readyState === WebSocket.OPEN) {
+            pruneFrameTimes();
+            if (sentFrameTimes.length >= CLIENT_MAX_FRAMES_PER_WINDOW) return;
+            sentFrameTimes.push(Date.now());
             nextSocket.send(JSON.stringify({ type: "ping" }));
           }
         }, 30_000);
@@ -510,8 +566,8 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
           return;
         }
         if (frame.type === "subscribed") {
-          if (frame.topic && selectedTopics.has(frame.topic)) {
-            subscribedAt.set(frame.topic, Date.now());
+          if (frame.topic && sentTopics.has(frame.topic)) {
+            ackedOrder.set(frame.topic, nextRealtimeOrder());
           }
           settle();
           return;
@@ -562,10 +618,10 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       nextSocket.onclose = (event) => {
         if (socketRef.current !== nextSocket) return;
         stopPing();
+        clearTopicFrames();
         socketRef.current = null;
         if (isDisposed) return;
         denied = false;
-        subscribedAt.clear();
         hasDisconnected = true;
         hasOutage = true;
         setStatus("unavailable");
@@ -623,6 +679,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       document.removeEventListener("visibilitychange", resumeWhenVisible);
       for (const topic of selectedTopics) uncoverTopic(topic);
       stopPing();
+      clearTopicFrames();
       if (invalidationTimer) clearTimeout(invalidationTimer);
       invalidationTimer = null;
       // No final reread: what is still pending is only marked stale.
@@ -637,6 +694,6 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
   return {
     status,
     isUnavailable: status === "unavailable",
-    subscribedAt: connection.subscribedAt,
+    subscribedOrder: connection.subscribedOrder,
   };
 }

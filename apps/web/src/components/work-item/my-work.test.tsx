@@ -188,6 +188,7 @@ afterEach(() => {
   cleanup();
   for (const queryClient of queryClients.splice(0)) queryClient.clear();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function createTestQueryClient() {
@@ -867,6 +868,84 @@ describe("All Tasks realtime refresh", () => {
     );
     expect(await screen.findByText("HELP-NEW")).toBeInTheDocument();
   });
+
+  it.each(["timer", "live hint"] as const)(
+    "reconciles discovery after acknowledgement via %s",
+    async (trigger) => {
+      vi.useFakeTimers();
+      const client = createTestQueryClient();
+      let rows: unknown[] = [];
+      postWorkItemSearch.mockImplementation(async () => searchPage(rows));
+      const view = renderAllTasks(client);
+      const socket = MockWebSocket.instances[0];
+      if (!socket) throw new Error("Expected realtime socket");
+      act(() => {
+        socket.open();
+        socket.frame({ type: "subscribed", topic: "project:project-1" });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(postWorkItemSearch).toHaveBeenCalledTimes(1);
+      getProjects.mockReturnValue({
+        data: [{ id: "project-1" }, { id: "project-2" }],
+        isError: false,
+        isSuccess: true,
+      });
+      view.rerender(
+        <QueryClientProvider client={client}>
+          <MyWork
+            scope="all"
+            lens="assigned"
+            item={undefined}
+            onLensChange={() => undefined}
+            onItemChange={() => undefined}
+          />
+        </QueryClientProvider>,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(postWorkItemSearch).toHaveBeenCalledTimes(2);
+      rows = [{ ...openItem, key: "HELP-MISSED" }];
+      act(() =>
+        socket.frame({ type: "subscribed", topic: "project:project-2" }),
+      );
+      expect(MockWebSocket.instances).toHaveLength(1);
+      expect(socket.sent).not.toContain(
+        JSON.stringify({ type: "unsubscribe", topic: "project:project-1" }),
+      );
+      expect(myWorkRefetchInterval(client)).toBe(30_000);
+      if (trigger === "live hint") {
+        act(() =>
+          socket.frame({
+            type: "work_item.created",
+            topic: "project:project-2",
+            eventId: "new-task",
+            payload: { key: "HELP-MISSED" },
+          }),
+        );
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(500);
+        });
+      } else {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(29_000);
+        });
+        expect(postWorkItemSearch).toHaveBeenCalledTimes(2);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1_000);
+        });
+      }
+      expect(postWorkItemSearch).toHaveBeenCalledTimes(3);
+      expect(screen.getByText("HELP-MISSED")).toBeInTheDocument();
+      expect(myWorkRefetchInterval(client)).toBe(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(90_000);
+      });
+      expect(postWorkItemSearch).toHaveBeenCalledTimes(3);
+    },
+  );
 
   it("cancels a held uncached first search when a new project is discovered", async () => {
     const queryClient = createTestQueryClient();

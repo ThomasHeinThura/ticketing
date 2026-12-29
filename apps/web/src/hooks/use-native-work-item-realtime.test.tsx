@@ -2267,9 +2267,9 @@ describe("subscriptions that change on one socket", () => {
     });
     const socket = firstSocket();
     act(() => socket.open());
-    await advance(5);
+    const sameTick = Date.now();
     subscribed(socket, WORK_ITEM, PROJECT);
-    await advance(5);
+    expect(Date.now()).toBe(sameTick);
     // Answered before the revoke, delivered after the acknowledgement.
     await act(async () => {
       response.resolve({
@@ -2278,11 +2278,80 @@ describe("subscriptions that change on one socket", () => {
         customerCanRead: true,
       });
     });
-    await advance(30_000);
+    await advance(29_000);
+    expect(mocks.getWorkItem).toHaveBeenCalledTimes(1);
+    await advance(1_000);
     expect(mocks.getWorkItem).toHaveBeenCalledTimes(2);
     expect(view.result.current.data?.customerCanRead).toBe(false);
-    await advance(90_000);
+    await advance(60_000);
     expect(mocks.getWorkItem).toHaveBeenCalledTimes(2);
+  });
+
+  it("paces a full topic swap and sends removals before additions", async () => {
+    const initial = Array.from({ length: 16 }, (_, i) => `project:old-${i}`);
+    const replacement = Array.from(
+      { length: 16 },
+      (_, i) => `project:new-${i}`,
+    );
+    const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
+      initialProps: { topics: initial },
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    const frames: Array<{ at: number; type: string; topic: string }> = [];
+    const originalSend = socket.send.bind(socket);
+    vi.spyOn(socket, "send").mockImplementation((frame) => {
+      frames.push({ at: Date.now(), ...JSON.parse(frame) });
+      originalSend(frame);
+    });
+    act(() => socket.open());
+    subscribed(socket, ...initial);
+    view.rerender({ topics: replacement });
+    await advance(3_150);
+    expect(frames).toHaveLength(48);
+    for (const frame of frames)
+      expect(
+        frames.filter(
+          (other) => other.at >= frame.at && other.at < frame.at + 1_000,
+        ).length,
+      ).toBeLessThanOrEqual(18);
+    expect(
+      frames.slice(16, 32).every((frame) => frame.type === "unsubscribe"),
+    ).toBe(true);
+    expect(frames.slice(32).every((frame) => frame.type === "subscribe")).toBe(
+      true,
+    );
+    subscribed(socket, ...replacement);
+    expect(view.result.current.status).toBe("available");
+  });
+
+  it("stays available without extra frames when a deferred unsubscribe is re-added", async () => {
+    const initial = Array.from({ length: 16 }, (_, i) => `project:p-${i}`);
+    const withSwap = [...initial.slice(0, 15), "project:p-new"];
+    const withoutFirst = withSwap.slice(1);
+    const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
+      initialProps: { topics: initial },
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    act(() => socket.open());
+    subscribed(socket, ...initial);
+    // Uses the final two slots of the 18-frame window (1 unsubscribe + 1 subscribe).
+    view.rerender({ topics: withSwap });
+    subscribed(socket, "project:p-new");
+    expect(view.result.current.status).toBe("available");
+    socket.sent = [];
+
+    // Deferred unsubscribe while the window is full, cancelled by re-adding the topic.
+    view.rerender({ topics: withoutFirst });
+    expect(socket.sent).toEqual([]);
+    view.rerender({ topics: withSwap });
+    expect(view.result.current.status).toBe("available");
+    expect(socket.sent).toEqual([]);
+
+    await advance(2_000);
+    expect(view.result.current.status).toBe("available");
+    expect(socket.sent).toEqual([]);
   });
 
   it("swaps topics on the open socket and asks again after a refusal", () => {

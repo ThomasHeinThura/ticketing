@@ -23,7 +23,10 @@ import { postWorkItemSearch } from "@/fetchers/work-item/search-work-items";
 import useGetMyApprovals from "@/hooks/queries/approval/use-get-my-approvals";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
-import { useNativeWorkItemRealtime } from "@/hooks/use-native-work-item-realtime";
+import {
+  nextRealtimeOrder,
+  useNativeWorkItemRealtime,
+} from "@/hooks/use-native-work-item-realtime";
 import { formatDateMedium } from "@/lib/format";
 import type { AgentMyWorkLens } from "@/lib/routes";
 import type { WorkItemFilter } from "@/lib/work-item-filter";
@@ -158,33 +161,6 @@ function MyWorkItems({
     .map((project) => project.id)
     .sort()
     .join("\0");
-  const projectSnapshot = useRef<
-    { workspaceId: string; key?: string } | undefined
-  >(undefined);
-  useEffect(() => {
-    if (!workspace?.id) {
-      projectSnapshot.current = undefined;
-      return;
-    }
-    if (projectSnapshot.current?.workspaceId !== workspace.id) {
-      projectSnapshot.current = { workspaceId: workspace.id };
-    }
-    if (!projectsLoaded || projectsError) return;
-    if (projectSnapshot.current.key === undefined) {
-      projectSnapshot.current.key = projectIdsKey;
-      return;
-    }
-    if (projectSnapshot.current.key !== projectIdsKey) {
-      projectSnapshot.current.key = projectIdsKey;
-      void refreshMyWorkQueries(queryClient, workspace.id);
-    }
-  }, [
-    projectIdsKey,
-    projectsError,
-    projectsLoaded,
-    queryClient,
-    workspace?.id,
-  ]);
   const topics = useMemo(
     () =>
       projects
@@ -193,10 +169,90 @@ function MyWorkItems({
         .slice(0, MAX_WORKSPACE_REALTIME_TOPICS),
     [projects],
   );
-  const { status: realtimeStatus } = useNativeWorkItemRealtime(topics);
+  const [discoveryTopics, setDiscoveryTopics] = useState<readonly string[]>([]);
+  const projectSnapshot = useRef<
+    | { workspaceId: string; key?: string; topics?: readonly string[] }
+    | undefined
+  >(undefined);
+  useEffect(() => {
+    if (!workspace?.id) {
+      projectSnapshot.current = undefined;
+      setDiscoveryTopics((current) => (current.length ? [] : current));
+      return;
+    }
+    if (projectSnapshot.current?.workspaceId !== workspace.id) {
+      projectSnapshot.current = { workspaceId: workspace.id };
+      setDiscoveryTopics((current) => (current.length ? [] : current));
+    }
+    if (!projectsLoaded || projectsError) return;
+    const previous = projectSnapshot.current.key;
+    const previousTopics = projectSnapshot.current.topics ?? [];
+    projectSnapshot.current.key = projectIdsKey;
+    projectSnapshot.current.topics = topics;
+    if (previous !== undefined && previous !== projectIdsKey) {
+      const oldTopics = new Set(previousTopics);
+      const added = topics.filter((topic) => !oldTopics.has(topic));
+      setDiscoveryTopics((current) =>
+        [...new Set([...current, ...added])].filter((topic) =>
+          topics.includes(topic),
+        ),
+      );
+      void refreshMyWorkQueries(queryClient, workspace.id);
+    }
+  }, [
+    projectIdsKey,
+    projectsError,
+    projectsLoaded,
+    queryClient,
+    topics,
+    workspace?.id,
+  ]);
+  const { status: realtimeStatus, subscribedOrder } =
+    useNativeWorkItemRealtime(topics);
   const [sort, setSort] = useState<WorkItemSortField>("dueDate");
   const [dir, setDir] = useState<WorkItemSortDirection>("asc");
   const sortField = sort === "position" ? "key" : sort;
+  const readKey = JSON.stringify([workspace?.id, scope, lens, sortField, dir]);
+  const readGeneration = useRef({ key: readKey, value: 0 });
+  if (readGeneration.current.key !== readKey) {
+    readGeneration.current = {
+      key: readKey,
+      value: readGeneration.current.value + 1,
+    };
+  }
+  const generation = readGeneration.current.value;
+  const [lastRead, setLastRead] = useState({ key: readKey, order: 0 });
+  const lastFirstPageReadOrder = lastRead.key === readKey ? lastRead.order : 0;
+  const activeDiscoveryTopics = discoveryTopics.filter((topic) =>
+    topics.includes(topic),
+  );
+  const allDiscoveryAcked = activeDiscoveryTopics.every(
+    (topic) => (subscribedOrder.get(topic) ?? 0) > 0,
+  );
+  const latestDiscoveryAckOrder =
+    activeDiscoveryTopics.length && allDiscoveryAcked
+      ? Math.max(
+          ...activeDiscoveryTopics.map(
+            (topic) => subscribedOrder.get(topic) ?? 0,
+          ),
+        )
+      : 0;
+  const needsDiscoveryReconcile =
+    activeDiscoveryTopics.length > 0 &&
+    (!allDiscoveryAcked || lastFirstPageReadOrder < latestDiscoveryAckOrder);
+  useEffect(() => {
+    if (
+      activeDiscoveryTopics.length > 0 &&
+      allDiscoveryAcked &&
+      lastFirstPageReadOrder >= latestDiscoveryAckOrder
+    )
+      setDiscoveryTopics([]);
+  }, [
+    activeDiscoveryTopics.length,
+    allDiscoveryAcked,
+    lastFirstPageReadOrder,
+    latestDiscoveryAckOrder,
+  ]);
   const results = useInfiniteQuery({
     queryKey: [
       "my-work",
@@ -209,20 +265,37 @@ function MyWorkItems({
     refetchInterval:
       projects.length > MAX_WORKSPACE_REALTIME_TOPICS ||
       realtimeStatus !== "available" ||
-      projectsError
+      projectsError ||
+      needsDiscoveryReconcile
         ? 30_000
         : false,
     refetchIntervalInBackground: false,
     refetchOnMount: "always",
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      postWorkItemSearch({
+    queryFn: async ({ pageParam, signal }) => {
+      const startedOrder = pageParam === undefined ? nextRealtimeOrder() : 0;
+      const result = await postWorkItemSearch({
         workspaceId: workspace?.id as string,
         ...(scope === "all" ? {} : { filter: LENS_FILTER[lens] }),
         sort: [{ field: sortField, order: dir }],
         cursor: pageParam,
         signal,
-      }),
+      });
+      if (
+        startedOrder &&
+        !signal.aborted &&
+        readGeneration.current.value === generation
+      ) {
+        setLastRead((previous) => ({
+          key: readKey,
+          order: Math.max(
+            previous.key === readKey ? previous.order : 0,
+            startedOrder,
+          ),
+        }));
+      }
+      return result;
+    },
     getNextPageParam: (last) =>
       last.hasMore ? (last.nextCursor ?? undefined) : undefined,
   });

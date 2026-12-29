@@ -14,7 +14,10 @@ const getWorkItem = vi.hoisted(() => vi.fn());
 vi.mock("@/fetchers/work-item/get-work-item", () => ({
   default: (key: string) => getWorkItem(key),
 }));
-vi.mock("@/hooks/use-native-work-item-realtime", () => ({
+vi.mock("@/hooks/use-native-work-item-realtime", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/hooks/use-native-work-item-realtime")
+  >()),
   useNativeWorkItemRealtime: () => ({ status: "connecting" }),
 }));
 
