@@ -1,8 +1,11 @@
 # Current status
 
-**Current (28 Dec 2026).** **`v2.2.0` release candidate is merged on `main` (`777699d37`, `migrations=271`) and verified on Local SIT**, ready to tag signed `v2.2.0` and deploy to Technexus UAT. **`v2.1.1` remains live on Technexus UAT and Production** (`f75162823`, signed multi-arch digest `sha256:bd091a416dab50810df54538402648cc6b23f915569121f1f5493833747e2c3d`, `migrations=269`) until UAT and Production are upgraded separately.
+**Current (29 Dec 2026).** **`v2.2.0` is released and live on Local SIT, Technexus UAT, and Production** from `79cc10b54` (Release run `52342546809`, published `2026-12-28T17:08:11Z`, signed multi-arch digest `ghcr.io/thomasheinthura/taskdesk@sha256:1c43e7dc5174a2435c92249292fcd82754cb8f232242c7e0a864c78712434a51`, `migrations=271`, `cosign verify` and `gh attestation verify` passed). Both `CI - fast` (`52339719513`) and edge `Release` (`52339719489`) passed on `79cc10b54`.
 
-All eleven post-`v2.1.1` PRs are merged on `main`, dual high-tier reviewed, and CI-green (`45/45`):
+- **Technexus UAT:** Upgraded from signed `v2.1.1` to signed `v2.2.0` (`migrations=271`) after a verified maintenance backup (`SHA256SUMS` `4/4` `OK`); exact count parity confirmed (`user=87`, `workspace=9`, `project=74`, `work_item=2720`, `kb_article=5`), migration `0270` objects and `notify.email` intact, `HTTP/2 200` with HSTS on both origins, `release-smoke.mjs` `125/125`, Chromium/isolation checks `21/21`, and `0` errors in post-upgrade container logs.
+- **Production:** Upgraded from signed `v2.1.1` (`migrations=269`) to signed `v2.2.0` (`migrations=271`) after a fresh verified maintenance backup, verified off-server copy (`SHA256SUMS` `4/4` `OK` on-server and off-server), and isolated restored-copy migration rehearsal (`269 → 271`, exact count parity, migration `0270` index, function branch, and three triggers confirmed; disposable rehearsal containers and network removed). Post-upgrade host checks confirmed signature verification on the host, matching image digest, exact core-table count parity, migration `0270` objects, email and default-on locked `feature.security_confirmation` intact, `HTTP 200` with HSTS/CSP/`nosniff`/`DENY` on both origins, portal isolation (`404` on `/api/me/identity-links` and `/api/reports`), unauthenticated agent refusal (`401`), read-only Chromium checks `8/8` (desktop and mobile, dark and light, `0` console/page/`5xx` errors, `0` overflow), and `0` errors in post-upgrade container logs.
+
+All eleven `v2.2.0` PRs are merged on `main`, dual high-tier reviewed, and CI-green (`45/45`):
 
 | PR | Commit | Change | Review |
 | --- | --- | --- | --- |
