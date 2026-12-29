@@ -224,6 +224,17 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
         ? frame.topic.slice("project:".length)
         : undefined;
       const type = frame.type;
+      if (projectId && type === "project.customer_access_changed") {
+        for (const query of queryClient
+          .getQueryCache()
+          .findAll({ queryKey: ["work-items", "detail"] })) {
+          if (
+            (query.state.data as { projectId?: string } | undefined)
+              ?.projectId === projectId
+          )
+            queryKeys.push(query.queryKey);
+        }
+      }
       const listProjectionMayChange =
         type === "work_item.created" ||
         type === "work_item.updated" ||

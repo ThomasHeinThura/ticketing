@@ -719,11 +719,13 @@ for (const [url, answer, name, title, loading] of [
       const pending = new Promise<void>((resolve) => {
         release = resolve;
       });
-      let forbidden = false;
       let reads = 0;
       await page.route(answer, async (route) => {
         reads += 1;
         await pending;
+        const forbidden = await page.evaluate(
+          () => document.documentElement.dataset.retryClicked === "true",
+        );
         await route.fulfill({
           status: forbidden ? 403 : 500,
           json: { message: forbidden ? "Forbidden" : "Unavailable" },
@@ -753,7 +755,17 @@ for (const [url, answer, name, title, loading] of [
         ),
       ).toEqual([]);
       await shot(page, `read-access-error-${name}-${width}`);
-      forbidden = true;
+      await page.evaluate(() => {
+        document.addEventListener(
+          "click",
+          (event) => {
+            const button = (event.target as Element).closest("button");
+            if (button?.textContent?.trim() === "Retry")
+              document.documentElement.dataset.retryClicked = "true";
+          },
+          { capture: true, once: true },
+        );
+      });
       const beforeRetry = reads;
       await retry.click();
       await expect(

@@ -183,7 +183,7 @@ export default function WorkItemDetail({
   // P5: the service and change section exists only while the service catalogue is on.
   const changeVisible = useChangeSectionVisible();
   const showTimeSection = timeTracking.time && canLogTime();
-  const readOnly = Boolean(item?.archivedAt);
+  const readOnly = Boolean(item?.archivedAt || item?.projectArchivedAt);
   const itemId = item?.id;
   const itemWorkspaceId = item?.workspaceId;
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on stable item fields read by sections

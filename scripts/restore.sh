@@ -192,7 +192,7 @@ dc() { docker compose "${COMPOSE_FILES[@]}" "$@"; }
 # stopping services or replacing data, even if the digest is already cached on this host.
 if [[ "$MODE" = production || "$MODE" = sit || "$MODE" = uat ]]; then
   IMAGE_REPOSITORY="${TASKDESK_IMAGE:-ghcr.io/thomasheinthura/taskdesk}"
-  IMAGE_TAG="${START_IMAGE_TAG:-${TASKDESK_IMAGE_TAG:-v2.1.0}}"
+  IMAGE_TAG="${START_IMAGE_TAG:-${TASKDESK_IMAGE_TAG:-v2.2.0}}"
   IMAGE_DIGEST="${START_IMAGE_DIGEST:-${TASKDESK_IMAGE_DIGEST:-}}"
   [[ -n "$IMAGE_TAG" && "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { printf 'xx no image digest to start: set TASKDESK_IMAGE_DIGEST or pass --image-tag and --image-digest\n' >&2; exit 1; }
   COSIGN_IDENTITY="${TASKDESK_COSIGN_IDENTITY:-https://github.com/ThomasHeinThura/ticketing/.github/workflows/release.yml@refs/heads/main}"

@@ -48,6 +48,7 @@ export async function getWorkItemByKey(key: string, workspaceId: string) {
       stateName: stateTemplateTable.name,
       stateCategory: stateTemplateTable.group,
       defaultCommentVisibility: projectTable.defaultCommentVisibility,
+      projectArchivedAt: projectTable.archivedAt,
       assigneeName: userTable.name,
       // Signals whether the assignee's own user is actually a member of THIS work
       // item's workspace -- see the join comment below for why this gates
@@ -110,6 +111,7 @@ export async function getWorkItemByKey(key: string, workspaceId: string) {
     stateName: row.stateName,
     stateCategory: row.stateCategory,
     defaultCommentVisibility: row.defaultCommentVisibility,
+    projectArchivedAt: row.projectArchivedAt,
     // Only ever the resolved name when the assignee is a member of THIS workspace --
     // see the `workspaceUserTable` join's own comment above. `null` otherwise: the
     // raw `assigneeId` is still returned so the caller can tell "assigned, name not

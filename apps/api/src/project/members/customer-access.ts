@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db, { schema } from "../../database";
 import type { Transaction } from "../../database/executor";
 import { retryDatabaseDeadlock } from "../../utils/retry-database-deadlock";
+import { broadcastNativeWorkItemHint } from "../../ws";
 import { lockProjectCustomerAccessTarget } from "./roster.repository";
 
 export async function listProjectCustomers(projectId: string) {
@@ -97,7 +99,18 @@ export async function changeProjectCustomerAccess(input: {
           granted: input.granted,
         },
       });
-    return { granted: input.granted };
+    return { granted: input.granted, changed: changed.length > 0 };
   }
-  return retryDatabaseDeadlock(() => db.transaction(change));
+  const result = await retryDatabaseDeadlock(() => db.transaction(change));
+  if (result.changed)
+    await broadcastNativeWorkItemHint({
+      projectId: input.projectId,
+      topics: [`project:${input.projectId}`],
+      eventId: `hint_${randomUUID()}`,
+      eventType: "project.customer_access_changed",
+      at: new Date().toISOString(),
+      key: "",
+      customerVisible: false,
+    });
+  return { granted: result.granted };
 }

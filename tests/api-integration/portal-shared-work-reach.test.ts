@@ -615,6 +615,10 @@ describe("portal reach of shared work items", () => {
       item.id,
       "private",
     );
+    await db
+      .update(schema.submissionTable)
+      .set({ state: "accepted" })
+      .where(eq(schema.submissionTable.id, submission.id));
     const ref = `SUB-${submission.number}`;
     // The requester reads her submission, which carries the item.
     const aliceRefs = await refsFor(s.contoso, s.alice);
@@ -634,6 +638,27 @@ describe("portal reach of shared work items", () => {
     const bobAfter = await refsFor(s.contoso, s.bob);
     expect(bobAfter).toContain(ref);
     expect(bobAfter).not.toContain(item.key);
+
+    await db.insert(schema.commentTable).values({
+      workspaceId: s.contoso.workspaceId,
+      workItemId: item.id,
+      authorId: s.contoso.requesterPerson.id,
+      actorType: "person",
+      body: doc("DUPLICATE-DIRECT-THREAD"),
+      visibility: "public",
+    });
+    await db
+      .update(schema.submissionTable)
+      .set({ state: "duplicate" })
+      .where(eq(schema.submissionTable.id, submission.id));
+    expect(await refsFor(s.contoso, s.alice)).toContain(item.key);
+    const direct = await portalRequest(
+      s.contoso,
+      s.alice,
+      `/api/portal/requests/${item.key}`,
+    );
+    expect(direct.status).toBe(200);
+    expect(await direct.text()).toContain("DUPLICATE-DIRECT-THREAD");
   });
 
   it("deactivated requester does not break or leak the list", async () => {
@@ -740,8 +765,16 @@ describe("portal reach of shared work items", () => {
         `${path}/messages`,
         { method: "POST", body: { body: "Customer answer" } },
       );
-      expect(reply.status, await reply.clone().text()).toBe(200);
+      expect(reply.status, await reply.clone().text()).toBe(409);
       expect(await canAnyCustomerReadWorkItem(db, item.id)).toBe(true);
+      const staffDetail = await getWorkItemByKey(
+        item.key,
+        s.contoso.workspaceId,
+      );
+      expect(staffDetail.customerCanRead).toBe(true);
+      expect(staffDetail.projectArchivedAt !== null).toBe(
+        archived === "project",
+      );
       // Without the submission, archived work is out of customer reach.
       await db
         .delete(schema.submissionTable)

@@ -358,7 +358,7 @@ fi
 COSIGN_IDENTITY="${TASKDESK_COSIGN_IDENTITY:-$COSIGN_IDENTITY_UPSTREAM}"
 
 image_ref() {
-  local tag="${TASKDESK_IMAGE_TAG:-v2.1.0}"
+  local tag="${TASKDESK_IMAGE_TAG:-v2.2.0}"
   local digest="${1:-${TASKDESK_IMAGE_DIGEST:-}}"
   if [ -n "$digest" ]; then
     printf '%s@%s' "$IMAGE_REPOSITORY" "$digest"
@@ -369,7 +369,7 @@ image_ref() {
 
 verify_signature() {
   local ref="$1"
-  local tag="${TASKDESK_IMAGE_TAG:-v2.1.0}"
+  local tag="${TASKDESK_IMAGE_TAG:-v2.2.0}"
   command -v cosign >/dev/null 2>&1 || die "cosign is not installed, and the signature check is the point.
      Install it: https://docs.sigstore.dev/cosign/installation/"
   say "verifying the cosign signature on $ref"
@@ -608,7 +608,7 @@ case "$MODE" in
     dc up -d --wait taskdesk
     assert_port_unpublished
     probe_api
-    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.1.0}" "$TASKDESK_IMAGE_DIGEST"
+    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.2.0}" "$TASKDESK_IMAGE_DIGEST"
     seed_if_permitted
     print_urls
     ;;
@@ -629,7 +629,7 @@ case "$MODE" in
     dc up -d --wait taskdesk
     assert_port_unpublished
     probe_api
-    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.1.0}" "$TASKDESK_IMAGE_DIGEST"
+    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.2.0}" "$TASKDESK_IMAGE_DIGEST"
     print_setup_token
     seed_if_permitted
     print_urls
@@ -651,7 +651,7 @@ case "$MODE" in
     dc up -d --wait taskdesk
     assert_port_unpublished
     probe_api
-    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.1.0}" "$TASKDESK_IMAGE_DIGEST"
+    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.2.0}" "$TASKDESK_IMAGE_DIGEST"
     print_setup_token
     print_urls
     ;;
@@ -803,7 +803,7 @@ case "$MODE" in
     dc up -d --wait taskdesk
     assert_port_unpublished
     probe_api
-    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.1.0}" "$TASKDESK_IMAGE_DIGEST"
+    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.2.0}" "$TASKDESK_IMAGE_DIGEST"
     ROLLBACK_OVERLAY_FLAG="--target ${TARGET}"
     if [ "$OVERLAY_SET" -ne 0 ]; then
       printf -v QUOTED_OVERLAY '%q' "$OVERLAY"

@@ -306,6 +306,63 @@ afterEach(() => {
 });
 
 describe("work-item list realtime composition", () => {
+  it("refreshes another session's project detail on grant and revoke hints only for that project", async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const key = ["work-items", "detail", "WI-ACCESS"];
+    const other = ["work-items", "detail", "WI-OTHER"];
+    let canRead = false;
+    const read = vi.fn(async () => ({
+      projectId: "project-access",
+      customerCanRead: canRead,
+    }));
+    client.setQueryData(key, {
+      projectId: "project-access",
+      customerCanRead: false,
+    });
+    client.setQueryData(other, {
+      projectId: "project-other",
+      customerCanRead: false,
+    });
+    renderHook(
+      () => {
+        useNativeWorkItemRealtime(["project:project-access"]);
+        return useQuery({
+          queryKey: key,
+          queryFn: read,
+          staleTime: Number.POSITIVE_INFINITY,
+        });
+      },
+      { wrapper: wrapperFor(client) },
+    );
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected socket");
+    act(() => {
+      socket.open();
+      socket.frame({ type: "subscribed", topic: "project:project-access" });
+    });
+    for (const granted of [true, false]) {
+      canRead = granted;
+      await act(async () => {
+        socket.frame({
+          type: "project.customer_access_changed",
+          topic: "project:project-access",
+          eventId: `access-${granted}`,
+          payload: { key: "" },
+        });
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(client.getQueryData(key)).toEqual({
+        projectId: "project-access",
+        customerCanRead: granted,
+      });
+    }
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  });
+
   it("jitter separates invalidation flushes for two tabs", () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0.8);

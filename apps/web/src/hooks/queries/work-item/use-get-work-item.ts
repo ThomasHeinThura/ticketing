@@ -8,6 +8,7 @@ import { useEffect } from "react";
 import getWorkItem from "@/fetchers/work-item/get-work-item";
 import { useNativeWorkItemRealtime } from "@/hooks/use-native-work-item-realtime";
 import { HttpError } from "@/lib/http-error";
+import type { WorkItemDetailRow } from "@/types/work-item";
 
 /**
  * How old a read of this item may be and still serve a mount without asking again: the read
@@ -85,8 +86,13 @@ export function prefetchWorkItemDetail(queryClient: QueryClient, key: string) {
 
 function useGetWorkItem({ key }: { key: string | undefined }) {
   const queryClient = useQueryClient();
+  const projectId = queryClient.getQueryData<WorkItemDetailRow>(
+    workItemDetailQueryKey(key),
+  )?.projectId;
   const { status: realtimeStatus } = useNativeWorkItemRealtime(
-    key ? [`work_item:${key}`] : [],
+    key
+      ? [`work_item:${key}`, ...(projectId ? [`project:${projectId}`] : [])]
+      : [],
   );
   const closedAt = () => (key ? (lastClosed(queryClient).get(key) ?? 0) : 0);
   const query = useQuery({

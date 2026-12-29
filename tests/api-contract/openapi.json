@@ -6604,6 +6604,13 @@
           "customerCanRead": {
             "type": "boolean"
           },
+          "projectArchivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "assigneeActive": {
             "type": [
               "boolean",

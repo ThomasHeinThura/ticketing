@@ -3095,13 +3095,33 @@ async function postSubmissionMessageInTransaction(
       // request, and this submission's requester no longer replies on it. The share lock
       // orders the check against that change.
       const [owner] = await tx
-        .select({ requesterId: schema.workItemTable.requesterId })
+        .select({
+          requesterId: schema.workItemTable.requesterId,
+          archivedAt: schema.workItemTable.archivedAt,
+          deletedAt: schema.workItemTable.deletedAt,
+          projectId: schema.workItemTable.projectId,
+        })
         .from(schema.workItemTable)
         .where(eq(schema.workItemTable.id, row.workItem.id))
         .for("share")
         .limit(1);
       if (owner?.requesterId !== row.submission.requesterId)
         throw new HTTPException(404, { message: "Submission not found" });
+      const [project] = await tx
+        .select({ id: schema.projectTable.id })
+        .from(schema.projectTable)
+        .where(
+          and(
+            eq(schema.projectTable.id, owner.projectId),
+            isNull(schema.projectTable.archivedAt),
+            isNull(schema.projectTable.deletedAt),
+          ),
+        )
+        .for("share");
+      if (owner.archivedAt || owner.deletedAt || !project)
+        throw new HTTPException(409, {
+          message: "This request is temporarily unavailable",
+        });
       const now = new Date();
       const [comment] = await tx
         .insert(schema.commentTable)
