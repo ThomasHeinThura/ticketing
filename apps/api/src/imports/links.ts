@@ -706,6 +706,7 @@ export async function revalidateImportLinksReplay(
   const links = result.data.links;
   const actor = importActor(c);
   await db.transaction(async (tx) => {
+    await lockImportRunWorkspaceShare(tx, result.data.runId);
     await requireImportInstanceAdmin(tx, actor, "POST /api/imports/{id}/links");
     const run = await lockRun(tx, actor, result.data.runId, "work_item:create");
     assertRetainedChunkRun(run);

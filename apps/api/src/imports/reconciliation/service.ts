@@ -19,6 +19,7 @@ import {
   requireImportProjectCapability,
 } from "../access";
 import { RUN } from "../engine/store";
+import { lockImportRunWorkspaceShare } from "../repository";
 import { appendImportAudit, reportImportAuditWriteFailure } from "../service";
 import { evaluateReconciliation } from "./evaluate";
 import { type EngineRun, gatherFacts, newSpotCheckSeed } from "./facts";
@@ -26,13 +27,14 @@ import { type EngineRun, gatherFacts, newSpotCheckSeed } from "./facts";
 type RouteKey = `${"GET" | "POST"} /api/${string}`;
 
 async function loadRun(tx: Transaction, runId: string): Promise<EngineRun> {
+  const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
   const [run] = await tx
     .select()
     .from(RUN)
     .where(eq(RUN.id, runId))
     .for("share")
     .limit(1);
-  if (!run?.projectId)
+  if (!run?.projectId || run.workspaceId !== workspaceId)
     throw new HTTPException(404, { message: "Import run not found" });
   return { ...run, projectId: run.projectId };
 }
@@ -43,6 +45,7 @@ async function authorizedRun(
   runId: string,
   routeKey: RouteKey,
 ) {
+  await lockImportRunWorkspaceShare(tx, runId);
   await requireImportInstanceAdmin(tx, actor, routeKey);
   const run = await loadRun(tx, runId);
   await requireImportProjectCapability(

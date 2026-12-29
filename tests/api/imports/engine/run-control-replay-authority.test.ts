@@ -21,6 +21,11 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("../../../../apps/api/src/imports/repository", () => ({
+  lockImportRunWorkspaceShare: vi.fn().mockResolvedValue("workspace-1"),
+  lockImportWorkspaceShare: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock("../../../../apps/api/src/database", async (original) => {
   const actual =
     await original<typeof import("../../../../apps/api/src/database")>();

@@ -32,6 +32,7 @@ import { clearFakeFixtures } from "../../../apps/api/src/imports/engine/test-ada
 import { cleanupExpiredImportChunks } from "../../../apps/api/src/imports/expiry-cleanup";
 import { appendImportAudit } from "../../../apps/api/src/imports/service";
 import { setImportAttachmentDependencies } from "../../../apps/api/src/imports/writer";
+import { processImportAttachmentJobs } from "../../../apps/api/src/imports/writer/attachments";
 import { createApp } from "../../../apps/api/src/index";
 import { rankPortalBacklog } from "../../../apps/api/src/intake/portal-backlog";
 import { replyToPortalRequest } from "../../../apps/api/src/intake/portal-requests";
@@ -3239,6 +3240,53 @@ describe("records import lifecycle", () => {
     20_000,
   );
 
+  it("#1529: a moved and deleted accepted item returns 404 to its requester", async () => {
+    const f = await portalFixture();
+    const { project } = await createProjectFixture({
+      workspaceId: f.tenant.workspaceId,
+    });
+    const [oldState] = await db
+      .select()
+      .from(schema.stateTable)
+      .where(eq(schema.stateTable.id, f.target.stateId));
+    if (!oldState) throw new Error("state missing");
+    const [newState] = await db
+      .insert(schema.stateTable)
+      .values({
+        projectId: project.id,
+        stateTemplateId: oldState.stateTemplateId,
+        isDefault: true,
+      })
+      .returning();
+    if (!newState) throw new Error("new state missing");
+    const [submission] = await db
+      .select({ number: schema.submissionTable.number })
+      .from(schema.submissionTable)
+      .where(eq(schema.submissionTable.workItemId, f.target.id));
+    await withBarrier(async (locker, probe) => {
+      await locker.query("SELECT id FROM project WHERE id = $1 FOR UPDATE", [
+        f.tenant.project.id,
+      ]);
+      const reply = portalRequest(
+        f.tenant,
+        f.customer,
+        `/api/portal/submissions/SUB-${submission?.number}/messages`,
+        {
+          method: "POST",
+          body: { body: "Any news?" },
+        },
+      );
+      await waitForLockWaiters(locker, probe, 1);
+      await locker.query(
+        "UPDATE work_item SET project_id = $1, state_id = $2, deleted_at = now() WHERE id = $3",
+        [project.id, newState.id, f.target.id],
+      );
+      await locker.query("COMMIT");
+      const response = await reply;
+      expect(response.status, await response.clone().text()).toBe(404);
+    });
+  }, 20_000);
+
   const personOf = async (userId: string) =>
     requireRow(
       await db
@@ -3835,52 +3883,57 @@ describe("records import lifecycle", () => {
           connectionString: process.env.TASKDESK_DATABASE_URL,
         });
         await project.connect();
-        await project.query("BEGIN");
-        if (path === "access decision")
-          await project.query(
-            "SELECT id FROM project WHERE id = $1 FOR UPDATE",
-            [w.project.id],
-          );
-        await locker.query("SELECT id FROM apikey WHERE id = $1 FOR UPDATE", [
-          key.id,
-        ]);
-        const deciding: Promise<unknown> =
-          path === "approval endpoint"
-            ? approvePending(w.app, pendingActionId)
-            : db.transaction(async (tx) => {
-                const [row] = await tx
-                  .select()
-                  .from(schema.pendingActionTable)
-                  .where(eq(schema.pendingActionTable.id, pendingActionId));
-                return evaluateActionRequiredAccess(
-                  tx,
-                  requireRow([row], "pending action"),
-                  { existingPendingAction: true },
-                );
-              });
-        deciding.catch(() => {});
-        await waitForLockWaiters(locker, probe, 1);
-        // The wait started while the key was still valid.
-        expect(Date.now()).toBeLessThan(expiresAt.getTime());
-        await expect
-          .poll(() => Date.now() > expiresAt.getTime(), { timeout: 10_000 })
-          .toBe(true);
-        await locker.query("COMMIT");
-        const decision = await Promise.race([
-          deciding,
-          new Promise((resolve) =>
-            setTimeout(() => resolve("waited for the project"), 10_000),
-          ),
-        ]).finally(() => project.end());
-        if (decision instanceof Response) {
-          expect(decision.status, await decision.clone().text()).toBe(409);
-          expect(await decision.text()).toBe("pending_action_target_changed");
-        } else
-          expect(decision).toEqual({
-            allowed: false,
-            failure: "credential",
-            status: 403,
-          });
+        try {
+          await project.query("BEGIN");
+          if (path === "access decision")
+            await project.query(
+              "SELECT id FROM project WHERE id = $1 FOR UPDATE",
+              [w.project.id],
+            );
+          await locker.query("SELECT id FROM apikey WHERE id = $1 FOR UPDATE", [
+            key.id,
+          ]);
+          const deciding: Promise<unknown> =
+            path === "approval endpoint"
+              ? approvePending(w.app, pendingActionId)
+              : db.transaction(async (tx) => {
+                  const [row] = await tx
+                    .select()
+                    .from(schema.pendingActionTable)
+                    .where(eq(schema.pendingActionTable.id, pendingActionId));
+                  return evaluateActionRequiredAccess(
+                    tx,
+                    requireRow([row], "pending action"),
+                    { existingPendingAction: true },
+                  );
+                });
+          deciding.catch(() => {});
+          await waitForLockWaiters(locker, probe, 1);
+          // The wait started while the key was still valid.
+          expect(Date.now()).toBeLessThan(expiresAt.getTime());
+          await expect
+            .poll(() => Date.now() > expiresAt.getTime(), { timeout: 10_000 })
+            .toBe(true);
+          await locker.query("COMMIT");
+          const decision = await Promise.race([
+            deciding,
+            new Promise((resolve) =>
+              setTimeout(() => resolve("waited for the project"), 10_000),
+            ),
+          ]);
+          if (decision instanceof Response) {
+            expect(decision.status, await decision.clone().text()).toBe(409);
+            expect(await decision.text()).toBe("pending_action_target_changed");
+          } else
+            expect(decision).toEqual({
+              allowed: false,
+              failure: "credential",
+              status: 403,
+            });
+        } finally {
+          await project.query("ROLLBACK").catch(() => {});
+          await project.end();
+        }
       });
 
       const [pending] = await db
@@ -3970,6 +4023,7 @@ describe("records import lifecycle", () => {
     workspaceId: string,
     runId: string,
     start: () => Promise<Response>,
+    keyId?: string,
   ) {
     let response: Response | undefined;
     await withBarrier(async (locker, probe) => {
@@ -3983,6 +4037,11 @@ describe("records import lifecycle", () => {
         "SELECT id FROM import_run WHERE id = $1 FOR UPDATE NOWAIT",
         [runId],
       );
+      if (keyId)
+        await probe.query(
+          "SELECT id FROM apikey WHERE id = $1 FOR UPDATE NOWAIT",
+          [keyId],
+        );
       await locker.query("COMMIT");
       response = await writing;
     });
@@ -3992,7 +4051,18 @@ describe("records import lifecycle", () => {
     );
   }
 
-  it.each(["dry run", "records commit", "links", "records approval"] as const)(
+  it.each([
+    "dry run",
+    "records commit",
+    "links",
+    "records approval",
+    "finish",
+    "recompute",
+    "reconciliation get",
+    "finish replay",
+    "records replay",
+    "links replay",
+  ] as const)(
     "#1529: import %s takes the workspace before the run",
     async (path) => {
       const w = await runFixture();
@@ -4017,6 +4087,87 @@ describe("records import lifecycle", () => {
         start = (await previewChunk(w, "ws-order", rows)).commit;
       } else if (path === "links") {
         start = async () => requestLinks(w, linkEntries(x.id, 1));
+      } else if (path === "finish") {
+        const { version } = await currentRun(w);
+        start = async () =>
+          apiKeyRequest(
+            w.app,
+            w.key.key,
+            `/api/imports/${w.run.id}/finish`,
+            post({ expectedVersion: version }),
+          );
+      } else if (path === "finish replay") {
+        const { version } = await currentRun(w);
+        const key = randomUUID();
+        start = async () =>
+          apiKeyRequest(
+            w.app,
+            w.key.key,
+            `/api/imports/${w.run.id}/finish`,
+            post({ expectedVersion: version }, key),
+          );
+        expect((await start()).status).toBe(200);
+      } else if (path === "records replay") {
+        const { version } = await currentRun(w);
+        const preview = await apiKeyRequest(
+          w.app,
+          w.key.key,
+          `/api/imports/${w.run.id}/dry-run`,
+          post({
+            chunkId: "replay-lock",
+            expectedVersion: version,
+            records: rows,
+          }),
+        );
+        expect(preview.status).toBe(200);
+        const data = (await preview.json()) as {
+          previewDigest: string;
+          runVersion: number;
+        };
+        const key = randomUUID();
+        start = async () =>
+          apiKeyRequest(
+            w.app,
+            w.key.key,
+            `/api/imports/${w.run.id}/records`,
+            post(
+              {
+                chunkId: "replay-lock",
+                expectedVersion: data.runVersion,
+                previewDigest: data.previewDigest,
+                records: rows,
+              },
+              key,
+            ),
+          );
+        expect((await start()).status).toBe(200);
+      } else if (path === "links replay") {
+        const key = randomUUID();
+        start = async () =>
+          apiKeyRequest(
+            w.app,
+            w.key.key,
+            `/api/imports/${w.run.id}/links`,
+            post({ links: linkEntries(x.id, 1) }, key),
+          );
+        expect((await start()).status).toBe(200);
+      } else if (path === "recompute" || path === "reconciliation get") {
+        if (path === "reconciliation get") {
+          const prepared = await apiKeyRequest(
+            w.app,
+            w.key.key,
+            `/api/imports/${w.run.id}/reconciliation`,
+            post({}),
+          );
+          expect(prepared.status).toBe(200);
+        }
+        start = async () =>
+          apiKeyRequest(
+            w.app,
+            w.key.key,
+            `/api/imports/${w.run.id}/reconciliation`,
+            path === "recompute" ? post({}) : {},
+          );
       } else {
         const requested = await commitRecords(
           w,
@@ -4032,13 +4183,200 @@ describe("records import lifecycle", () => {
         start = async () =>
           approveRecordsPendingAction(w.app, pendingActionId, token, "51");
       }
-      await waitsForWorkspaceWithoutRunLock(w.workspace.id, w.run.id, start);
+      await waitsForWorkspaceWithoutRunLock(
+        w.workspace.id,
+        w.run.id,
+        start,
+        path === "links replay" ? w.key.id : undefined,
+      );
     },
     30_000,
   );
 
   const oneRecord = (w: RunWorld) =>
     makeRecords(w.type.key, 1, { prefix: "WSO" });
+
+  it("#1529: attachment writer takes the workspace before the run", async () => {
+    const w = await runFixture();
+    const [item] = await seedItems(w, ["attachment-order"]);
+    if (!item) throw new Error("item missing");
+    const [chunk] = await db
+      .select({ id: schema.importChunkTable.id })
+      .from(schema.importChunkTable)
+      .where(eq(schema.importChunkTable.importRunId, w.run.id));
+    if (!chunk) throw new Error("chunk missing");
+    setImportAttachmentDependencies({
+      download: async () => ({
+        ok: true,
+        contentType: "image/png",
+        bytes: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      }),
+      put: async () => {},
+      remove: async () => {},
+    });
+    const job = {
+      workspaceId: w.workspace.id,
+      organisationId: "fixture",
+      projectId: w.project.id,
+      runId: w.run.id,
+      pluginId: "import.mcp",
+      system: w.sourceRef,
+      chunkRowId: chunk.id,
+      workItemId: item.id,
+      sourceType: "issue",
+      sourceId: "attachment-order",
+      attachment: {
+        sourceId: "file",
+        url: "https://files.example.test/file.png",
+        filename: "file.png",
+        mimeType: "image/png",
+      },
+      uploaderPersonId: null,
+      attachmentOrganisationId: null,
+    };
+    await withBarrier(async (locker, probe) => {
+      await locker.query("SELECT id FROM workspace WHERE id = $1 FOR UPDATE", [
+        w.workspace.id,
+      ]);
+      const writing = processImportAttachmentJobs([job]);
+      await waitForLockWaiters(locker, probe, 1);
+      await probe.query(
+        "SELECT id FROM import_run WHERE id = $1 FOR UPDATE NOWAIT",
+        [w.run.id],
+      );
+      await locker.query("COMMIT");
+      expect(await writing).toMatchObject({ skipped: 1 });
+    });
+  }, 30_000);
+
+  it("#1529: engine creation waits for workspace before locking the project", async () => {
+    const w = await runFixture();
+    const source = await engineCall<{ id: string }>(
+      w.app,
+      w.key.key,
+      "/api/import-sources",
+      enginePost({
+        workspaceId: w.workspace.id,
+        pluginId: "import.mcp",
+        name: "workspace-first",
+        config: { fixture: "workspace-first" },
+        credential: "fixture-secret-credential",
+      }),
+      200,
+    );
+    await withBarrier(async (locker, probe) => {
+      await locker.query("SELECT id FROM workspace WHERE id = $1 FOR UPDATE", [
+        w.workspace.id,
+      ]);
+      const creating = apiKeyRequest(
+        w.app,
+        w.key.key,
+        `/api/import-sources/${source.id}/runs`,
+        post({ projectId: w.project.id, sourceRef: "workspace-first" }),
+      );
+      await waitForLockWaiters(locker, probe, 1);
+      await probe.query(
+        "SELECT id FROM project WHERE id = $1 FOR UPDATE NOWAIT",
+        [w.project.id],
+      );
+      await locker.query("COMMIT");
+      const response = await creating;
+      expect(response.status, await response.clone().text()).toBe(200);
+    });
+  }, 30_000);
+
+  it.each(["pause", "resume", "control replay"] as const)(
+    "#1529: engine %s takes the workspace before the run",
+    async (path) => {
+      const w = await runFixture();
+      const runId = await executedEngineRun(
+        w,
+        "control-workspace",
+        oneRecord(w),
+      );
+      if (path === "resume") {
+        const paused = await apiKeyRequest(
+          w.app,
+          w.key.key,
+          `/api/imports/${runId}/pause`,
+          post({}),
+        );
+        expect(paused.status).toBe(200);
+      }
+      const operation = path === "resume" ? "resume" : "pause";
+      const key = randomUUID();
+      const start = async () =>
+        apiKeyRequest(
+          w.app,
+          w.key.key,
+          `/api/imports/${runId}/${operation}`,
+          post({}, key),
+        );
+      if (path === "control replay") expect((await start()).status).toBe(200);
+      await waitsForWorkspaceWithoutRunLock(w.workspace.id, runId, start);
+    },
+    30_000,
+  );
+
+  it.each(["deletion first", "finish first"] as const)(
+    "#1529: workspace deletion and finish complete without deadlock, %s",
+    async (order) => {
+      const w = await runFixture();
+      const [item] = await seedItems(w, ["finish-delete"]);
+      if (!item) throw new Error("item missing");
+      const { version } = await currentRun(w);
+      const approve = await requestWorkspaceDeletion(w);
+      const errors = vi.spyOn(console, "error");
+      try {
+        await withBarrier(async (locker, probe) => {
+          const finish = async () =>
+            apiKeyRequest(
+              w.app,
+              w.key.key,
+              `/api/imports/${w.run.id}/finish`,
+              post({ expectedVersion: version }),
+            );
+          let deleting: Promise<Response>;
+          let finishing: Promise<Response>;
+          if (order === "deletion first") {
+            await locker.query(
+              "SELECT id FROM work_item WHERE id = $1 FOR UPDATE",
+              [item.id],
+            );
+            deleting = approve();
+            await waitForLockWaiters(locker, probe, 1);
+            finishing = finish();
+          } else {
+            await locker.query(
+              "SELECT pg_advisory_xact_lock($1, hashtext($2))",
+              [WORK_ITEM_HIERARCHY_LOCK_NAMESPACE, w.project.id],
+            );
+            finishing = finish();
+            await waitForLockWaiters(locker, probe, 1);
+            const [admin] = await db
+              .select()
+              .from(schema.userTable)
+              .where(eq(schema.userTable.id, w.user.id));
+            mockAuthenticatedSession(admin as never);
+            deleting = approve();
+          }
+          await waitForLockWaiters(locker, probe, 2);
+          await locker.query("COMMIT");
+          const [finished, deleted] = await Promise.all([finishing, deleting]);
+          expect(deleted.status, await deleted.clone().text()).toBe(200);
+          expect(order === "finish first" ? [200] : [403, 404, 409]).toContain(
+            finished.status,
+          );
+        });
+        expect(errors.mock.calls.join("\n")).not.toMatch(
+          /40P01|deadlock detected/i,
+        );
+      } finally {
+        errors.mockRestore();
+      }
+    },
+    30_000,
+  );
 
   it("#1529: engine finalize takes the workspace before the run", async () => {
     const w = await runFixture();

@@ -3136,14 +3136,18 @@ async function postSubmissionMessageInTransaction(
         .where(eq(schema.workItemTable.id, row.workItem.id))
         .for("share")
         .limit(1);
-      if (owner?.requesterId !== row.submission.requesterId)
+      if (
+        !owner ||
+        owner.requesterId !== row.submission.requesterId ||
+        owner.deletedAt
+      )
         throw new HTTPException(404, { message: "Submission not found" });
       // Moved between the anchor and the item lock: the locked project is not the item's.
       if (owner.projectId !== row.workItem.projectId)
         throw new HTTPException(409, {
           message: "This request is temporarily unavailable",
         });
-      if (!project || project.deletedAt || owner.deletedAt)
+      if (!project || project.deletedAt)
         throw new HTTPException(404, { message: "Submission not found" });
       if (owner.archivedAt || project.archivedAt)
         throw new HTTPException(409, {

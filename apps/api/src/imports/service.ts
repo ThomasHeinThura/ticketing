@@ -465,6 +465,7 @@ export async function revalidateCreateImportRunReplay(
 
   const actor = importActor(c);
   await db.transaction(async (tx) => {
+    await lockImportRunWorkspaceShare(tx, body.data.id);
     await requireImportInstanceAdmin(tx, actor, "POST /api/imports");
     const run = await loadImportCreateReplayRun(tx, body.data.id);
     if (!run) importCreateReplayUnavailable();
@@ -1641,6 +1642,7 @@ export async function revalidateImportRecordsReplay(
     });
   const actor = importActor(c);
   await db.transaction(async (tx) => {
+    await lockImportRunWorkspaceShare(tx, body.data.runId);
     await requireImportInstanceAdmin(
       tx,
       actor,
@@ -1700,6 +1702,7 @@ export async function finishRecordsImportRun(
   const actor = importActor(c);
   const outcome = await db.transaction(async (tx) => {
     await lockInstanceAdminSerialization(tx);
+    await lockImportRunWorkspaceShare(tx, runId);
     await requireImportInstanceAdmin(
       tx,
       actor,
@@ -1879,6 +1882,7 @@ export async function revalidateFinishImportRunReplay(
     finishReplayUnavailable();
   const actor = importActor(c);
   await db.transaction(async (tx) => {
+    await lockImportRunWorkspaceShare(tx, body.data.id);
     await requireImportInstanceAdmin(
       tx,
       actor,

@@ -357,6 +357,8 @@ describe("import writer: attachments (IM-4, download failure edge case)", () => 
 
   it("reports a storage failure and removes the stored object when the row cannot be written", async () => {
     const f = await writerFixture();
+    const { app } = createApp();
+    const run = await createRun(app, f, "att-storage");
     const remove = vi.fn(async () => {});
     setImportAttachmentDependencies({
       download: async () => ({
@@ -373,7 +375,7 @@ describe("import writer: attachments (IM-4, download failure edge case)", () => 
       workspaceId: f.workspace.id,
       organisationId: f.workspace.organisationId,
       projectId: f.project.id,
-      runId: randomUUID(),
+      runId: run.id,
       pluginId: "import.mcp",
       system: "att-storage",
       chunkRowId: randomUUID(),

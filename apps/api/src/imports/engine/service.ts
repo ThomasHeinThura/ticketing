@@ -32,6 +32,7 @@ import {
   requireImportProjectCapability,
   requireImportWorkspaceRead,
 } from "../access";
+import { lockImportWorkspaceShare } from "../repository";
 import { appendImportAudit, reportImportAuditWriteFailure } from "../service";
 import { getImportAdapter } from "./adapter";
 import { ImportConnectError } from "./connect-error";
@@ -243,16 +244,17 @@ export async function createEngineRun(
   const actor = importActor(c);
   const outcome = await db.transaction(async (tx) => {
     await lockInstanceAdminSerialization(tx);
-    await requireImportInstanceAdmin(
-      tx,
-      actor,
-      "POST /api/import-sources/{id}/runs",
-    );
     const [found] = await tx
       .select({ workspaceId: CONNECTION.workspaceId })
       .from(CONNECTION)
       .where(eq(CONNECTION.id, connectionId))
       .limit(1);
+    if (found) await lockImportWorkspaceShare(tx, found.workspaceId);
+    await requireImportInstanceAdmin(
+      tx,
+      actor,
+      "POST /api/import-sources/{id}/runs",
+    );
     if (!found)
       throw new HTTPException(404, { message: "Import source not found" });
     // Project reach is checked against the connection's own workspace: a project of another

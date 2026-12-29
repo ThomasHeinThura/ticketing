@@ -1,12 +1,14 @@
 import { and, eq, sql } from "drizzle-orm";
 import { schema } from "../database";
 import type { Transaction } from "../database/executor";
+import { lockImportRunWorkspaceShare } from "./repository";
 
 export async function loadRecordsReplayScope(
   tx: Transaction,
   runId: string,
   chunkId: string,
 ) {
+  const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
   const [run] = await tx
     .select({
       id: schema.importRunTable.id,
@@ -23,7 +25,8 @@ export async function loadRecordsReplayScope(
     .where(eq(schema.importRunTable.id, runId))
     .for("share")
     .limit(1);
-  if (!run) return { run: null, chunk: null };
+  if (!run || run.workspaceId !== workspaceId)
+    return { run: null, chunk: null };
   const [chunk] = await tx
     .select({
       id: schema.importChunkTable.id,

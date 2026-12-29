@@ -271,6 +271,7 @@ async function pauseRun(
   await options.beforePauseTx?.();
   let auditFailure = false;
   await db.transaction(async (tx) => {
+    const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
     const [run] = await tx
       .select()
       .from(RUN)
@@ -278,7 +279,7 @@ async function pauseRun(
       .for("update")
       .limit(1);
     await holdJobExecutionLease(tx);
-    if (run?.state !== "running") return;
+    if (run?.state !== "running" || run.workspaceId !== workspaceId) return;
     await tx
       .update(RUN)
       .set({

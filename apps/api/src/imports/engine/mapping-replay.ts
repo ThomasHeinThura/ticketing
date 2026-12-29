@@ -8,6 +8,7 @@ import {
   requireImportProjectCapability,
 } from "../access";
 import { sha256Canonical } from "../content";
+import { lockImportRunWorkspaceShare } from "../repository";
 import { MAPPING_DOMAINS } from "./adapter";
 import {
   completeness,
@@ -224,6 +225,7 @@ export async function revalidateImportMappingReplay(
 
   const actor = importActor(c);
   await db.transaction(async (tx) => {
+    await lockImportRunWorkspaceShare(tx, runId.data);
     await requireImportInstanceAdmin(
       tx,
       actor,

@@ -406,7 +406,8 @@ async function evaluateImportChunkAccess(
       status: routeDecision.status,
     };
 
-  if (!readOnly) await lockImportWorkspaceShare(tx, input.workspaceId);
+  if (lockImportHierarchy)
+    await lockImportWorkspaceShare(tx, input.workspaceId);
   const runQuery = tx
     .select()
     .from(schema.importRunTable)
