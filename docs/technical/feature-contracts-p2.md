@@ -166,9 +166,11 @@ the **only** place lifecycle side-effects are defined; `sla.md` and `assignment.
 
 - `WF-17` Entering a `completed`-group state sets `resolved_at` and, in the same
   transaction, closes any open `waiting_customer` pause and opens one `sla_pause` row with
-  reason `resolved` for each metric. The handoff touches at `resolved_at` or, to avoid a
-  primary-key collision, at least 1 ms after the latest pause start for that metric. An
-  authored `pause_sla` on an edge into a `completed`-group state opens nothing.
+  reason `resolved` for each metric. The handoff keeps `resolved_at` fixed and opens at
+  `resolved_at` or, on a primary-key collision, at the first free microsecond (preferring
+  the same millisecond for closed collisions without a covering open waiting pause, so
+  millisecond SLA evaluation has no uncovered gap). An authored `pause_sla` on an edge
+  into a `completed`-group state opens nothing.
 - `WF-18` Leaving a `completed`-group state clears `resolved_at` and closes the open
   `resolved` rows before any authored `pause_sla` runs. Nothing is backfilled: an item
   completed without `resolved` rows has none to close and reopens unchanged. A legacy open

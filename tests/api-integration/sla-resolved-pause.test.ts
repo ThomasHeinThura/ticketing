@@ -585,6 +585,13 @@ describe("resolved SLA pause continuity", () => {
           FROM work_item i JOIN sla_pause r ON r.work_item_id = i.id
           WHERE i.id = ${f.item.id} AND r.metric = 'resolution' AND r.reason = 'resolved'`);
         expect(exact.rows[0]).toEqual({ cutoff: true, boundary: true });
+        if (scenario === "later open") {
+          const closedWait = await db.execute<{ zero: boolean }>(sql`
+            SELECT bool_and(ended_at = started_at) AS zero FROM sla_pause
+            WHERE work_item_id = ${f.item.id} AND metric = 'resolution'
+              AND reason = 'waiting_customer'`);
+          expect(closedWait.rows[0]?.zero).toBe(true);
+        }
         expect(await f.sla()).toMatchObject({
           state: "met",
           consumedMinutes: 100,
@@ -605,6 +612,60 @@ describe("resolved SLA pause continuity", () => {
       }
     },
   );
+
+  it("keeps a finite closed collision inside the cutoff millisecond with no false breach on reopen", async () => {
+    const f = await fixture(100);
+    await db.execute(sql`UPDATE work_item SET sla_started_at =
+      date_trunc('milliseconds', clock_timestamp()) - interval '110 minutes'
+        + 998 * interval '1 microsecond' WHERE id = ${f.item.id}`);
+    await db.execute(sql`INSERT INTO sla_pause (work_item_id, metric, started_at, ended_at, reason)
+      SELECT id, 'resolution', sla_started_at AT TIME ZONE 'UTC' + interval '100 minutes',
+        sla_started_at AT TIME ZONE 'UTC' + interval '100 minutes 1 microsecond', 'resolved'
+      FROM work_item WHERE id = ${f.item.id}`);
+    await db.execute(sql`INSERT INTO sla_pause (work_item_id, metric, started_at, ended_at, reason)
+      SELECT id, 'resolution', sla_started_at AT TIME ZONE 'UTC' + interval '100 minutes 1 microsecond',
+        sla_started_at AT TIME ZONE 'UTC' + interval '100 minutes 1 microsecond', 'waiting_customer'
+      FROM work_item WHERE id = ${f.item.id}`);
+    await db.execute(sql`CREATE FUNCTION item6_test_completion_clock() RETURNS trigger AS $$
+      BEGIN NEW.resolved_at := NEW.sla_started_at + interval '100 minutes'; RETURN NEW; END
+      $$ LANGUAGE plpgsql`);
+    try {
+      await db.execute(sql`CREATE TRIGGER item6_test_completion_clock BEFORE UPDATE OF resolved_at ON work_item
+        FOR EACH ROW WHEN (OLD.resolved_at IS NULL AND NEW.resolved_at IS NOT NULL)
+        EXECUTE FUNCTION item6_test_completion_clock()`);
+      await f.move("done");
+      const exact = await db.execute<{ cutoff: boolean; boundary: boolean }>(
+        sql`
+        SELECT i.resolved_at = i.sla_started_at + interval '100 minutes' AS cutoff,
+          r.started_at = (i.resolved_at AT TIME ZONE 'UTC') - interval '1 microsecond' AS boundary
+        FROM work_item i JOIN sla_pause r ON r.work_item_id = i.id
+        WHERE i.id = ${f.item.id} AND r.metric = 'resolution' AND r.reason = 'resolved'
+          AND r.ended_at IS NULL`,
+      );
+      expect(exact.rows[0]).toEqual({ cutoff: true, boundary: true });
+      expect(await f.sla()).toMatchObject({
+        state: "met",
+        consumedMinutes: 100,
+      });
+      await elapse(f, 30);
+      await f.move("waiting");
+      expect((await scanSla()).degraded).toBe(false);
+      for (const metric of ["first_response", "resolution"]) {
+        expect(await f.sla(metric)).toMatchObject({
+          state: "at_risk",
+          consumedMinutes: 100,
+        });
+      }
+      expect(
+        (await slaEvents()).filter((kind) => kind.startsWith("sla.breached")),
+      ).toEqual([]);
+    } finally {
+      await db.execute(
+        sql`DROP TRIGGER IF EXISTS item6_test_completion_clock ON work_item`,
+      );
+      await db.execute(sql`DROP FUNCTION item6_test_completion_clock()`);
+    }
+  });
 
   it("retains a breached first-response deadline in the breach analysis facts after completion", async () => {
     const f = await fixture(130);

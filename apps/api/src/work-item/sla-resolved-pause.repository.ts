@@ -17,7 +17,7 @@ export async function openResolvedSlaPauses(
   workItemId: string,
 ): Promise<void> {
   for (const metric of SLA_METRICS) {
-    const result = await tx.execute<{ at: string }>(sql`
+    const result = await tx.execute<{ at: string; cutoff: string }>(sql`
       SELECT COALESCE(
         CASE WHEN NOT EXISTS (
           SELECT 1 FROM sla_pause p WHERE p.work_item_id = ${workItemId}
@@ -25,7 +25,7 @@ export async function openResolvedSlaPauses(
             AND p.ended_at IS NULL AND p.started_at <= w.at
         ) AND EXISTS (
           SELECT 1 FROM sla_pause p WHERE p.work_item_id = ${workItemId}
-            AND p.metric = ${metric} AND p.started_at = w.at AND p.ended_at = w.at
+            AND p.metric = ${metric} AND p.started_at = w.at AND p.ended_at IS NOT NULL
         ) THEN (
           SELECT candidate.at FROM generate_series(0, 999) n
           CROSS JOIN LATERAL (SELECT date_trunc('milliseconds', w.at)
@@ -42,18 +42,19 @@ export async function openResolvedSlaPauses(
           WHERE NOT EXISTS (SELECT 1 FROM sla_pause p WHERE p.work_item_id = ${workItemId}
             AND p.metric = ${metric} AND p.started_at = w.at + n * interval '1 microsecond')
           ORDER BY n LIMIT 1)
-      )::text AS at
+      )::text AS at,
+      w.at::text AS cutoff
       FROM (
         SELECT resolved_at AT TIME ZONE 'UTC' AS at FROM work_item WHERE id = ${workItemId}
       ) w
     `);
     const row = result.rows[0];
     if (!row) throw new Error("Resolved SLA handoff unavailable");
-    const { at } = row;
+    const { at, cutoff } = row;
     await tx
       .update(slaPauseTable)
       .set({
-        endedAt: sql`GREATEST(${at}::timestamptz, ${slaPauseTable.startedAt})`,
+        endedAt: sql`CASE WHEN ${slaPauseTable.startedAt} > ${cutoff}::timestamptz THEN ${slaPauseTable.startedAt} ELSE ${at}::timestamptz END`,
       })
       .where(
         and(
