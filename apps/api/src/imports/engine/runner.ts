@@ -9,11 +9,11 @@
  * creator is only in the audit trail. Per chunk it re-checks live instance-admin authority, the key's
  * enabled state and capabilities, and project reach (all inside `requireImportInstanceAdmin` /
  * `requireImportProjectCapability`): first in a short transaction that holds the instance-admin lock
- * SHARED, then again at the start of the (serializable) chunk transaction, which holds no lock.
- * Holding the lock exclusively for a whole chunk would block every administrator change for the
- * chunk's duration. A change that commits while a chunk is writing takes effect at the next chunk,
- * exactly as it did when it had to wait for the chunk's lock. Any loss pauses the run (fail closed).
- * The runner never falls back to a system actor.
+ * SHARED, then again inside the (read committed) chunk transaction, which does not hold that lock.
+ * Holding it exclusively for a whole chunk would block every administrator change for the chunk's
+ * duration. A change that commits while a chunk is writing is seen by the chunk's later checks,
+ * which roll it back, or else by the next chunk's gate. Any loss pauses the run (fail closed). The
+ * runner never falls back to a system actor.
  */
 import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
@@ -25,6 +25,7 @@ import {
   importLossTable,
 } from "../../database/schema-imports";
 import { lockInstanceAdminSerializationShared } from "../../instance/users/repository";
+import { lockWorkspaceLabelNames } from "../../label/repository";
 import {
   assertJobExecutionOwned,
   holdJobExecutionLease,
@@ -39,6 +40,7 @@ import {
   requireImportProjectCapability,
 } from "../access";
 import { ensureImportAdaptersRegistered } from "../adapters";
+import { lockImportRunWorkspaceShare } from "../repository";
 import {
   appendImportAudit,
   commitImportChunk,
@@ -269,6 +271,7 @@ async function pauseRun(
   await options.beforePauseTx?.();
   let auditFailure = false;
   await db.transaction(async (tx) => {
+    const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
     const [run] = await tx
       .select()
       .from(RUN)
@@ -276,7 +279,7 @@ async function pauseRun(
       .for("update")
       .limit(1);
     await holdJobExecutionLease(tx);
-    if (run?.state !== "running") return;
+    if (run?.state !== "running" || run.workspaceId !== workspaceId) return;
     await tx
       .update(RUN)
       .set({
@@ -372,12 +375,13 @@ async function assertAuthority(
  * The per-chunk authority gate, taken BEFORE the chunk transaction. The instance-admin lock is held
  * in SHARED mode for this short transaction only: it observes a role change in flight (those hold the
  * lock exclusively) without keeping one waiting while the chunk writes. The chunk itself then runs
- * lock-free; its own authority check at the start reads the snapshot it writes under. A revocation
- * that commits while the chunk writes is seen by the next chunk's gate, so the run stops there.
+ * without it; at read committed each of its own checks sees what committed before that check, and a
+ * later revocation is seen by the next chunk's gate, so the run stops there.
  */
 async function recheckAuthorityUnderSharedLock(runId: string) {
   await db.transaction(async (tx) => {
     await lockInstanceAdminSerializationShared(tx);
+    await lockImportRunWorkspaceShare(tx, runId);
     const [row] = await tx
       .select()
       .from(RUN)
@@ -497,12 +501,15 @@ async function chunkTransaction(
     duringChunk?: ((tx: Transaction) => Promise<void>) | undefined;
   },
 ): Promise<ChunkOutcome> {
+  const workspaceId = await lockImportRunWorkspaceShare(tx, input.runId);
   const [locked] = await tx
     .select()
     .from(RUN)
     .where(eq(RUN.id, input.runId))
     .for("update")
     .limit(1);
+  // Gone with its workspace while this waited: nothing is left to import or pause.
+  if (!locked || locked.workspaceId !== workspaceId) return { kind: "stopped" };
   const extendLease = await holdJobExecutionLease(tx);
   const run = asEngineRun(locked);
   if (run.state !== "running" || run.enginePhase !== "executing")
@@ -532,6 +539,10 @@ async function chunkTransaction(
   )
     throw new EngineStop("approved_count_exceeded");
 
+  if (
+    input.resolved.some((record) => record.record?.item.labelIds !== undefined)
+  )
+    await lockWorkspaceLabelNames(tx, run.workspaceId, []);
   const actor = await assertAuthority(tx, run, {
     lockHierarchyBeforeProject: true,
   });
@@ -558,6 +569,23 @@ async function chunkTransaction(
   const records = writable.flatMap((d) =>
     d.resolved.record ? [d.resolved.record] : [],
   );
+  // A record that exists in the source but was rejected is still present: do not let the
+  // end-of-run stale marking treat it as deleted at the source.
+  const rejectedSeen = decisions
+    .filter((d) => d.row.outcome === "reject")
+    .map((d) => ({
+      sourceType: d.resolved.sourceType,
+      sourceId: d.resolved.sourceId,
+    }));
+  if (rejectedSeen.length)
+    await touchSeenImportSources(tx, {
+      workspaceId: run.workspaceId,
+      pluginId: run.pluginId,
+      sourceRef: run.sourceRef,
+      currentRunId: run.id,
+      records: rejectedSeen,
+    });
+
   if (records.length > 0) {
     const chunkId = deriveChunkId(
       run.id,
@@ -582,6 +610,7 @@ async function chunkTransaction(
       records,
       ...(records.length > 50 ? { approvedLarge: true } : {}),
       skipAdminSerialization: true,
+      propagateRetryableAudit: true,
     });
     if (commit.kind !== "committed")
       throw new HTTPException(409, { message: "Import chunk not committed" });
@@ -610,23 +639,6 @@ async function chunkTransaction(
         commit.writerLosses,
       );
   }
-  // A record that exists in the source but was rejected is still present: do not let the
-  // end-of-run stale marking treat it as deleted at the source.
-  const rejectedSeen = decisions
-    .filter((d) => d.row.outcome === "reject")
-    .map((d) => ({
-      sourceType: d.resolved.sourceType,
-      sourceId: d.resolved.sourceId,
-    }));
-  if (rejectedSeen.length)
-    await touchSeenImportSources(tx, {
-      workspaceId: run.workspaceId,
-      pluginId: run.pluginId,
-      sourceRef: run.sourceRef,
-      currentRunId: run.id,
-      records: rejectedSeen,
-    });
-
   // Loss rows (idempotent per run/source/code/detail) for everything this page lost or rejected.
   const lossRows = decisions.flatMap(({ resolved, row }) => {
     const own = [...resolved.losses];
@@ -709,100 +721,110 @@ async function finalizeRun(
       await reconcileImportLossIndex(runId);
       await recheckAuthorityUnderSharedLock(runId);
       await options.beforeWriteTx?.("finalize");
-      outcome = await withCreationTransaction(async (tx) => {
-        const [locked] = await tx
-          .select()
-          .from(RUN)
-          .where(eq(RUN.id, runId))
-          .for("update")
-          .limit(1);
-        const extendLease = await holdJobExecutionLease(tx);
-        const run = asEngineRun(locked);
-        if (
-          run.state !== "running" ||
-          run.enginePhase !== "executing" ||
-          !run.sourceCursor?.exhausted
-        )
-          return { kind: "stopped" as const };
-        const mapping = await loadMapping(tx, run, "share");
-        const bound = bindingFailure(run, mapping.version);
-        if (bound) throw new EngineStop(bound);
-        const actor = await assertAuthority(tx, run, {
-          lockHierarchyBeforeProject: true,
-        });
-        const writer = await createImportWriterContext(tx, run);
-        for (let pass = 0; pass < 500; pass += 1) {
-          const step = await resolveDeferredImportLinks(writer, {
-            finalize: true,
+      outcome = await withCreationTransaction(
+        async (tx) => {
+          const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
+          const [locked] = await tx
+            .select()
+            .from(RUN)
+            .where(eq(RUN.id, runId))
+            .for("update")
+            .limit(1);
+          if (!locked || locked.workspaceId !== workspaceId)
+            return { kind: "stopped" as const };
+          const extendLease = await holdJobExecutionLease(tx);
+          const run = asEngineRun(locked);
+          if (
+            run.state !== "running" ||
+            run.enginePhase !== "executing" ||
+            !run.sourceCursor?.exhausted
+          )
+            return { kind: "stopped" as const };
+          const mapping = await loadMapping(tx, run, "share");
+          const bound = bindingFailure(run, mapping.version);
+          if (bound) throw new EngineStop(bound);
+          const actor = await assertAuthority(tx, run, {
+            lockHierarchyBeforeProject: true,
           });
-          if (step.processed === 0) break;
-        }
-        await options.duringFinalize?.(tx);
-        if (writer.losses.length)
-          await insertImportLossRows(
+          const writer = await createImportWriterContext(tx, run);
+          for (let pass = 0; pass < 500; pass += 1) {
+            const step = await resolveDeferredImportLinks(writer, {
+              finalize: true,
+            });
+            if (step.processed === 0) break;
+          }
+          await options.duringFinalize?.(tx);
+          if (writer.losses.length)
+            await insertImportLossRows(
+              tx,
+              {
+                workspaceId: run.workspaceId,
+                importRunId: run.id,
+                importChunkId: null,
+              },
+              writer.losses,
+            );
+          // Reached only after the cursor is exhausted: the source was enumerated in full.
+          const scope =
+            run.sourceConnectionId === null
+              ? null
+              : (getImportAdapter(run.pluginId)?.staleScope?.(
+                  toAdapterConnection(
+                    await loadConnection(
+                      tx,
+                      run.workspaceId,
+                      run.sourceConnectionId,
+                    ),
+                  ),
+                ) ?? null);
+          await markMissingImportSourcesStale(tx, {
+            workspaceId: run.workspaceId,
+            pluginId: run.pluginId,
+            sourceRef: run.sourceRef,
+            currentRunId: run.id,
+            scope,
+          });
+          const stats = run.stats;
+          await tx
+            .update(RUN)
+            .set({
+              state: "completed",
+              enginePhase: "completed",
+              version: run.version + 1,
+              updatedAt: new Date(),
+            })
+            .where(eq(RUN.id, run.id));
+          const auditFailure = await appendImportAudit(
             tx,
             {
+              actorId: actor.userId,
+              actorType: actor.actorType,
+              apiKeyId: actor.apiKeyId,
               workspaceId: run.workspaceId,
-              importRunId: run.id,
-              importChunkId: null,
+              projectId: run.projectId,
+              action: "import.run",
+              entityType: "import_run",
+              entityId: run.id,
+              before: null,
+              after: {
+                operation: "completed",
+                runId: run.id,
+                counts: {
+                  created: stats.created ?? 0,
+                  updated: stats.updated ?? 0,
+                  skipped: stats.skipped ?? 0,
+                  rejected: stats.rejected ?? 0,
+                  processed: stats.processed ?? 0,
+                },
+              },
             },
-            writer.losses,
+            { propagateRetryable: true },
           );
-        // Reached only after the cursor is exhausted: the source was enumerated in full.
-        const scope =
-          run.sourceConnectionId === null
-            ? null
-            : (getImportAdapter(run.pluginId)?.staleScope?.(
-                toAdapterConnection(
-                  await loadConnection(
-                    tx,
-                    run.workspaceId,
-                    run.sourceConnectionId,
-                  ),
-                ),
-              ) ?? null);
-        await markMissingImportSourcesStale(tx, {
-          workspaceId: run.workspaceId,
-          pluginId: run.pluginId,
-          sourceRef: run.sourceRef,
-          currentRunId: run.id,
-          scope,
-        });
-        const stats = run.stats;
-        await tx
-          .update(RUN)
-          .set({
-            state: "completed",
-            enginePhase: "completed",
-            version: run.version + 1,
-            updatedAt: new Date(),
-          })
-          .where(eq(RUN.id, run.id));
-        const auditFailure = await appendImportAudit(tx, {
-          actorId: actor.userId,
-          actorType: actor.actorType,
-          apiKeyId: actor.apiKeyId,
-          workspaceId: run.workspaceId,
-          projectId: run.projectId,
-          action: "import.run",
-          entityType: "import_run",
-          entityId: run.id,
-          before: null,
-          after: {
-            operation: "completed",
-            runId: run.id,
-            counts: {
-              created: stats.created ?? 0,
-              updated: stats.updated ?? 0,
-              skipped: stats.skipped ?? 0,
-              rejected: stats.rejected ?? 0,
-              processed: stats.processed ?? 0,
-            },
-          },
-        });
-        await extendLease();
-        return { kind: "completed" as const, auditFailure };
-      });
+          await extendLease();
+          return { kind: "completed" as const, auditFailure };
+        },
+        { isolationLevel: "read committed" },
+      );
       await options.afterCommit?.();
     } catch (error) {
       if (error instanceof JobExecutionReservationLostError) throw error;
@@ -977,26 +999,33 @@ export async function runImportRun(
     try {
       await recheckAuthorityUnderSharedLock(run.id);
       await options.beforeWriteTx?.("chunk");
-      outcome = await withCreationTransaction(async (tx) => {
-        unpublished.current = null;
-        const done = await chunkTransaction(tx, {
-          runId: run.id,
-          cursor: cursor.cursor,
-          page,
-          resolved,
-          needsApproval,
-          duringChunk: options.duringChunk,
-        });
-        if (done.kind === "advanced")
-          unpublished.current = { nextCursor: page.nextCursor };
-        return done;
-      });
+      outcome = await withCreationTransaction(
+        async (tx) => {
+          unpublished.current = null;
+          const done = await chunkTransaction(tx, {
+            runId: run.id,
+            cursor: cursor.cursor,
+            page,
+            resolved,
+            needsApproval,
+            duringChunk: options.duringChunk,
+          });
+          if (done.kind === "advanced")
+            unpublished.current = { nextCursor: page.nextCursor };
+          return done;
+        },
+        { isolationLevel: "read committed" },
+      );
       await options.afterCommit?.();
     } catch (error) {
       if (error instanceof JobExecutionReservationLostError) throw error;
       if (error instanceof EngineStop) return pause(error.reason);
-      if (error instanceof HTTPException && error.status === 409)
-        return pause("conflict");
+      if (error instanceof HTTPException) {
+        if (error.status === 409) return pause("conflict");
+        // Authority or reach lost mid-chunk: the writer's own check rolled the chunk back.
+        if (error.status === 403) return pause("authority_lost");
+        if (error.status === 404) return pause("project_reach_lost");
+      }
       if (isTransientImportError(error) && retries < TRANSIENT_RETRIES) {
         // Reloading the run at the top of the loop is the reconciliation: a paused or cancelled run,
         // lost authority or reach, or a cursor that already advanced (the commit did succeed) is

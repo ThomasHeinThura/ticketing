@@ -13,8 +13,10 @@ import {
   assertProjectStillLive,
   assertWorkItemStillLive,
   projectNotDeletedClause,
+  workItemProjectChanged,
 } from "../assert-work-item-live";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
+import { findWorkItemProjectIdByKey } from "../repository";
 import { cancelPendingScheduledTransitions } from "../scheduled-transition-cancel";
 import { WorkItemVersionConflictError } from "./update-work-item";
 
@@ -23,10 +25,10 @@ import { WorkItemVersionConflictError } from "./update-work-item";
  * history; it never starts the 30-day purge timer (`WI-21`) and is independent of `deleted_at`.
  *
  * Shared by `POST /api/v2/work-items/{key}/archive` and the bulk `archive` operation. The caller
- * has already decided reach and `work_item:update`; this function re-reads the row under
- * `FOR UPDATE` (a concurrent soft-delete or archive between the middleware and here is a 404),
- * enforces `assertedVersion` when supplied, and writes the activity, audit row and realtime
- * event in the same transaction.
+ * has already decided reach and `work_item:update`; this function locks the project `FOR SHARE`
+ * and then re-reads the row under `FOR UPDATE` (a concurrent soft-delete or archive between the
+ * middleware and here is a 404), enforces `assertedVersion` when supplied, and writes the
+ * activity, audit row and realtime event in the same transaction.
  */
 export async function archiveWorkItem(
   key: string,
@@ -37,6 +39,12 @@ export async function archiveWorkItem(
 ) {
   const now = new Date();
   const { archived, realtimeEvent } = await db.transaction(async (tx) => {
+    // Project before item (as `move-work-item.ts`): an import holds the project lock while it
+    // locks linked items, so item-first here deadlocks against it.
+    const projectId = await findWorkItemProjectIdByKey(tx, key, workspaceId);
+    if (!projectId)
+      throw new HTTPException(404, { message: "Work item not found" });
+    await assertProjectStillLive(tx, projectId);
     const [locked] = await tx
       .select()
       .from(workItemTable)
@@ -52,7 +60,6 @@ export async function archiveWorkItem(
       .for("update");
 
     assertWorkItemStillLive(locked);
-    await assertProjectStillLive(tx, locked.projectId);
     if (
       options.assertedVersion !== undefined &&
       locked.version !== options.assertedVersion
@@ -62,6 +69,7 @@ export async function archiveWorkItem(
         locked.version,
       );
     }
+    if (locked.projectId !== projectId) throw workItemProjectChanged();
 
     const [archived] = await tx
       .update(workItemTable)

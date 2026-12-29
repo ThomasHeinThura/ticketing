@@ -16,6 +16,7 @@ import {
 } from "../work-item/comment-access";
 import { markCommentDeletionPreviewDone } from "../work-item/comment-purge.repository";
 import { deleteCommentInTransaction } from "../work-item/controllers/delete-comment";
+import { lockWorkItemProjectsShare } from "../work-item/repository";
 import {
   approveClickDeletion,
   type ClickDeletionApprovalInput,
@@ -44,6 +45,8 @@ export async function loadCommentDeletionTarget(
     .where(eq(schema.commentTable.id, id))
     .limit(1);
   if (!anchor) return undefined;
+  // Project before item: an import holds the project lock while it locks linked items.
+  const projectIds = await lockWorkItemProjectsShare(tx, [anchor.workItemId]);
   const [item] = await tx
     .select()
     .from(schema.workItemTable)
@@ -57,7 +60,7 @@ export async function loadCommentDeletionTarget(
     )
     .for("share")
     .limit(1);
-  if (!item) return undefined;
+  if (!item || !projectIds.has(item.projectId)) return undefined;
   const [project] = await tx
     .select()
     .from(schema.projectTable)

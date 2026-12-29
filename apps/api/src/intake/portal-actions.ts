@@ -23,11 +23,13 @@ import {
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../work-item/assert-work-item-live";
 import {
   publishWorkItemHint,
   recordWorkItemEvent,
 } from "../work-item/native-event";
+import { lockWorkItemProjectsShare } from "../work-item/repository";
 import {
   findReopenWindowDays,
   isWithinReopenWindow,
@@ -87,6 +89,8 @@ async function lockLinkedWorkItem(
   workItemId: string,
   requesterId: string,
 ) {
+  // Project before item; the requester check still precedes the project judgement.
+  const projectIds = await lockWorkItemProjectsShare(tx, [workItemId]);
   const [item] = await tx
     .select()
     .from(schema.workItemTable)
@@ -96,6 +100,7 @@ async function lockLinkedWorkItem(
   assertWorkItemStillLive(item, "Submission not found");
   if (item.requesterId !== requesterId)
     throw new HTTPException(404, { message: "Submission not found" });
+  if (!projectIds.has(item.projectId)) throw workItemProjectChanged();
   await assertProjectStillLive(tx, item.projectId, "Submission not found");
   return item;
 }

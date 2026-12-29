@@ -10,6 +10,7 @@ import {
   projectAncestryFor,
   projectOwnerTeamFor,
 } from "../utils/project-ancestry";
+import { lockWorkItemProjectsShare } from "../work-item/repository";
 import { lockRelationGraph } from "../work-item-relation/blockers";
 import {
   deleteWorkItemRelationInTransaction,
@@ -51,8 +52,12 @@ export async function loadRelationDeletionTarget(
     .limit(1);
   if (!graphAnchor) return undefined;
   // Final-blocker detection shares this workspace graph gate with create/transition/delete.
-  // The lifecycle lock (held by callers) comes first, then graph, items and projects.
+  // The lifecycle lock (held by callers) comes first, then graph, projects and items.
   await lockRelationGraph(tx, graphAnchor.workspaceId);
+  const lockedProjectIds = await lockWorkItemProjectsShare(tx, [
+    candidate.sourceId,
+    candidate.targetId,
+  ]);
   const endpoints = await tx
     .select({
       id: schema.workItemTable.id,
@@ -82,12 +87,15 @@ export async function loadRelationDeletionTarget(
     )
     .orderBy(asc(schema.workItemTable.id))
     .for("update", { of: schema.workItemTable });
-  // Match relation mutation lock order: every item first, then projects in ID order.
-  // Locking joined projects FOR UPDATE here would invert the shared-project lock path.
+  // The joined projects are already locked; this reads them live, in ID order.
   const projectIds = [
     ...new Set(endpoints.map((endpoint) => endpoint.projectId)),
   ].sort();
-  if (projectIds.length === 0) return undefined;
+  if (
+    projectIds.length === 0 ||
+    projectIds.some((id) => !lockedProjectIds.has(id))
+  )
+    return undefined;
   const projects = await tx
     .select({
       id: schema.projectTable.id,

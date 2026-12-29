@@ -10,8 +10,10 @@ import { getFileExtension, sanitizePathSegment } from "../../storage/shared";
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../../work-item/assert-work-item-live";
 import { resolveCommentAuthors } from "../../work-item/comment-access";
+import { findWorkItemProjectIdById } from "../../work-item/repository";
 import { isMimeTypeAllowedForExtension } from "../magic-bytes";
 import {
   countWorkItemAttachments,
@@ -177,9 +179,14 @@ export async function presignAttachment(input: PresignAttachmentInput) {
 
   // Serialize reservations on the parent before checking the remaining attachment slots.
   const inserted = await db.transaction(async (tx) => {
+    // Project before item: an import holds the project lock while it locks linked items.
+    const projectId = await findWorkItemProjectIdById(tx, workItemId);
+    if (!projectId)
+      throw new HTTPException(404, { message: "Work item not found" });
+    await assertProjectStillLive(tx, projectId);
     const [locked] = await lockAttachmentWorkItem(tx, { workItemId });
     assertWorkItemStillLive(locked);
-    await assertProjectStillLive(tx, locked.projectId);
+    if (locked.projectId !== projectId) throw workItemProjectChanged();
 
     const [countRow] = await countWorkItemAttachments(tx, workItemId);
     const existingCount = countRow?.value ?? 0;

@@ -12,8 +12,10 @@ import {
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../work-item/assert-work-item-live";
 import { recordWorkItemEvent } from "../work-item/native-event";
+import { lockWorkItemProjectsShare } from "../work-item/repository";
 import { broadcastNativeWorkItemHint } from "../ws";
 import {
   emitUnblockedTargets,
@@ -56,6 +58,8 @@ async function lockedPair(
   workspaceId: string,
   authorize: RelationAuthorizer,
 ) {
+  // Projects before items; missing endpoints and dead projects are judged below, in that order.
+  const projectIds = await lockWorkItemProjectsShare(tx, [sourceId, targetId]);
   const endpoints = await lockEndpoints(tx, [sourceId, targetId]);
   if (endpoints.length !== new Set([sourceId, targetId]).size)
     throw new HTTPException(404, { message: "Work item not found" });
@@ -66,8 +70,10 @@ async function lockedPair(
   }
   for (const projectId of [
     ...new Set(endpoints.map((row) => row.projectId)),
-  ].sort())
+  ].sort()) {
+    if (!projectIds.has(projectId)) throw workItemProjectChanged();
     await assertProjectStillLive(tx, projectId);
+  }
   for (const row of endpoints) await authorize(row);
   return endpoints;
 }

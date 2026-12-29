@@ -22,6 +22,7 @@ import {
   type SlaCalendarEvaluationInput,
   type SlaEvaluationPolicyCache,
 } from "../sla-policy/evaluation";
+import { lockWorkItemProjectsShare } from "../work-item/repository";
 import { assertJobExecutionOwned, withJobLease } from "./leader-lock";
 import { readSlaScanSnapshot } from "./repository";
 import { enqueueSlaEvent } from "./sla-escalation";
@@ -39,6 +40,8 @@ export async function scanWorkItemSla(
   policyCache?: SlaEvaluationPolicyCache,
 ): Promise<number> {
   return db.transaction(async (tx) => {
+    // Project before item: an import holds the project lock while it locks linked items.
+    const projectIds = await lockWorkItemProjectsShare(tx, [itemId]);
     const [item] = await tx
       .select()
       .from(workItemTable)
@@ -49,7 +52,8 @@ export async function scanWorkItemSla(
       item.resolvedAt ||
       item.archivedAt ||
       item.deletedAt ||
-      !item.slaPolicyVersionId
+      !item.slaPolicyVersionId ||
+      !projectIds.has(item.projectId)
     )
       return 0;
     const [project] = await tx

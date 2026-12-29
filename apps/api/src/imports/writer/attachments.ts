@@ -393,8 +393,9 @@ async function processOne(
  * lease, as chunk, finalize and pause do. No-op lease fence outside a leased import job.
  */
 async function fenceAttachmentOutcome(tx: Transaction, runId: string) {
-  await lockImportRunRow(tx, runId);
+  const exists = await lockImportRunRow(tx, runId);
   await holdJobExecutionLease(tx);
+  return exists;
 }
 
 /** The chunk's report and pending ledger, locked until `tx` ends. */
@@ -437,7 +438,8 @@ async function insertAttachment(
     size: number;
   },
 ): Promise<"written" | "duplicate" | "conflict" | "deferred"> {
-  await fenceAttachmentOutcome(tx, job.runId);
+  if (!(await fenceAttachmentOutcome(tx, job.runId)))
+    throw new Error(ITEM_GONE);
   if (!(await instanceFeatureEnabled("feature.import", tx))) return "deferred";
   const { attachment } = job;
   const [item] = await tx
@@ -564,7 +566,7 @@ export async function settleChunkAttachments(
 ): Promise<ImportLoss[]> {
   if (!settled.length && !losses.length && !retried.length) return [];
   return db.transaction(async (tx) => {
-    await fenceAttachmentOutcome(tx, runId);
+    if (!(await fenceAttachmentOutcome(tx, runId))) return [];
     const chunk = await lockChunkLedger(tx, chunkRowId);
     if (!chunk) return [];
     const done = new Set(settled.map(importAttachmentJobKey));

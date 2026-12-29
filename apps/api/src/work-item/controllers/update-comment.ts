@@ -11,12 +11,17 @@ import type { ApiKey } from "../../openapi";
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../assert-work-item-live";
 import {
   commentAccess,
   loadCommentCaller,
   resolveCommentAuthors,
 } from "../comment-access";
+import {
+  findCommentWorkItemId,
+  findWorkItemProjectIdById,
+} from "../repository";
 
 // `CA-17`: "Editing is allowed for 15 minutes by the author."
 
@@ -43,20 +48,14 @@ export async function updateComment(
   impersonated = false,
 ) {
   return db.transaction(async (tx) => {
-    const [locked] = await tx
-      .select()
-      .from(commentTable)
-      .where(
-        and(
-          eq(commentTable.id, commentId),
-          eq(commentTable.workspaceId, workspaceId),
-        ),
-      )
-      .for("update");
-
-    if (!locked || locked.deletedAt !== null) {
+    const workItemId = await findCommentWorkItemId(tx, commentId, workspaceId);
+    if (!workItemId)
       throw new HTTPException(404, { message: "Comment not found" });
-    }
+
+    const projectId = await findWorkItemProjectIdById(tx, workItemId);
+    if (!projectId)
+      throw new HTTPException(404, { message: "Work item not found" });
+    await assertProjectStillLive(tx, projectId);
 
     const [workItem] = await tx
       .select({
@@ -68,13 +67,30 @@ export async function updateComment(
       .from(workItemTable)
       .where(
         and(
-          eq(workItemTable.id, locked.workItemId),
+          eq(workItemTable.id, workItemId),
           eq(workItemTable.workspaceId, workspaceId),
         ),
       )
       .for("share");
     assertWorkItemStillLive(workItem);
-    await assertProjectStillLive(tx, workItem.projectId);
+    if (workItem.projectId !== projectId) throw workItemProjectChanged();
+
+    const [locked] = await tx
+      .select()
+      .from(commentTable)
+      .where(
+        and(
+          eq(commentTable.id, commentId),
+          eq(commentTable.workspaceId, workspaceId),
+        ),
+      )
+      .for("update");
+    if (
+      !locked ||
+      locked.deletedAt !== null ||
+      locked.workItemId !== workItem.id
+    )
+      throw new HTTPException(404, { message: "Comment not found" });
 
     const caller = await loadCommentCaller(
       tx,

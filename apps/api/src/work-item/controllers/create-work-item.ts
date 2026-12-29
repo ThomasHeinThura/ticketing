@@ -14,6 +14,7 @@ import { resolveProjectSlaPolicyId } from "../../project/effective-settings";
 import { isUniqueViolation } from "../../utils/is-unique-violation";
 import { type ActivityActorType, recordWorkItemActivity } from "../activity";
 import {
+  type DeferredAudits,
   publishInitialWorkItemFields,
   recordInitialWorkItemFields,
 } from "../create-initial-fields";
@@ -85,6 +86,8 @@ export type CreateWorkItemInput = InitialWorkItemFields & {
   sla?: "none";
   /** Imports: stamps the `created` activity row as imported, with the source time and author. */
   createdActivity?: CreatedActivityImport;
+  /** Imports: collects the initial-field audits to run after the chunk's row locks. */
+  deferAudit?: DeferredAudits;
   /** Runs inside the create transaction right after the row and its initial fields (`WI-5` templates). */
   afterInsert?: (
     tx: Parameters<Parameters<typeof withCreationTransaction>[0]>[0],
@@ -280,6 +283,7 @@ export async function createWorkItemInTransaction(
     actorId,
     actorType,
     source === "import" ? "import" : undefined,
+    input.deferAudit,
   );
   await input.afterInsert?.(tx, inserted);
   return {

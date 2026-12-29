@@ -2,6 +2,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { schema } from "../database";
 import type { Transaction } from "../database/executor";
 import { importLossTable } from "../database/schema-imports";
+import { lockImportRunWorkspaceShare } from "./repository";
 
 const RUN = schema.importRunTable;
 const CHUNK = schema.importChunkTable;
@@ -85,23 +86,25 @@ export async function listNormalizedTitleTargetRows(
 }
 
 export async function shareImportRunById(tx: Transaction, runId: string) {
+  const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
   const [run] = await tx
     .select(FINISH_RUN_COLUMNS)
     .from(RUN)
     .where(eq(RUN.id, runId))
     .for("share")
     .limit(1);
-  return run ?? null;
+  return run?.workspaceId === workspaceId ? run : null;
 }
 
 export async function lockImportRunById(tx: Transaction, runId: string) {
+  const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
   const [run] = await tx
     .select(FINISH_RUN_COLUMNS)
     .from(RUN)
     .where(eq(RUN.id, runId))
     .for("update")
     .limit(1);
-  return run ?? null;
+  return run?.workspaceId === workspaceId ? run : null;
 }
 
 /** Committed chunks' not-yet-resolved attachment ledger entries, counted in SQL. */

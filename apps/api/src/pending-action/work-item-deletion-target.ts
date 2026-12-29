@@ -48,6 +48,24 @@ export async function loadWorkItemDeletionTarget(
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(${WORK_ITEM_HIERARCHY_LOCK_NAMESPACE}, hashtext(${anchor.projectId}))`,
   );
+  // Project before item: an import holds the project lock while it locks linked items.
+  const [project] = await tx
+    .select({
+      id: schema.projectTable.id,
+      name: schema.projectTable.name,
+      organisationId: schema.projectTable.organisationId,
+    })
+    .from(schema.projectTable)
+    .where(
+      and(
+        eq(schema.projectTable.id, anchor.projectId),
+        eq(schema.projectTable.workspaceId, anchor.workspaceId),
+        isNull(schema.projectTable.archivedAt),
+        isNull(schema.projectTable.deletedAt),
+      ),
+    )
+    .for("share")
+    .limit(1);
   const [item] = await tx
     .select()
     .from(schema.workItemTable)
@@ -66,23 +84,6 @@ export async function loadWorkItemDeletionTarget(
     item.projectId !== anchor.projectId
   )
     return undefined;
-  const [project] = await tx
-    .select({
-      id: schema.projectTable.id,
-      name: schema.projectTable.name,
-      organisationId: schema.projectTable.organisationId,
-    })
-    .from(schema.projectTable)
-    .where(
-      and(
-        eq(schema.projectTable.id, item.projectId),
-        eq(schema.projectTable.workspaceId, item.workspaceId),
-        isNull(schema.projectTable.archivedAt),
-        isNull(schema.projectTable.deletedAt),
-      ),
-    )
-    .for("share")
-    .limit(1);
   const [workspace] = await tx
     .select({ organisationId: schema.workspaceTable.organisationId })
     .from(schema.workspaceTable)

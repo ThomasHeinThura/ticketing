@@ -51,6 +51,9 @@ vi.mock("../../../apps/api/src/scheduler/repository", () => ({
   listTasksNeedingReminder: vi.fn(),
   insertReminderSent: vi.fn(),
 }));
+vi.mock("../../../apps/api/src/work-item/repository", () => ({
+  lockWorkItemProjectsShare: vi.fn(async () => new Set(["project"])),
+}));
 vi.mock("../../../apps/api/src/feature-flag/enforce", () => ({
   projectFeatureEnabled: mocks.feature,
 }));

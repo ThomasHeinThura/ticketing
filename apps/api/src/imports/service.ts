@@ -10,6 +10,7 @@ import {
 } from "../audit/audit-writer";
 import db, { schema } from "../database";
 import type { Executor, Transaction } from "../database/executor";
+import { isRetryableTransactionError } from "../database/retryable-error";
 import {
   type ImportPluginId,
   importLossTable,
@@ -18,6 +19,7 @@ import { enqueueOutboxEvent, eventScope } from "../events/outbox";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
 import { lockInstanceAdminSerialization } from "../instance/users/repository";
+import { lockWorkspaceLabelNames } from "../label/repository";
 import { idempotentWriteReservation } from "../middleware/idempotency";
 import { completeIdempotentWrite } from "../middleware/idempotency.repository";
 import { z } from "../openapi";
@@ -29,7 +31,9 @@ import {
   createWorkItemInTransaction,
   publishCreatedWorkItem,
 } from "../work-item/controllers/create-work-item";
+import type { DeferredAudits } from "../work-item/create-initial-fields";
 import {
+  lockCreationScope,
   prepareWorkItemCreation,
   withCreationTransaction,
 } from "../work-item/create-preparation";
@@ -73,6 +77,10 @@ import {
   findRecordsReplayLink,
   loadRecordsReplayScope,
 } from "./records-replay.repository";
+import {
+  lockImportRunWorkspaceShare,
+  lockImportWorkspaceShare,
+} from "./repository";
 import {
   createImportRunBody,
   executeImportBody,
@@ -196,11 +204,14 @@ export type ImportAccessContext = { context: Context; actor: ImportActor };
 export async function appendImportAudit(
   tx: Transaction,
   input: AppendAuditLogInput,
+  options: { propagateRetryable?: boolean } = {},
 ): Promise<boolean> {
   try {
     await tx.transaction(async (auditTx) => appendAuditLog(auditTx, input));
     return false;
-  } catch {
+  } catch (error) {
+    if (options.propagateRetryable && isRetryableTransactionError(error))
+      throw error;
     return true;
   }
 }
@@ -347,6 +358,7 @@ export async function createImportRun(c: Context, request: ImportRunRequest) {
   const actor = importActor(c);
   const outcome = await db.transaction(async (tx) => {
     await lockInstanceAdminSerialization(tx);
+    await lockImportWorkspaceShare(tx, request.workspaceId);
     await requireImportInstanceAdmin(tx, actor, "POST /api/imports");
     await requireImportProjectCapability(
       tx,
@@ -457,6 +469,7 @@ export async function revalidateCreateImportRunReplay(
 
   const actor = importActor(c);
   await db.transaction(async (tx) => {
+    await lockImportRunWorkspaceShare(tx, body.data.id);
     await requireImportInstanceAdmin(tx, actor, "POST /api/imports");
     const run = await loadImportCreateReplayRun(tx, body.data.id);
     if (!run) importCreateReplayUnavailable();
@@ -811,6 +824,8 @@ export async function classifyImportRecords(
   actor: ImportActor,
   records: ImportRecord[],
 ): Promise<ClassifiedRow[]> {
+  if (records.some((record) => record.item.labelIds !== undefined))
+    await lockWorkspaceLabelNames(tx, run.workspaceId, []);
   const rows: ClassifiedRow[] = [];
   for (const record of records) {
     const base = { sourceType: record.sourceType, sourceId: record.sourceId };
@@ -1074,106 +1089,123 @@ export async function dryRunImport(
   input: { chunkId: string; expectedVersion: number; records: ImportRecord[] },
 ) {
   const actor = importActor(c);
-  const outcome = await withCreationTransaction(async (tx) => {
-    await lockInstanceAdminSerialization(tx);
-    await requireImportInstanceAdmin(
-      tx,
-      actor,
-      "POST /api/imports/{id}/dry-run",
-    );
-    const origin = await importOrigin(tx, actor);
-    const [run] = await tx
-      .select()
-      .from(RUN)
-      .where(eq(RUN.id, runId))
-      .for("update")
-      .limit(1);
-    if (!run?.projectId)
-      throw new HTTPException(404, { message: "Import run not found" });
-    await requireImportProjectCapability(
-      tx,
-      actor,
-      run.workspaceId,
-      run.projectId,
-      "work_item:create",
-    );
-    assertRetainedChunkRun(run);
-    if (run.version !== input.expectedVersion)
-      throw new HTTPException(409, { message: "Import run version conflict" });
-    if (run.state !== "running")
-      throw new HTTPException(409, { message: "Import run is not writable" });
-    if (!(await profileVersionStillMatches(tx, run)))
-      throw new HTTPException(409, { message: "Mapping profile changed" });
-    const [active] = await tx
-      .select({ id: CHUNK.id })
-      .from(CHUNK)
-      .innerJoin(
-        schema.pendingActionTable,
-        eq(CHUNK.pendingActionId, schema.pendingActionTable.id),
-      )
-      .where(
-        and(
-          eq(CHUNK.importRunId, run.id),
-          eq(CHUNK.state, "pending_approval"),
-          eq(schema.pendingActionTable.state, "pending"),
-        ),
-      )
-      .limit(1);
-    if (active)
-      throw new HTTPException(409, {
-        message: "An import chunk is awaiting approval",
-      });
-    const stored = await tx
-      .select({ id: CHUNK.id, expiresAt: CHUNK.expiresAt })
-      .from(CHUNK)
-      .where(
-        and(
-          eq(CHUNK.importRunId, run.id),
-          eq(CHUNK.state, "previewed"),
-          gt(CHUNK.expiresAt, sql`clock_timestamp()`),
-        ),
-      )
-      .limit(1);
-    if (stored.length)
-      throw new HTTPException(409, {
-        message: "An import preview is still active",
-      });
+  const outcome = await withCreationTransaction(
+    async (tx) => {
+      await lockInstanceAdminSerialization(tx);
+      const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
+      await requireImportInstanceAdmin(
+        tx,
+        actor,
+        "POST /api/imports/{id}/dry-run",
+      );
+      const origin = await importOrigin(tx, actor);
+      const [run] = await tx
+        .select()
+        .from(RUN)
+        .where(eq(RUN.id, runId))
+        .for("update")
+        .limit(1);
+      if (!run?.projectId || run.workspaceId !== workspaceId)
+        throw new HTTPException(404, { message: "Import run not found" });
+      if (input.records.some((record) => record.item.labelIds !== undefined))
+        await lockWorkspaceLabelNames(tx, run.workspaceId, []);
+      await lockProjectHierarchy(
+        tx,
+        WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+        run.projectId,
+      );
+      await requireImportProjectCapability(
+        tx,
+        actor,
+        run.workspaceId,
+        run.projectId,
+        "work_item:create",
+      );
+      assertRetainedChunkRun(run);
+      if (run.version !== input.expectedVersion)
+        throw new HTTPException(409, {
+          message: "Import run version conflict",
+        });
+      if (run.state !== "running")
+        throw new HTTPException(409, { message: "Import run is not writable" });
+      if (!(await profileVersionStillMatches(tx, run)))
+        throw new HTTPException(409, { message: "Mapping profile changed" });
+      const [active] = await tx
+        .select({ id: CHUNK.id })
+        .from(CHUNK)
+        .innerJoin(
+          schema.pendingActionTable,
+          eq(CHUNK.pendingActionId, schema.pendingActionTable.id),
+        )
+        .where(
+          and(
+            eq(CHUNK.importRunId, run.id),
+            eq(CHUNK.state, "pending_approval"),
+            eq(schema.pendingActionTable.state, "pending"),
+          ),
+        )
+        .limit(1);
+      if (active)
+        throw new HTTPException(409, {
+          message: "An import chunk is awaiting approval",
+        });
+      const stored = await tx
+        .select({ id: CHUNK.id, expiresAt: CHUNK.expiresAt })
+        .from(CHUNK)
+        .where(
+          and(
+            eq(CHUNK.importRunId, run.id),
+            eq(CHUNK.state, "previewed"),
+            gt(CHUNK.expiresAt, sql`clock_timestamp()`),
+          ),
+        )
+        .limit(1);
+      if (stored.length)
+        throw new HTTPException(409, {
+          message: "An import preview is still active",
+        });
 
-    const staged = await stageImportChunk(tx, {
-      actor,
-      run: { ...run, projectId: run.projectId },
-      chunkId: input.chunkId,
-      records: input.records,
-    });
-    const { report, expiresAt } = staged;
-    const rows = report.rows;
-    const auditFailure = await appendImportAudit(tx, {
-      actorId: actor.userId,
-      actorType: actor.actorType,
-      apiKeyId: actor.apiKeyId,
-      workspaceId: run.workspaceId,
-      projectId: run.projectId,
-      action: "import.run",
-      entityType: "import_run",
-      entityId: run.id,
-      before: null,
-      after: {
-        operation: "previewed",
-        runId: run.id,
+      const staged = await stageImportChunk(tx, {
+        actor,
+        run: { ...run, projectId: run.projectId },
         chunkId: input.chunkId,
-        counts: countOutcomes(rows),
-        ...(origin ? { origin } : {}),
-      },
-    });
-    return {
-      result: {
-        ...report,
-        runVersion: run.version + 1,
-        expiresAt: expiresAt.toISOString(),
-      },
-      auditFailure,
-    };
-  });
+        records: input.records,
+      });
+      const { report, expiresAt } = staged;
+      const rows = report.rows;
+      const auditFailure = await appendImportAudit(
+        tx,
+        {
+          actorId: actor.userId,
+          actorType: actor.actorType,
+          apiKeyId: actor.apiKeyId,
+          workspaceId: run.workspaceId,
+          projectId: run.projectId,
+          action: "import.run",
+          entityType: "import_run",
+          entityId: run.id,
+          before: null,
+          after: {
+            operation: "previewed",
+            runId: run.id,
+            chunkId: input.chunkId,
+            counts: countOutcomes(rows),
+            ...(origin ? { origin } : {}),
+          },
+        },
+        { propagateRetryable: true },
+      );
+      return {
+        result: {
+          ...report,
+          runVersion: run.version + 1,
+          expiresAt: expiresAt.toISOString(),
+        },
+        auditFailure,
+      };
+    },
+    { isolationLevel: "read committed" },
+  );
   await reportImportAuditWriteFailure(outcome.auditFailure);
   return outcome.result;
 }
@@ -1614,6 +1646,7 @@ export async function revalidateImportRecordsReplay(
     });
   const actor = importActor(c);
   await db.transaction(async (tx) => {
+    await lockImportRunWorkspaceShare(tx, body.data.runId);
     await requireImportInstanceAdmin(
       tx,
       actor,
@@ -1673,6 +1706,7 @@ export async function finishRecordsImportRun(
   const actor = importActor(c);
   const outcome = await db.transaction(async (tx) => {
     await lockInstanceAdminSerialization(tx);
+    await lockImportRunWorkspaceShare(tx, runId);
     await requireImportInstanceAdmin(
       tx,
       actor,
@@ -1852,6 +1886,7 @@ export async function revalidateFinishImportRunReplay(
     finishReplayUnavailable();
   const actor = importActor(c);
   await db.transaction(async (tx) => {
+    await lockImportRunWorkspaceShare(tx, body.data.id);
     await requireImportInstanceAdmin(
       tx,
       actor,
@@ -1903,13 +1938,19 @@ export async function commitImportChunk(
     requestApproval?: ImportApprovalRequest;
     ip?: string | null;
     userAgent?: string | null;
+    /** Set only by a caller that retries the whole transaction (the import runner). */
+    propagateRetryableAudit?: boolean;
   },
 ) {
   const { actor } = input;
+  const auditOptions = {
+    propagateRetryable: input.propagateRetryableAudit === true,
+  };
   if (!input.approvedLarge && !input.skipAdminSerialization)
     await lockInstanceAdminSerialization(tx);
   if (input.records.length > 50 && !input.approvedLarge)
     await lockPendingActionLifecycle(tx);
+  const workspaceId = await lockImportRunWorkspaceShare(tx, input.runId);
   await requireImportInstanceAdmin(tx, actor, "POST /api/imports/{id}/records");
   const origin = await importOrigin(tx, actor);
   const [run] = await tx
@@ -1918,8 +1959,10 @@ export async function commitImportChunk(
     .where(eq(RUN.id, input.runId))
     .for("update")
     .limit(1);
-  if (!run?.projectId)
+  if (!run?.projectId || run.workspaceId !== workspaceId)
     throw new HTTPException(404, { message: "Import run not found" });
+  if (input.records.some((record) => record.item.labelIds !== undefined))
+    await lockWorkspaceLabelNames(tx, run.workspaceId, []);
   // Match native move-work-item.ts lock order: take the project hierarchy advisory lock
   // before requireImportProjectCapability takes FOR SHARE on the project row (and before
   // any work_item row lock/write inside the record loop).
@@ -2208,6 +2251,20 @@ export async function commitImportChunk(
     outcome: "create" | "update" | "skip" | "reject";
     code?: string;
   }> = [];
+  // A chunk that writes items takes the project's exclusive lock before any record locks a
+  // work_item: upgrading it later deadlocks against native writers that lock project -> item.
+  if (
+    (chunk.report.rows as ClassifiedRow[]).some(
+      (row) => row.outcome === "create" || row.outcome === "update",
+    )
+  )
+    await lockCreationScope(tx, {
+      workspaceId: run.workspaceId,
+      projectId: run.projectId,
+      labels: input.records.some((r) => r.item.labelIds !== undefined),
+    });
+  // Per-record audits take the global audit-chain lock, so they run after the last row lock.
+  const deferredAudits: DeferredAudits = [];
   for (let index = 0; index < input.records.length; index += 1) {
     const record = input.records[index];
     if (!record)
@@ -2316,6 +2373,8 @@ export async function commitImportChunk(
           apiKeyId: actor.apiKeyId,
           origin,
           item: record.item,
+          deferAudit: deferredAudits,
+          propagateRetryableAudit: input.propagateRetryableAudit,
         });
       } catch (error) {
         const datePairMessages = new Set([
@@ -2391,6 +2450,7 @@ export async function commitImportChunk(
       actorType: actor.actorType,
       eventSource: "import",
       sla: "none",
+      deferAudit: deferredAudits,
       authorization: {
         userId: actor.userId,
         ...(actor.apiKey ? { apiKey: actor.apiKey } : {}),
@@ -2477,18 +2537,23 @@ export async function commitImportChunk(
       : {}),
     ...(origin ? { origin } : {}),
   };
-  const auditFailure = await appendImportAudit(tx, {
-    actorId: actor.userId,
-    actorType: actor.actorType,
-    apiKeyId: actor.apiKeyId,
-    workspaceId: run.workspaceId,
-    projectId: run.projectId,
-    action: "import.run",
-    entityType: "import_run",
-    entityId: run.id,
-    before: null,
-    after: auditAfter,
-  });
+  for (const append of deferredAudits) await append();
+  const auditFailure = await appendImportAudit(
+    tx,
+    {
+      actorId: actor.userId,
+      actorType: actor.actorType,
+      apiKeyId: actor.apiKeyId,
+      workspaceId: run.workspaceId,
+      projectId: run.projectId,
+      action: "import.run",
+      entityType: "import_run",
+      entityId: run.id,
+      before: null,
+      after: auditAfter,
+    },
+    auditOptions,
+  );
   const now = new Date();
   const newStats = addCounts(run.stats, counts);
   const newLog = [

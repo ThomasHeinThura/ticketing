@@ -11,6 +11,7 @@ import {
 import { decryptSecret } from "../../notification-preferences/secrets";
 import { isJobLeaseLive } from "../../scheduler/repository";
 import type { ImportActor } from "../access";
+import { lockImportRunWorkspaceShare } from "../repository";
 import type { AdapterConnection } from "./adapter";
 import type { MappingDocument, MappingEntry } from "./mapping";
 
@@ -46,12 +47,13 @@ export async function loadEngineRun(
   runId: string,
   lock: "share" | "update",
 ): Promise<EngineRun> {
+  const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
   const query = tx.select().from(RUN).where(eq(RUN.id, runId));
   const [run] = await (lock === "update"
     ? query.for("update")
     : query.for("share")
   ).limit(1);
-  return asEngineRun(run);
+  return asEngineRun(run?.workspaceId === workspaceId ? run : undefined);
 }
 
 export async function loadConnection(

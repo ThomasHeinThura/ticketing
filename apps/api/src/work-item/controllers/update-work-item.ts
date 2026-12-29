@@ -22,10 +22,12 @@ import {
 import {
   assertProjectStillLive,
   projectNotDeletedClause,
+  workItemProjectChanged,
 } from "../assert-work-item-live";
 import { assertCustomerShareable } from "../customer-visibility";
 import { replaceWorkItemLabels } from "../labels-repository";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
+import { findWorkItemProjectIdByKey } from "../repository";
 import { assertProjectCustomerRequester } from "../requester";
 import {
   workItemDatePairIsInvalid,
@@ -117,12 +119,11 @@ export class WorkItemVersionConflictError extends Error {
  *
  * The soft-deleted-project guard is unchanged in effect, kept in TWO places on purpose
  * (closing the same race #204/T3 closed for the previous design): checked once right
- * after the lock (so a project already soft-deleted by lock time is a clean 404, not a
- * spurious version conflict), and again in the final `UPDATE`'s own `WHERE` via the same
- * `projectNotDeleted` EXISTS clause as before (so a project soft-deleted in the narrow
- * window between the lock and this transaction's own `UPDATE` -- by a concurrent
- * transaction that does not touch `work_item` and so is not blocked by this row lock --
- * still fails the write, not silently succeeds). The `version` equality is ALSO kept on
+ * before the item lock, which also takes the project `FOR SHARE` (so a project already
+ * soft-deleted by then is a clean 404, not a spurious version conflict), and again in the
+ * final `UPDATE`'s own `WHERE` via the same `projectNotDeleted` EXISTS clause as before
+ * (belt and braces: the shared lock makes a concurrent soft-delete wait, and this clause
+ * still fails the write if that ever changes). The `version` equality is ALSO kept on
  * the final `UPDATE`'s `WHERE`, redundant with the lock but cheap defence in depth and
  * exactly the same clause the previous design relied on alone.
  *
@@ -175,6 +176,12 @@ export async function updateWorkItem(
     await db.transaction(async (tx) => {
       if (input.labelIds !== undefined)
         await lockWorkspaceLabelNames(tx, workspaceId, []);
+      // Project before item: an import holds the project lock while it locks linked items.
+      // A soft-deleted or archived project is a 404 here, never a version conflict.
+      const projectId = await findWorkItemProjectIdByKey(tx, key, workspaceId);
+      if (!projectId)
+        throw new HTTPException(404, { message: "Work item not found" });
+      await assertProjectStillLive(tx, projectId);
       const [locked] = await tx
         .select()
         .from(workItemTable)
@@ -199,13 +206,10 @@ export async function updateWorkItem(
         throw new HTTPException(404, { message: "Work item not found" });
       }
 
-      // Its project may have been soft-deleted since the reach-check middleware ran (or
-      // is already soft-deleted and the middleware raced) -- 404, not a version conflict.
-      await assertProjectStillLive(tx, locked.projectId);
-
       if (locked.version !== assertedVersion) {
         throw new WorkItemVersionConflictError(assertedVersion, locked.version);
       }
+      if (locked.projectId !== projectId) throw workItemProjectChanged();
 
       // Validate the final pair under the row lock. `undefined` means this PATCH leaves the
       // endpoint untouched; explicit `null` clears it. Either endpoint may be null and equality
@@ -275,10 +279,8 @@ export async function updateWorkItem(
       if (!updated) {
         // The version matched moments ago under the row lock, and the row itself is not
         // gone (we are updating by `id`, not re-resolving `key`), so the only remaining
-        // reason the `WHERE` can fail to match is `projectNotDeleted` -- the project was
-        // soft-deleted in the window between the lock above and this statement, by a
-        // concurrent transaction that does not touch `work_item` and so was never blocked
-        // by the lock. Same outcome as the "already soft-deleted" case: 404.
+        // reason the `WHERE` can fail to match is `projectNotDeleted`. The shared project
+        // lock should make that unreachable; same outcome as the "already soft-deleted" case.
         throw new HTTPException(404, { message: "Work item not found" });
       }
 

@@ -12,6 +12,7 @@ import {
   recordWorkItemActivity,
   resolveVisibility,
 } from "../work-item/activity";
+import type { DeferredAudits } from "../work-item/create-initial-fields";
 import { replaceWorkItemLabels } from "../work-item/labels-repository";
 import {
   publishWorkItemHint,
@@ -48,6 +49,10 @@ export async function updateImportedWorkItemInTransaction(
     apiKeyId: string | null;
     origin?: "mcp";
     item: ImportItem;
+    /** Collects the audit append so the caller runs it once it holds all its row locks. */
+    deferAudit?: DeferredAudits;
+    /** Set only when the caller retries the whole transaction. */
+    propagateRetryableAudit?: boolean | undefined;
   },
 ): Promise<ImportUpdateResult> {
   const [locked] = await tx
@@ -196,37 +201,45 @@ export async function updateImportedWorkItemInTransaction(
         },
       })
     : undefined;
-  const auditFailed = activityRows.length
-    ? await appendAuditSavepoint(tx, {
-        actorId: input.actorId,
-        actorType: input.actorType,
-        apiKeyId: input.apiKeyId,
-        workspaceId: updated.workspaceId,
-        projectId: updated.projectId,
-        action: "work_item.updated",
-        entityType: "work_item",
-        entityId: updated.id,
-        before: null,
-        after: {
-          changedFields: [
-            ...new Set(
-              activityRows
-                .filter((row) => row.field)
-                .map((row) => row.field as string),
-            ),
-          ],
-          ...(input.origin ? { origin: input.origin } : {}),
-        },
-      })
-    : false;
-  return {
+  const result: ImportUpdateResult = {
     updated,
     realtimeEvent,
     changes,
-    auditFailed,
+    auditFailed: false,
     actorId: input.actorId,
     actorType: input.actorType,
   };
+  const appendAudit = async () => {
+    if (activityRows.length)
+      result.auditFailed = await appendAuditSavepoint(
+        tx,
+        {
+          actorId: input.actorId,
+          actorType: input.actorType,
+          apiKeyId: input.apiKeyId,
+          workspaceId: updated.workspaceId,
+          projectId: updated.projectId,
+          action: "work_item.updated",
+          entityType: "work_item",
+          entityId: updated.id,
+          before: null,
+          after: {
+            changedFields: [
+              ...new Set(
+                activityRows
+                  .filter((row) => row.field)
+                  .map((row) => row.field as string),
+              ),
+            ],
+            ...(input.origin ? { origin: input.origin } : {}),
+          },
+        },
+        { propagateRetryable: input.propagateRetryableAudit === true },
+      );
+  };
+  if (input.deferAudit) input.deferAudit.push(appendAudit);
+  else await appendAudit();
+  return result;
 }
 
 export async function publishImportedWorkItemUpdate(

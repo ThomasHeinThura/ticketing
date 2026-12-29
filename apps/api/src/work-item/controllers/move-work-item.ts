@@ -33,6 +33,7 @@ import {
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../assert-work-item-live";
 import { resolveAssigneeEligibility } from "../assignee-eligibility";
 import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../hierarchy-lock";
@@ -48,6 +49,7 @@ import {
 } from "../move-plan";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
 import { runWithParentWriteDeadlockRetry } from "../parent-write-deadlock-retry";
+import { lockProjectShareForTransition } from "../repository";
 import { WorkItemVersionConflictError } from "./update-work-item";
 
 type WorkItemRow = typeof workItemTable.$inferSelect;
@@ -126,6 +128,9 @@ export async function moveWorkItem(input: MoveWorkItemInput) {
           sql`SELECT pg_advisory_xact_lock(${WORK_ITEM_HIERARCHY_LOCK_NAMESPACE}, hashtext(${projectId}))`,
         );
 
+      // Both project rows, in id order, before any item lock.
+      if (pre.projectId < input.target.id)
+        await lockProjectShareForTransition(tx, pre.projectId);
       const [target] = await tx
         .select()
         .from(projectTable)
@@ -146,6 +151,8 @@ export async function moveWorkItem(input: MoveWorkItemInput) {
             "The target project changed while the move was being prepared; reload and retry",
         });
 
+      await lockProjectShareForTransition(tx, pre.projectId);
+
       const [item] = await tx
         .select()
         .from(workItemTable)
@@ -161,10 +168,7 @@ export async function moveWorkItem(input: MoveWorkItemInput) {
         item.projectId !== pre.projectId ||
         item.projectId !== input.authorisedSourceProjectId
       )
-        throw new HTTPException(409, {
-          message:
-            "The work item's project changed concurrently; reload and retry",
-        });
+        throw workItemProjectChanged();
       await assertProjectStillLive(tx, item.projectId);
       if (item.version !== input.assertedVersion)
         throw new WorkItemVersionConflictError(

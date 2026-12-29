@@ -3108,6 +3108,19 @@ async function postSubmissionMessageInTransaction(
         throw new HTTPException(409, {
           message: "This request is temporarily unavailable",
         });
+      // Project before item: an import holds the project lock while it locks linked items. The
+      // joined item only anchors that lock; everything checked and written uses the locked rows.
+      // Read the project whatever its status, so a delete committed since the access check answers
+      // 404 like one committed before it; 409 is for archived work only.
+      const [project] = await tx
+        .select({
+          id: schema.projectTable.id,
+          archivedAt: schema.projectTable.archivedAt,
+          deletedAt: schema.projectTable.deletedAt,
+        })
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.id, row.workItem.projectId))
+        .for("share");
       // CP-16: once staff name another requester (A-03) the item is that customer's direct
       // request, and this submission's requester no longer replies on it. The share lock
       // orders the check against that change.
@@ -3117,25 +3130,24 @@ async function postSubmissionMessageInTransaction(
           archivedAt: schema.workItemTable.archivedAt,
           deletedAt: schema.workItemTable.deletedAt,
           projectId: schema.workItemTable.projectId,
+          key: schema.workItemTable.key,
         })
         .from(schema.workItemTable)
         .where(eq(schema.workItemTable.id, row.workItem.id))
         .for("share")
         .limit(1);
-      if (owner?.requesterId !== row.submission.requesterId)
+      if (
+        !owner ||
+        owner.requesterId !== row.submission.requesterId ||
+        owner.deletedAt
+      )
         throw new HTTPException(404, { message: "Submission not found" });
-      // Read the row whatever its status, so a delete committed since the access check answers
-      // 404 like one committed before it; 409 is for archived work only.
-      const [project] = await tx
-        .select({
-          id: schema.projectTable.id,
-          archivedAt: schema.projectTable.archivedAt,
-          deletedAt: schema.projectTable.deletedAt,
-        })
-        .from(schema.projectTable)
-        .where(eq(schema.projectTable.id, owner.projectId))
-        .for("share");
-      if (!project || project.deletedAt || owner.deletedAt)
+      // Moved between the anchor and the item lock: the locked project is not the item's.
+      if (owner.projectId !== row.workItem.projectId)
+        throw new HTTPException(409, {
+          message: "This request is temporarily unavailable",
+        });
+      if (!project || project.deletedAt)
         throw new HTTPException(404, { message: "Submission not found" });
       if (owner.archivedAt || project.archivedAt)
         throw new HTTPException(409, {
@@ -3162,14 +3174,14 @@ async function postSubmissionMessageInTransaction(
       await recordWorkItemEvent(tx, {
         kind: "work_item.commented",
         workItemId: row.workItem.id,
-        key: row.workItem.key,
+        key: owner.key,
         workspaceId: row.workspaceId,
-        projectId: row.workItem.projectId,
+        projectId: owner.projectId,
         actorId: input.actorId,
         actorType: "person",
         customerVisible: true,
         payload: {
-          key: row.workItem.key,
+          key: owner.key,
           url: `/portal/submissions/${encodeURIComponent(input.ref)}`,
           commentId: comment.id,
           visibility: "public",

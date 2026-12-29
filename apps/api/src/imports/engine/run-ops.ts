@@ -13,6 +13,7 @@ import {
   requireImportInstanceAdmin,
   requireImportProjectCapability,
 } from "../access";
+import { lockImportRunWorkspaceShare } from "../repository";
 import { appendImportAudit } from "../service";
 import { type EngineRun, loadEngineRun, RUN } from "./store";
 
@@ -28,6 +29,7 @@ export async function authorizedRun(
   capability: "work_item:read" | "work_item:create",
   lock: "share" | "update",
 ) {
+  await lockImportRunWorkspaceShare(tx, runId);
   await requireImportInstanceAdmin(tx, actor, routeKey);
   const run = await loadEngineRun(tx, runId, lock);
   await requireImportProjectCapability(

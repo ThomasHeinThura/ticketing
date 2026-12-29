@@ -3,6 +3,7 @@ import db from "../database";
 import type { Transaction } from "../database/executor";
 import { workItemTable } from "../database/schema";
 import { assertProjectStillLive } from "../work-item/assert-work-item-live";
+import { lockProjectShareForTransition } from "../work-item/repository";
 import { withJobLease } from "./leader-lock";
 
 export type RankPartition = {
@@ -90,6 +91,8 @@ export async function rebalancePositionPartition(
       "position-rebalance",
       () =>
         db.transaction(async (tx) => {
+          // Project before the partition and item locks, as every rank writer does.
+          await lockProjectShareForTransition(tx, partition.projectId);
           if (!(await lockRankPartition(tx, partition, false)))
             return { status: "busy", changed: 0 };
           // NOWAIT prevents a lock cycle with transition's parent UPDATE → child SHARE

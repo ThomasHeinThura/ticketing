@@ -5,7 +5,10 @@ import path from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
-import { importLossTable } from "../../../apps/api/src/database/schema-imports";
+import {
+  importLossTable,
+  importRecordLinkTable,
+} from "../../../apps/api/src/database/schema-imports";
 import {
   commitImportChunk,
   drainImportAttachmentJobs,
@@ -17,7 +20,10 @@ import {
   markMissingImportSourcesStale,
   setImportAttachmentDependencies,
 } from "../../../apps/api/src/imports/writer";
-import { listPendingImportAttachmentJobs } from "../../../apps/api/src/imports/writer/attachments";
+import {
+  listPendingImportAttachmentJobs,
+  settleChunkAttachments,
+} from "../../../apps/api/src/imports/writer/attachments";
 import { createApp } from "../../../apps/api/src/index";
 import { resetTestDatabase } from "../helpers/database";
 import {
@@ -357,6 +363,8 @@ describe("import writer: attachments (IM-4, download failure edge case)", () => 
 
   it("reports a storage failure and removes the stored object when the row cannot be written", async () => {
     const f = await writerFixture();
+    const { app } = createApp();
+    const run = await createRun(app, f, "att-storage");
     const remove = vi.fn(async () => {});
     setImportAttachmentDependencies({
       download: async () => ({
@@ -373,7 +381,7 @@ describe("import writer: attachments (IM-4, download failure edge case)", () => 
       workspaceId: f.workspace.id,
       organisationId: f.workspace.organisationId,
       projectId: f.project.id,
-      runId: randomUUID(),
+      runId: run.id,
       pluginId: "import.mcp",
       system: "att-storage",
       chunkRowId: randomUUID(),
@@ -410,6 +418,72 @@ describe("import writer: attachments (IM-4, download failure edge case)", () => 
     expect(remove).toHaveBeenCalledTimes(1);
     expect(await db.select().from(schema.attachmentTable)).toHaveLength(0);
   });
+
+  it("settles cleanly when the run and chunk are deleted during a download (#1529)", async () => {
+    const f = await writerFixture();
+    const { app } = createApp();
+    const run = await createRun(app, f, "att-run-gone");
+    const put = vi.fn(async (_objectKey: string) => {});
+    const remove = vi.fn(async (_objectKey: string) => {});
+    setImportAttachmentDependencies({
+      download: async () => {
+        // Workspace deletion cascades to these rows; record links restrict a lone run delete.
+        await db
+          .delete(importRecordLinkTable)
+          .where(eq(importRecordLinkTable.importRunId, run.id));
+        await db
+          .delete(schema.importRunTable)
+          .where(eq(schema.importRunTable.id, run.id));
+        return { ok: true as const, bytes: PNG, contentType: "image/png" };
+      },
+      put,
+      remove,
+    });
+    const records = [
+      attachmentRecord(f, "RG-1", [
+        { sourceId: "a", url: URL_OK, filename: "diagram.png" },
+      ]),
+    ];
+    const preview = await previewChunk(app, f, run.id, "c1", records);
+    const committed = await db.transaction((tx) =>
+      commitImportChunk(tx, {
+        actor: {
+          userId: f.user.id,
+          actorType: "api_key",
+          apiKeyId: f.fullKey.id,
+          apiKey: { id: f.fullKey.id },
+          impersonatedBy: null,
+        },
+        runId: run.id,
+        chunkId: "c1",
+        expectedVersion: preview.runVersion,
+        previewDigest: preview.previewDigest,
+        records: records as never,
+      }),
+    );
+    if (committed.kind !== "committed") throw new Error("chunk not committed");
+    const jobs = committed.attachmentJobs ?? [];
+    expect(jobs).toHaveLength(1);
+
+    const drained = await drainImportAttachmentJobs(jobs);
+    expect(drained).toMatchObject({ written: 0, retrying: 0, deferred: 0 });
+    expect(drained.losses).toEqual([
+      expect.objectContaining({ code: "attachment_storage_unavailable" }),
+    ]);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith(put.mock.calls[0]?.[0]);
+    expect(await db.select().from(schema.importChunkTable)).toHaveLength(0);
+    expect(await db.select().from(schema.attachmentTable)).toHaveLength(0);
+    await expect(
+      settleChunkAttachments(
+        run.id,
+        jobs[0]?.chunkRowId ?? "",
+        jobs,
+        drained.losses,
+      ),
+    ).resolves.toEqual([]);
+  });
+
   it("keeps planned attachments durable across a crash between commit and download, then resumes", async () => {
     const f = await writerFixture();
     const { app } = createApp();

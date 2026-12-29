@@ -10,6 +10,7 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import type { Transaction } from "../../database/executor";
 import { importReconciliationTable } from "../../database/schema-import-reconciliation";
+import { withCreationTransaction } from "../../work-item/create-preparation";
 import {
   type ImportActor,
   importActor,
@@ -18,6 +19,7 @@ import {
   requireImportProjectCapability,
 } from "../access";
 import { RUN } from "../engine/store";
+import { lockImportRunWorkspaceShare } from "../repository";
 import { appendImportAudit, reportImportAuditWriteFailure } from "../service";
 import { evaluateReconciliation } from "./evaluate";
 import { type EngineRun, gatherFacts, newSpotCheckSeed } from "./facts";
@@ -25,13 +27,14 @@ import { type EngineRun, gatherFacts, newSpotCheckSeed } from "./facts";
 type RouteKey = `${"GET" | "POST"} /api/${string}`;
 
 async function loadRun(tx: Transaction, runId: string): Promise<EngineRun> {
+  const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
   const [run] = await tx
     .select()
     .from(RUN)
     .where(eq(RUN.id, runId))
     .for("share")
     .limit(1);
-  if (!run?.projectId)
+  if (!run?.projectId || run.workspaceId !== workspaceId)
     throw new HTTPException(404, { message: "Import run not found" });
   return { ...run, projectId: run.projectId };
 }
@@ -42,6 +45,7 @@ async function authorizedRun(
   runId: string,
   routeKey: RouteKey,
 ) {
+  await lockImportRunWorkspaceShare(tx, runId);
   await requireImportInstanceAdmin(tx, actor, routeKey);
   const run = await loadRun(tx, runId);
   await requireImportProjectCapability(
@@ -183,7 +187,7 @@ export async function computeAndStoreReconciliation(
 
 export async function recomputeReconciliation(c: Context, runId: string) {
   const actor = importActor(c);
-  const outcome = await db.transaction(
+  const outcome = await withCreationTransaction(
     async (tx) => {
       const run = await authorizedRun(
         tx,
@@ -193,24 +197,28 @@ export async function recomputeReconciliation(c: Context, runId: string) {
       );
       const row = await computeAndStoreReconciliation(tx, run, actor.userId);
       const origin = await importOrigin(tx, actor);
-      const auditFailure = await appendImportAudit(tx, {
-        actorId: actor.userId,
-        actorType: actor.actorType,
-        apiKeyId: actor.apiKeyId,
-        workspaceId: run.workspaceId,
-        projectId: run.projectId,
-        action: "import.run",
-        entityType: "import_run",
-        entityId: run.id,
-        before: null,
-        after: {
-          operation: "reconciled",
-          runId: run.id,
-          status: row.status,
-          version: row.version,
-          ...(origin ? { origin } : {}),
+      const auditFailure = await appendImportAudit(
+        tx,
+        {
+          actorId: actor.userId,
+          actorType: actor.actorType,
+          apiKeyId: actor.apiKeyId,
+          workspaceId: run.workspaceId,
+          projectId: run.projectId,
+          action: "import.run",
+          entityType: "import_run",
+          entityId: run.id,
+          before: null,
+          after: {
+            operation: "reconciled",
+            runId: run.id,
+            status: row.status,
+            version: row.version,
+            ...(origin ? { origin } : {}),
+          },
         },
-      });
+        { propagateRetryable: true },
+      );
       return { row, auditFailure };
     },
     { isolationLevel: "repeatable read" },

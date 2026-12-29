@@ -55,6 +55,8 @@ export async function rankWorkItem(
     if (!anchor)
       throw new HTTPException(404, { message: "Work item not found" });
     const partition = { workspaceId, ...anchor };
+    // Project before the partition and item locks: a move or import holds the project first.
+    await assertProjectStillLive(tx, anchor.projectId);
     await lockRankPartition(tx, partition);
     const [target] = await tx
       .select()
@@ -77,7 +79,6 @@ export async function rankWorkItem(
       throw new HTTPException(409, {
         message: "Work item changed state; retry ranking",
       });
-    await assertProjectStillLive(tx, target.projectId);
 
     // Neighbours must belong to the SAME rank partition (`project_id`, `state_id`) as
     // the item being moved -- an id from another project/state/workspace is rejected as

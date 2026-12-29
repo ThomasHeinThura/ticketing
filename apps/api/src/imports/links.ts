@@ -10,6 +10,7 @@ import { lockInstanceAdminSerialization } from "../instance/users/repository";
 import { z } from "../openapi";
 import { lockPendingActionLifecycle } from "../pending-action/lifecycle-invalidation";
 import { isUniqueViolation } from "../utils/is-unique-violation";
+import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../work-item/hierarchy-lock";
 import {
   importActor,
   importOrigin,
@@ -19,6 +20,7 @@ import {
 } from "./access";
 import { readWorkItemContentHash, sha256Canonical } from "./content";
 import { assertPersistedImportLinkReplay } from "./links-replay.repository";
+import { lockImportRunWorkspaceShare } from "./repository";
 import { linkImportBody } from "./schema";
 import {
   appendImportAudit,
@@ -26,6 +28,7 @@ import {
   type ImportApprovalRequest,
   reportImportAuditWriteFailure,
 } from "./service";
+import { lockProjectHierarchy } from "./writer/relations.repository";
 
 const RUN = schema.importRunTable;
 const CHUNK = schema.importChunkTable;
@@ -64,13 +67,22 @@ export async function lockRun(
   capability: "work_item:read" | "work_item:create",
   lock: "share" | "update" = "share",
 ) {
+  const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
   const query = tx.select().from(RUN).where(eq(RUN.id, runId));
   const [run] = await (lock === "update"
     ? query.for("update")
     : query.for("share")
   ).limit(1);
-  if (!run) throw new HTTPException(404, { message: "Import run not found" });
+  if (!run || run.workspaceId !== workspaceId)
+    throw new HTTPException(404, { message: "Import run not found" });
   if (run.projectId) {
+    // Link writes lock several work items: serialize them with move/delete (hierarchy first).
+    if (lock === "update")
+      await lockProjectHierarchy(
+        tx,
+        WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+        run.projectId,
+      );
     await requireImportProjectCapability(
       tx,
       actor,
@@ -408,12 +420,14 @@ export async function createImportLinks(
   try {
     const result = await db.transaction(async (tx) => {
       await lockInstanceAdminSerialization(tx);
+      // Lifecycle before the key lock inside the admin check: revocation takes them in that order.
+      if (entries.length > 50) await lockPendingActionLifecycle(tx);
+      await lockImportRunWorkspaceShare(tx, runId);
       await requireImportInstanceAdmin(
         tx,
         actor,
         "POST /api/imports/{id}/links",
       );
-      if (entries.length > 50) await lockPendingActionLifecycle(tx);
       const origin = await importOrigin(tx, actor);
       const run = await lockRun(tx, actor, runId, "work_item:create", "update");
       assertRetainedChunkRun(run);
@@ -692,6 +706,7 @@ export async function revalidateImportLinksReplay(
   const links = result.data.links;
   const actor = importActor(c);
   await db.transaction(async (tx) => {
+    await lockImportRunWorkspaceShare(tx, result.data.runId);
     await requireImportInstanceAdmin(tx, actor, "POST /api/imports/{id}/links");
     const run = await lockRun(tx, actor, result.data.runId, "work_item:create");
     assertRetainedChunkRun(run);

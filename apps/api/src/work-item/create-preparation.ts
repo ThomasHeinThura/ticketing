@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { loadApiKeyKind } from "../api-key/repository";
 import db, { schema } from "../database";
 import type { Transaction } from "../database/executor";
+import { isRetryableTransactionError } from "../database/retryable-error";
 import { lockWorkspaceLabelNames } from "../label/repository";
 import {
   type ResolveIdentityInput,
@@ -40,24 +41,41 @@ export type InitialWorkItemFields = {
   priority?: "low" | "medium" | "high" | "urgent";
 };
 
-/** Read live configuration under row locks; caller supplies a serializable transaction. */
-export async function prepareWorkItemCreation(
+/**
+ * Workspace -> credential -> label family -> project, before any work_item lock.
+ * Catalogue writers lock the label family before project/item rows.
+ */
+export async function lockCreationScope(
   tx: Transaction,
-  input: InitialWorkItemFields & {
-    projectId: string;
+  input: {
     workspaceId: string;
-    typeId: string;
-    authorization?: CreateAuthorization;
+    projectId: string;
+    labels: boolean;
+    apiKeyId?: string;
   },
 ) {
-  // Catalogue writers lock this family before project/item rows.
-  if (input.labelIds !== undefined)
-    await lockWorkspaceLabelNames(tx, input.workspaceId, []);
   const [workspace] = await tx
     .select()
     .from(schema.workspaceTable)
     .where(eq(schema.workspaceTable.id, input.workspaceId))
     .for("share");
+  const [key] = input.apiKeyId
+    ? await tx
+        .select()
+        .from(schema.apikeyTable)
+        .where(
+          and(
+            eq(schema.apikeyTable.id, input.apiKeyId),
+            eq(schema.apikeyTable.enabled, true),
+            or(
+              isNull(schema.apikeyTable.expiresAt),
+              gt(schema.apikeyTable.expiresAt, dbNowUtc()),
+            ),
+          ),
+        )
+        .for("share")
+    : [];
+  if (input.labels) await lockWorkspaceLabelNames(tx, input.workspaceId, []);
   const [project] = await tx
     .select()
     .from(schema.projectTable)
@@ -70,6 +88,25 @@ export async function prepareWorkItemCreation(
       ),
     )
     .for("update");
+  return { workspace, project, key };
+}
+
+/** Read live configuration under row locks, in a serializable or read committed transaction. */
+export async function prepareWorkItemCreation(
+  tx: Transaction,
+  input: InitialWorkItemFields & {
+    projectId: string;
+    workspaceId: string;
+    typeId: string;
+    authorization?: CreateAuthorization;
+  },
+) {
+  const { workspace, project, key } = await lockCreationScope(tx, {
+    workspaceId: input.workspaceId,
+    projectId: input.projectId,
+    labels: input.labelIds !== undefined,
+    apiKeyId: input.authorization?.apiKey?.id,
+  });
   if (!workspace || !project)
     throw new HTTPException(404, { message: "Project not found" });
   const needsAuthority =
@@ -91,20 +128,6 @@ export async function prepareWorkItemCreation(
       credential: auth.impersonatedBy ? "impersonation" : "session",
     };
     if (auth.apiKey) {
-      const [key] = await tx
-        .select()
-        .from(schema.apikeyTable)
-        .where(
-          and(
-            eq(schema.apikeyTable.id, auth.apiKey.id),
-            eq(schema.apikeyTable.enabled, true),
-            or(
-              isNull(schema.apikeyTable.expiresAt),
-              gt(schema.apikeyTable.expiresAt, dbNowUtc()),
-            ),
-          ),
-        )
-        .for("share");
       if (
         !key ||
         (key.referenceId !== auth.userId && key.userId !== auth.userId)
@@ -311,38 +334,17 @@ export async function prepareWorkItemCreation(
 /** Retry only aborted transactions; post-commit publication is outside this boundary. */
 export async function withCreationTransaction<T>(
   run: (tx: Transaction) => Promise<T>,
+  options: {
+    isolationLevel?: "serializable" | "repeatable read" | "read committed";
+  } = {},
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await db.transaction(run, { isolationLevel: "serializable" });
+      return await db.transaction(run, {
+        isolationLevel: options.isolationLevel ?? "serializable",
+      });
     } catch (error) {
-      let nested: unknown = error;
-      let retryable = false;
-      for (
-        let depth = 0;
-        depth < 5 && nested && typeof nested === "object";
-        depth++
-      ) {
-        const failure = nested as {
-          code?: string;
-          constraint?: string;
-          cause?: unknown;
-        };
-        if (
-          failure.code === "40001" ||
-          failure.code === "40P01" ||
-          // The audit chain's `UNIQUE (prev_hash)` fires when another transaction committed an
-          // audit row after this one's snapshot: the append read a stale head. A SERIALIZABLE
-          // snapshot is fixed, so only a whole-transaction retry (fresh snapshot) can succeed.
-          (failure.code === "23505" &&
-            failure.constraint === "audit_log_prev_hash_unique")
-        ) {
-          retryable = true;
-          break;
-        }
-        nested = failure.cause;
-      }
-      if (!retryable) throw error;
+      if (!isRetryableTransactionError(error)) throw error;
       if (attempt >= 9)
         throw new HTTPException(409, {
           message:

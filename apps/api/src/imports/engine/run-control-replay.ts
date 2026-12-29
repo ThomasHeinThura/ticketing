@@ -9,6 +9,7 @@ import {
   requireImportInstanceAdmin,
   requireImportProjectCapability,
 } from "../access";
+import { lockImportRunWorkspaceShare } from "../repository";
 import { loadEngineRunControlReplayRun } from "./run-control-replay.repository";
 import { RUN_APPROVAL_THRESHOLD } from "./store";
 
@@ -134,6 +135,7 @@ export async function revalidateImportRunControlReplay(
   const actor = importActor(c);
   await db.transaction(async (tx) => {
     await lockInstanceAdminSerializationShared(tx);
+    await lockImportRunWorkspaceShare(tx, runId.data);
     await requireImportInstanceAdmin(
       tx,
       actor,

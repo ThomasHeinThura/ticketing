@@ -24,6 +24,8 @@ import {
 } from "../scheduler/position-rebalance";
 import { assertProjectStillLive } from "../work-item/assert-work-item-live";
 import { publishRankHint } from "../work-item/native-event";
+import { lockProjectShareForTransition } from "../work-item/repository";
+import { portalBacklogPartitionPredicate } from "./portal-reach.repository";
 import { loadPortalViewer, type PortalViewer } from "./repository";
 
 const {
@@ -426,6 +428,7 @@ async function findReachableBacklogItem(
   tx: Transaction,
   viewer: PortalViewer,
   id: string,
+  partition?: { workspaceId: string; projectId: string; stateId: string },
 ) {
   const [row] = await tx
     .select({
@@ -451,6 +454,7 @@ async function findReachableBacklogItem(
     .where(
       and(
         eq(workItemTable.id, id),
+        partition ? portalBacklogPartitionPredicate(partition) : undefined,
         portalBacklogReach(viewer),
         eq(stateTemplateTable.group, "backlog"),
         isNull(workItemTable.deletedAt),
@@ -513,6 +517,8 @@ export async function rankPortalBacklog(
       projectId: targetAnchor.projectId,
       stateId: targetAnchor.stateId,
     };
+    // Project before the partition and item locks; liveness is judged by the reads below.
+    await lockProjectShareForTransition(tx, partition.projectId);
     await lockRankPartition(tx, partition);
     const target = await findReachableBacklogItem(tx, viewer, targetAnchor.id);
     if (
@@ -532,18 +538,13 @@ export async function rankPortalBacklog(
       throw new HTTPException(400, {
         message: "Rank neighbours must differ from the item",
       });
-    const neighbourRows = await Promise.all(
-      neighbourIds.map((id) => findReachableBacklogItem(tx, viewer, id)),
-    );
-    if (
-      neighbourRows.some(
-        (row) =>
-          row.projectId !== target.projectId ||
-          row.stateId !== target.stateId ||
-          row.workspaceId !== target.workspaceId,
-      )
-    )
-      throw new HTTPException(404, { message: "Backlog item not found" });
+    const neighbourRows: Awaited<
+      ReturnType<typeof findReachableBacklogItem>
+    >[] = [];
+    for (const id of [...neighbourIds].sort())
+      neighbourRows.push(
+        await findReachableBacklogItem(tx, viewer, id, partition),
+      );
     const byId = new Map(neighbourRows.map((row) => [row.id, row.position]));
     const beforePosition = input.beforeId
       ? byId.get(input.beforeId)

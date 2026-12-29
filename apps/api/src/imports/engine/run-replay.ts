@@ -8,6 +8,7 @@ import {
   requireImportInstanceAdmin,
   requireImportProjectCapability,
 } from "../access";
+import { lockImportRunWorkspaceShare } from "../repository";
 import { loadEngineRunCreateReplayRun } from "./run-replay.repository";
 
 const createEngineRunReplayInputSchema = z
@@ -72,6 +73,7 @@ export async function revalidateCreateEngineRunReplay(
 
   const actor = importActor(c);
   await db.transaction(async (tx) => {
+    await lockImportRunWorkspaceShare(tx, body.data.id);
     await requireImportInstanceAdmin(
       tx,
       actor,

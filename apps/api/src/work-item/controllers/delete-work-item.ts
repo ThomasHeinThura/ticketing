@@ -9,6 +9,7 @@ import type { ActivityActorType } from "../activity";
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../assert-work-item-live";
 import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../hierarchy-lock";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
@@ -37,6 +38,7 @@ export async function deleteWorkItemInTransaction(
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(${WORK_ITEM_HIERARCHY_LOCK_NAMESPACE}, hashtext(${anchor.projectId}))`,
   );
+  await assertProjectStillLive(tx, anchor.projectId);
   const [row] = await tx
     .select()
     .from(workItemTable)
@@ -49,7 +51,7 @@ export async function deleteWorkItemInTransaction(
     .for("update")
     .limit(1);
   assertWorkItemStillLive(row);
-  await assertProjectStillLive(tx, row.projectId);
+  if (row.projectId !== anchor.projectId) throw workItemProjectChanged();
   const now = new Date();
   const [deleted] = await tx
     .update(workItemTable)

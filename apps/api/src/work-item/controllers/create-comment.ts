@@ -26,6 +26,7 @@ import type { ActivityActorType } from "../activity";
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../assert-work-item-live";
 import { loadCommentCaller, requireCommentPerson } from "../comment-access";
 import {
@@ -33,6 +34,7 @@ import {
   findWorkItemMentionContext,
 } from "../mention-access";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
+import { findWorkItemProjectIdById } from "../repository";
 
 export type CreateCommentInput = {
   body: unknown;
@@ -75,6 +77,11 @@ export async function createComment(
   // reach-check-to-write protection for soft-delete/archive.
   const { created, realtimeEvent, projectId, key } = await db.transaction(
     async (tx) => {
+      // Project before item: an import holds the project lock while it locks linked items.
+      const lockedProjectId = await findWorkItemProjectIdById(tx, workItemId);
+      if (!lockedProjectId)
+        throw new HTTPException(404, { message: "Work item not found" });
+      await assertProjectStillLive(tx, lockedProjectId);
       const [locked] = await tx
         .select({
           projectId: workItemTable.projectId,
@@ -88,7 +95,7 @@ export async function createComment(
         .where(eq(workItemTable.id, workItemId))
         .for("update");
       assertWorkItemStillLive(locked);
-      await assertProjectStillLive(tx, locked.projectId);
+      if (locked.projectId !== lockedProjectId) throw workItemProjectChanged();
       const mentionContext = await findWorkItemMentionContext(tx, workItemId);
       if (!mentionContext || mentionContext.workspaceId !== workspaceId) {
         throw new HTTPException(404, { message: "Work item not found" });

@@ -1,11 +1,13 @@
 import { eq } from "drizzle-orm";
 import type { Transaction } from "../../database/executor";
 import { importRunTable } from "../../database/schema-imports";
+import { lockImportRunWorkspaceShare } from "../repository";
 
 export async function loadEngineRunControlReplayRun(
   tx: Transaction,
   runId: string,
 ) {
+  const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
   const [run] = await tx
     .select({
       id: importRunTable.id,
@@ -21,5 +23,5 @@ export async function loadEngineRunControlReplayRun(
     .where(eq(importRunTable.id, runId))
     .for("share")
     .limit(1);
-  return run ?? null;
+  return run?.workspaceId === workspaceId ? run : null;
 }

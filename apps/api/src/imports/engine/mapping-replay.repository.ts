@@ -4,12 +4,14 @@ import {
   importMappingProfileTable,
   importRunTable,
 } from "../../database/schema-imports";
+import { lockImportRunWorkspaceShare } from "../repository";
 import { MAPPING_PROFILE_NAME } from "./store";
 
 export async function loadEngineMappingReplayRun(
   tx: Transaction,
   runId: string,
 ) {
+  const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
   const [run] = await tx
     .select({
       id: importRunTable.id,
@@ -23,7 +25,7 @@ export async function loadEngineMappingReplayRun(
     .where(eq(importRunTable.id, runId))
     .for("share")
     .limit(1);
-  return run ?? null;
+  return run?.workspaceId === workspaceId ? run : null;
 }
 
 export async function loadEngineMappingReplayProfile(

@@ -36,12 +36,15 @@ import {
   readImportChunkBinding,
   readImportRunBinding,
 } from "../imports/pending-action-contract";
+import { lockImportWorkspaceShare } from "../imports/repository";
+import { importRecordsSchema } from "../imports/schema";
 import { lockProjectHierarchy } from "../imports/writer/relations.repository";
 import {
   HARD_PURGE_TARGET_TYPES,
   type HardPurgeTargetType,
   inspectHardPurgeTarget,
 } from "../instance/purge-target";
+import { lockWorkspaceLabelNames } from "../label/repository";
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { policyRegistry } from "../policy-registry";
 import {
@@ -132,7 +135,7 @@ export async function evaluateActionRequiredAccess(
     /** Use nonlocking target/credential reads for a read-only DTO projection. */
     readOnly?: boolean;
     /** Opt-in: acquire the records project hierarchy advisory lock before project FOR SHARE. */
-    lockRecordsHierarchy?: boolean;
+    lockImportHierarchy?: boolean;
   } = {},
 ): Promise<RequiredAccessDecision> {
   const route = policyRegistry.get(input.routeKey);
@@ -195,6 +198,18 @@ export async function evaluateActionRequiredAccess(
     }
   }
 
+  if (
+    options.lockImportHierarchy === true &&
+    options.readOnly !== true &&
+    input.action === "mcp_destructive" &&
+    input.workspaceId !== null &&
+    ((input.targetType === IMPORT_CHUNK_TARGET &&
+      (input.routeKey === IMPORT_CHUNK_ROUTE ||
+        input.routeKey === IMPORT_LINK_CHUNK_ROUTE)) ||
+      (input.targetType === IMPORT_RUN_TARGET &&
+        input.routeKey === IMPORT_RUN_ROUTE))
+  )
+    await lockImportWorkspaceShare(tx, input.workspaceId);
   const resolved = await resolvePendingActionCredentialIdentity(
     tx,
     input,
@@ -202,152 +217,164 @@ export async function evaluateActionRequiredAccess(
   );
   if (!("authority" in resolved)) return resolved;
   const identity = resolved;
-  if (mcpWorkspaceAccess)
-    return evaluateMcpWorkspaceAccess(tx, input, identity, {
-      readOnly: options.readOnly,
-      ignoreGrantDeadline:
-        options.ignoreTemporaryMcpGatesForLifecycleInvalidation === true,
-    });
-  if (input.action === "purge")
-    return evaluateHardPurgeAccess(tx, input, identity);
-  if (input.targetType === "attachment")
-    return evaluateAttachmentDeletionAccess(tx, input, identity);
-  if (input.targetType === "comment")
-    return evaluateCommentDeletionAccess(tx, input, identity);
-  if (input.targetType === "relation")
-    return evaluateRelationDeletionAccess(tx, input, identity);
+  const decision: RequiredAccessDecision =
+    await (async (): Promise<RequiredAccessDecision> => {
+      if (mcpWorkspaceAccess)
+        return evaluateMcpWorkspaceAccess(tx, input, identity, {
+          readOnly: options.readOnly,
+          ignoreGrantDeadline:
+            options.ignoreTemporaryMcpGatesForLifecycleInvalidation === true,
+        });
+      if (input.action === "purge")
+        return evaluateHardPurgeAccess(tx, input, identity);
+      if (input.targetType === "attachment")
+        return evaluateAttachmentDeletionAccess(tx, input, identity);
+      if (input.targetType === "comment")
+        return evaluateCommentDeletionAccess(tx, input, identity);
+      if (input.targetType === "relation")
+        return evaluateRelationDeletionAccess(tx, input, identity);
 
-  if (
-    input.action === "mcp_destructive" &&
-    input.targetType === "approval_decision" &&
-    input.routeKey === MCP_APPROVAL_DECISION_ROUTE
-  )
-    return evaluateMcpApprovalDecisionAccess(tx, input, identity);
-
-  if (
-    input.action === "mcp_destructive" &&
-    input.targetType === IMPORT_CHUNK_TARGET &&
-    (input.routeKey === IMPORT_CHUNK_ROUTE ||
-      input.routeKey === IMPORT_LINK_CHUNK_ROUTE)
-  )
-    return evaluateImportChunkAccess(
-      tx,
-      input,
-      identity,
-      capabilityPolicy,
-      options.readOnly === true,
-      options.lockRecordsHierarchy === true && options.readOnly !== true,
-    );
-
-  if (
-    input.action === "mcp_destructive" &&
-    input.targetType === IMPORT_RUN_TARGET &&
-    input.routeKey === IMPORT_RUN_ROUTE
-  )
-    return evaluateImportRunAccess(
-      tx,
-      input,
-      identity,
-      capabilityPolicy,
-      options.readOnly === true,
-    );
-
-  if (
-    input.action === "mcp_destructive" &&
-    input.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
-    input.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE
-  )
-    return evaluateBulkWorkItemAssignAccess(
-      tx,
-      input,
-      identity,
-      options.readOnly === true,
-    );
-
-  if (input.targetType === "work_item" && input.action === "bulk_delete")
-    return evaluateBulkWorkItemDeletionAccess(tx, input, identity);
-  if (input.targetType === "work_item")
-    return evaluateWorkItemDeletionAccess(tx, input, identity);
-  if (isRegisteredDeletion(input))
-    return evaluateRegisteredDeletionAccess(
-      tx,
-      input,
-      identity,
-      options.readOnly ? "read" : "locked",
-    );
-  if (
-    input.action === "delete" &&
-    input.targetType === "user" &&
-    input.routeKey === "POST /api/instance/users/{id}/deactivate" &&
-    input.targetIds.length === 1 &&
-    input.credentialType === "session" &&
-    input.workspaceId === null &&
-    input.projectId === null &&
-    input.organisationId === null &&
-    capabilityPolicy?.scope === "instance" &&
-    capabilityPolicy.capability === "instance:admin"
-  ) {
-    const [target] = await tx
-      .select({ id: personTable.id })
-      .from(personTable)
-      .innerJoin(userTable, eq(userTable.id, personTable.userId))
-      .where(
-        and(
-          eq(userTable.id, input.targetIds[0] ?? ""),
-          eq(personTable.active, true),
-          eq(userTable.isAnonymous, false),
-        ),
+      if (
+        input.action === "mcp_destructive" &&
+        input.targetType === "approval_decision" &&
+        input.routeKey === MCP_APPROVAL_DECISION_ROUTE
       )
-      .limit(1);
-    if (!target) return { allowed: false, failure: "unsupported", status: 404 };
-    const decision = evaluatePolicy(capabilityPolicy, {
-      identity,
-      target: {},
-      scope: instanceScope(),
-      inReach: NO_SINGLE_RESOURCE,
-    });
-    if (decision.allowed) return { allowed: true };
-    return {
-      allowed: false,
-      failure: decision.status === 403 ? "capability" : "unsupported",
-      status: decision.status,
-    };
-  }
+        return evaluateMcpApprovalDecisionAccess(tx, input, identity);
 
+      if (
+        input.action === "mcp_destructive" &&
+        input.targetType === IMPORT_CHUNK_TARGET &&
+        (input.routeKey === IMPORT_CHUNK_ROUTE ||
+          input.routeKey === IMPORT_LINK_CHUNK_ROUTE)
+      )
+        return evaluateImportChunkAccess(
+          tx,
+          input,
+          identity,
+          capabilityPolicy,
+          options.readOnly === true,
+          options.lockImportHierarchy === true && options.readOnly !== true,
+        );
+
+      if (
+        input.action === "mcp_destructive" &&
+        input.targetType === IMPORT_RUN_TARGET &&
+        input.routeKey === IMPORT_RUN_ROUTE
+      )
+        return evaluateImportRunAccess(
+          tx,
+          input,
+          identity,
+          capabilityPolicy,
+          options.readOnly === true,
+          options.lockImportHierarchy === true && options.readOnly !== true,
+        );
+
+      if (
+        input.action === "mcp_destructive" &&
+        input.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
+        input.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE
+      )
+        return evaluateBulkWorkItemAssignAccess(
+          tx,
+          input,
+          identity,
+          options.readOnly === true,
+        );
+
+      if (input.targetType === "work_item" && input.action === "bulk_delete")
+        return evaluateBulkWorkItemDeletionAccess(tx, input, identity);
+      if (input.targetType === "work_item")
+        return evaluateWorkItemDeletionAccess(tx, input, identity);
+      if (isRegisteredDeletion(input))
+        return evaluateRegisteredDeletionAccess(
+          tx,
+          input,
+          identity,
+          options.readOnly ? "read" : "locked",
+        );
+      if (
+        input.action === "delete" &&
+        input.targetType === "user" &&
+        input.routeKey === "POST /api/instance/users/{id}/deactivate" &&
+        input.targetIds.length === 1 &&
+        input.credentialType === "session" &&
+        input.workspaceId === null &&
+        input.projectId === null &&
+        input.organisationId === null &&
+        capabilityPolicy?.scope === "instance" &&
+        capabilityPolicy.capability === "instance:admin"
+      ) {
+        const [target] = await tx
+          .select({ id: personTable.id })
+          .from(personTable)
+          .innerJoin(userTable, eq(userTable.id, personTable.userId))
+          .where(
+            and(
+              eq(userTable.id, input.targetIds[0] ?? ""),
+              eq(personTable.active, true),
+              eq(userTable.isAnonymous, false),
+            ),
+          )
+          .limit(1);
+        if (!target)
+          return { allowed: false, failure: "unsupported", status: 404 };
+        const decision = evaluatePolicy(capabilityPolicy, {
+          identity,
+          target: {},
+          scope: instanceScope(),
+          inReach: NO_SINGLE_RESOURCE,
+        });
+        if (decision.allowed) return { allowed: true };
+        return {
+          allowed: false,
+          failure: decision.status === 403 ? "capability" : "unsupported",
+          status: decision.status,
+        };
+      }
+
+      if (
+        input.action === "delete" &&
+        input.targetIds.length === 1 &&
+        input.workspaceId !== null &&
+        input.projectId === null &&
+        input.organisationId === null &&
+        ((input.targetType === "service_calendar" &&
+          input.routeKey === "DELETE /api/service-calendars/{id}" &&
+          input.confirmationRequired === "click" &&
+          capabilityPolicy?.scope === "workspace" &&
+          capabilityPolicy.scopeSource === "row" &&
+          capabilityPolicy.reach === "required" &&
+          capabilityPolicy.capability === "sla_policy:manage") ||
+          (input.targetType === "saved_view" &&
+            input.routeKey === "DELETE /api/views/{id}" &&
+            input.confirmationRequired === "click" &&
+            capabilityPolicy?.scope === "workspace" &&
+            capabilityPolicy.scopeSource === "row" &&
+            capabilityPolicy.reach === "required" &&
+            capabilityPolicy.capability === "workspace:manage_settings" &&
+            capabilityPolicy.orOwner?.predicate ===
+              "row.created_by === identity.personId" &&
+            capabilityPolicy.orOwner.capability === "saved_view:create"))
+      ) {
+        return evaluateWorkspaceDeletionAccess(
+          tx,
+          capabilityPolicy,
+          identity,
+          input,
+          options.readOnly ? "read" : "locked",
+        );
+      }
+
+      return { allowed: false, failure: "unsupported", status: 403 };
+    })();
   if (
-    input.action === "delete" &&
-    input.targetIds.length === 1 &&
-    input.workspaceId !== null &&
-    input.projectId === null &&
-    input.organisationId === null &&
-    ((input.targetType === "service_calendar" &&
-      input.routeKey === "DELETE /api/service-calendars/{id}" &&
-      input.confirmationRequired === "click" &&
-      capabilityPolicy?.scope === "workspace" &&
-      capabilityPolicy.scopeSource === "row" &&
-      capabilityPolicy.reach === "required" &&
-      capabilityPolicy.capability === "sla_policy:manage") ||
-      (input.targetType === "saved_view" &&
-        input.routeKey === "DELETE /api/views/{id}" &&
-        input.confirmationRequired === "click" &&
-        capabilityPolicy?.scope === "workspace" &&
-        capabilityPolicy.scopeSource === "row" &&
-        capabilityPolicy.reach === "required" &&
-        capabilityPolicy.capability === "workspace:manage_settings" &&
-        capabilityPolicy.orOwner?.predicate ===
-          "row.created_by === identity.personId" &&
-        capabilityPolicy.orOwner.capability === "saved_view:create"))
-  ) {
-    return evaluateWorkspaceDeletionAccess(
-      tx,
-      capabilityPolicy,
-      identity,
-      input,
-      options.readOnly ? "read" : "locked",
-    );
-  }
-
-  return { allowed: false, failure: "unsupported", status: 403 };
+    decision.allowed &&
+    identity.apiKeyExpiresAt !== null &&
+    identity.apiKeyExpiresAt <= new Date()
+  )
+    return { allowed: false, failure: "credential", status: 403 };
+  return decision;
 }
 
 async function evaluateImportChunkAccess(
@@ -356,7 +383,7 @@ async function evaluateImportChunkAccess(
   identity: ResolvedIdentity,
   capabilityPolicy: CapabilityPolicy | undefined,
   readOnly: boolean,
-  lockRecordsHierarchy: boolean,
+  lockImportHierarchy: boolean,
 ): Promise<RequiredAccessDecision> {
   const binding = readImportChunkBinding(
     input.targetVersions,
@@ -392,6 +419,8 @@ async function evaluateImportChunkAccess(
       status: routeDecision.status,
     };
 
+  if (lockImportHierarchy)
+    await lockImportWorkspaceShare(tx, input.workspaceId);
   const runQuery = tx
     .select()
     .from(schema.importRunTable)
@@ -437,8 +466,24 @@ async function evaluateImportChunkAccess(
     return { allowed: false, failure: "target_version", status: 409 };
   // Match native move-work-item.ts order (HIER -> project -> work_item -> audit): acquire the
   // hierarchy advisory lock only for opt-in approval execution, never inside multi-row
-  // invalidation loops or links-only approvals.
-  if (lockRecordsHierarchy && binding.binding.operation === "records") {
+  // invalidation loops.
+  // A chunk that writes items takes the project's exclusive lock here: taken later, its wait
+  // would follow the final check that the originating key has not expired.
+  let lockProjectForUpdate = false;
+  if (lockImportHierarchy) {
+    if (binding.binding.operation === "records") {
+      lockProjectForUpdate =
+        Array.isArray(chunk.report?.rows) &&
+        chunk.report.rows.some(
+          (row) => row?.outcome === "create" || row?.outcome === "update",
+        );
+      const parsed = importRecordsSchema.safeParse(chunk.inputPayload?.records);
+      if (
+        parsed.success &&
+        parsed.data.some((record) => record.item.labelIds !== undefined)
+      )
+        await lockWorkspaceLabelNames(tx, run.workspaceId, []);
+    }
     await lockProjectHierarchy(
       tx,
       WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
@@ -450,6 +495,7 @@ async function evaluateImportChunkAccess(
     identity,
     { workspaceId: run.workspaceId, projectId: run.projectId },
     input.organisationId,
+    lockProjectForUpdate,
   );
 }
 
@@ -459,6 +505,7 @@ async function evaluateImportProjectAccess(
   identity: ResolvedIdentity,
   run: { workspaceId: string; projectId: string },
   expectedOrganisationId: string | null,
+  lockProjectForUpdate = false,
 ): Promise<RequiredAccessDecision> {
   const [project] = await tx
     .select({
@@ -474,7 +521,7 @@ async function evaluateImportProjectAccess(
         eq(projectTable.workspaceId, run.workspaceId),
       ),
     )
-    .for("share")
+    .for(lockProjectForUpdate ? "update" : "share")
     .limit(1);
   if (
     !project ||
@@ -522,6 +569,7 @@ async function evaluateImportRunAccess(
   identity: ResolvedIdentity,
   capabilityPolicy: CapabilityPolicy | undefined,
   readOnly: boolean,
+  lockImportHierarchy: boolean,
 ): Promise<RequiredAccessDecision> {
   const binding = readImportRunBinding(
     input.targetVersions,
@@ -553,6 +601,8 @@ async function evaluateImportRunAccess(
       status: routeDecision.status,
     };
 
+  if (lockImportHierarchy)
+    await lockImportWorkspaceShare(tx, input.workspaceId);
   const runQuery = tx
     .select()
     .from(schema.importRunTable)
@@ -967,7 +1017,9 @@ export async function resolvePendingActionCredentialIdentity(
     ignoreTemporaryMcpGatesForLifecycleInvalidation?: true;
     readOnly?: boolean;
   } = {},
-): Promise<ResolvedIdentity | RequiredAccessDecision> {
+): Promise<
+  (ResolvedIdentity & { apiKeyExpiresAt: Date | null }) | RequiredAccessDecision
+> {
   if (input.credentialType !== "session" && input.credentialType !== "api_key")
     return { allowed: false, failure: "credential", status: 403 };
   const [requester] = await tx
@@ -984,6 +1036,7 @@ export async function resolvePendingActionCredentialIdentity(
   }
 
   const now = new Date();
+  let apiKeyExpiresAt: Date | null = null;
   let identityCredential:
     | { credential: "session" }
     | {
@@ -1031,21 +1084,18 @@ export async function resolvePendingActionCredentialIdentity(
       })
       .from(apikeyTable)
       .where(eq(apikeyTable.id, input.credentialId));
+    // Share, not exclusive: it still blocks revocation, and request and approval paths reach this
+    // while holding the project lock, which work-item creation takes after sharing the key.
     const [apiKey] = options.readOnly
       ? await apiKeyQuery.limit(1)
-      : await apiKeyQuery.for("update").limit(1);
+      : await apiKeyQuery.for("share").limit(1);
     const ownerUserId =
       apiKey?.referenceId === requester.userId
         ? apiKey.referenceId
         : apiKey?.userId === requester.userId
           ? apiKey.userId
           : null;
-    if (
-      !apiKey ||
-      !ownerUserId ||
-      !apiKey.enabled ||
-      (apiKey.expiresAt !== null && apiKey.expiresAt <= now)
-    ) {
+    if (!apiKey || !ownerUserId || !apiKey.enabled) {
       return { allowed: false, failure: "credential", status: 403 };
     }
     const extensionQuery = tx
@@ -1056,6 +1106,9 @@ export async function resolvePendingActionCredentialIdentity(
       ? extensionQuery
       : extensionQuery.for("update")
     ).limit(1);
+    if (apiKey.expiresAt !== null && apiKey.expiresAt <= new Date())
+      return { allowed: false, failure: "credential", status: 403 };
+    apiKeyExpiresAt = apiKey.expiresAt;
     const isMcp = extension?.isMcp === true;
     if (
       (input.origin === "mcp" && !isMcp) ||
@@ -1097,7 +1150,9 @@ export async function resolvePendingActionCredentialIdentity(
     },
     tx,
   );
-  return identity ?? { allowed: false, failure: "credential", status: 403 };
+  return identity
+    ? { ...identity, apiKeyExpiresAt }
+    : { allowed: false, failure: "credential", status: 403 };
 }
 
 async function evaluateWorkspaceDeletionAccess(
