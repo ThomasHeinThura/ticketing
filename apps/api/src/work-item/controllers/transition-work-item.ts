@@ -1122,9 +1122,7 @@ export async function transitionWorkItem(
           waitingCustomerEffects.includes("pause"),
         );
       else if (resolvedAtPatch && updated.resolvedAt)
-        updated.resolvedAt =
-          (await openResolvedSlaPauses(tx, ctx.workItem.id)) ??
-          updated.resolvedAt;
+        await openResolvedSlaPauses(tx, ctx.workItem.id);
 
       for (const effect of waitingCustomerEffects) {
         // The `resolved` pause already holds a completed item's clocks.

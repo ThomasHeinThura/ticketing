@@ -514,11 +514,11 @@ describe("resolved SLA pause continuity", () => {
       `);
         const result = await f.move("done");
         expect(result.resolvedAt).toEqual((await f.row()).resolvedAt);
-        // An open waiting pause covers the step past the taken key; otherwise resolved_at moves.
+        // The completion cutoff stays fixed for both open and closed predecessors.
         const covered =
           kind === "an open"
             ? sql`i.resolved_at = w.started_at AND w.ended_at = r.started_at`
-            : sql`i.resolved_at = r.started_at AND w.ended_at = w.started_at`;
+            : sql`i.resolved_at = w.started_at AND w.ended_at = w.started_at`;
         const boundary = await db.execute<{ exact: boolean }>(sql`
         SELECT bool_and(${covered}
           AND r.started_at = w.started_at + interval '1 microsecond') AS exact
@@ -531,6 +531,72 @@ describe("resolved SLA pause continuity", () => {
         expect(boundary.rows[0]?.exact).toBe(true);
         expect((await f.cache()).resolution?.state).toBe("met");
         expect((await f.sla()).consumedMinutes).toBe(100);
+        await elapse(f, 30);
+        await f.move("waiting");
+        expect(await f.sla()).toMatchObject({
+          state: "at_risk",
+          consumedMinutes: 100,
+        });
+      } finally {
+        await db.execute(
+          sql`DROP TRIGGER IF EXISTS item6_test_completion_clock ON work_item`,
+        );
+        await db.execute(sql`DROP FUNCTION item6_test_completion_clock()`);
+      }
+    },
+  );
+
+  it.each(["later open", "later closed", "last microsecond"])(
+    "preserves the completion cutoff with %s resolution history",
+    async (scenario) => {
+      const f = await fixture(100);
+      const micros = scenario === "last microsecond" ? 999 : 123;
+      await db.execute(sql`UPDATE work_item SET sla_started_at =
+        date_trunc('milliseconds', clock_timestamp()) - interval '110 minutes'
+          + ${micros} * interval '1 microsecond' WHERE id = ${f.item.id}`);
+      await db.execute(sql`INSERT INTO sla_pause (work_item_id, metric, started_at, ended_at, reason)
+        SELECT id, 'resolution', sla_started_at AT TIME ZONE 'UTC' + interval '100 minutes'
+          + CASE WHEN ${scenario} = 'later open' THEN interval '1 minute' ELSE interval '0' END,
+          CASE WHEN ${scenario} = 'later open' THEN NULL ELSE
+            sla_started_at AT TIME ZONE 'UTC' + interval '100 minutes' END, 'waiting_customer'
+        FROM work_item WHERE id = ${f.item.id}`);
+      if (scenario === "later closed")
+        await db.execute(sql`INSERT INTO sla_pause (work_item_id, metric, started_at, ended_at, reason)
+          SELECT id, 'resolution', sla_started_at AT TIME ZONE 'UTC' + interval '160 minutes 45 milliseconds',
+            sla_started_at AT TIME ZONE 'UTC' + interval '160 minutes 45 milliseconds', 'waiting_customer'
+          FROM work_item WHERE id = ${f.item.id}`);
+      await db.execute(sql`CREATE FUNCTION item6_test_completion_clock() RETURNS trigger AS $$
+        BEGIN NEW.resolved_at := NEW.sla_started_at + interval '100 minutes'; RETURN NEW; END
+        $$ LANGUAGE plpgsql`);
+      try {
+        await db.execute(sql`CREATE TRIGGER item6_test_completion_clock BEFORE UPDATE OF resolved_at ON work_item
+          FOR EACH ROW WHEN (OLD.resolved_at IS NULL AND NEW.resolved_at IS NOT NULL)
+          EXECUTE FUNCTION item6_test_completion_clock()`);
+        await f.move("done");
+        const exact = await db.execute<{
+          cutoff: boolean;
+          boundary: boolean;
+        }>(sql`
+          SELECT i.resolved_at = i.sla_started_at + interval '100 minutes' AS cutoff,
+            r.started_at = (i.resolved_at AT TIME ZONE 'UTC') +
+              CASE WHEN ${scenario} = 'last microsecond' THEN interval '-1 microsecond'
+                WHEN ${scenario} = 'later closed' THEN interval '1 microsecond'
+                ELSE interval '0' END AS boundary
+          FROM work_item i JOIN sla_pause r ON r.work_item_id = i.id
+          WHERE i.id = ${f.item.id} AND r.metric = 'resolution' AND r.reason = 'resolved'`);
+        expect(exact.rows[0]).toEqual({ cutoff: true, boundary: true });
+        expect(await f.sla()).toMatchObject({
+          state: "met",
+          consumedMinutes: 100,
+        });
+        await elapse(f, 30);
+        await f.move("waiting");
+        for (const metric of ["first_response", "resolution"]) {
+          expect(await f.sla(metric)).toMatchObject({
+            state: "at_risk",
+            consumedMinutes: 100,
+          });
+        }
       } finally {
         await db.execute(
           sql`DROP TRIGGER IF EXISTS item6_test_completion_clock ON work_item`,
