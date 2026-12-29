@@ -2353,8 +2353,7 @@ describe("subscriptions that change on one socket", () => {
 
   it("retries a refused topic removed and re-added before its deferred unsubscribe", async () => {
     const initial = Array.from({ length: 16 }, (_, i) => `project:p-${i}`);
-    const swapped = [...initial.slice(0, 15), "project:p-new"];
-    const removed = "project:p-14";
+    const refused = "project:p-15";
     const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
       initialProps: { topics: initial },
       wrapper: wrapperFor(detailClient()),
@@ -2363,18 +2362,25 @@ describe("subscriptions that change on one socket", () => {
     act(() => socket.open());
     subscribed(socket, ...initial.slice(0, 15));
     act(() => socket.frame({ type: "subscription_denied" }));
-    view.rerender({ topics: swapped });
     socket.sent = [];
-    view.rerender({ topics: swapped.filter((topic) => topic !== removed) });
-    view.rerender({ topics: swapped });
+    // The change that handles the refusal drops three sent topics; two slots are left.
+    view.rerender({ topics: initial.slice(0, 13) });
+    view.rerender({ topics: initial });
     await advance(2_300);
-    expect(socket.sent).not.toContain(sent("unsubscribe", removed));
-    expect(socket.sent).toContain(sent("subscribe", removed));
-    subscribed(socket, ...swapped);
+    expect(socket.sent).not.toContain(sent("unsubscribe", refused));
+    expect(socket.sent).toContain(sent("subscribe", refused));
+    // Answer only what was asked for, as the server does.
+    subscribed(
+      socket,
+      ...socket.sent
+        .map((frame) => JSON.parse(frame) as { type: string; topic: string })
+        .filter((frame) => frame.type === "subscribe")
+        .map((frame) => frame.topic),
+    );
     expect(view.result.current.status).toBe("available");
   });
 
-  it("does not unsubscribe or retain a retry for a topic removed before its first send", async () => {
+  it("does not unsubscribe a topic removed before its first send and subscribes once when re-added", async () => {
     const initial = Array.from({ length: 16 }, (_, i) => `project:p-${i}`);
     const unsent = "project:unsent";
     const swapped = [...initial.slice(0, 15), unsent];

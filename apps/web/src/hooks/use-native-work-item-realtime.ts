@@ -200,7 +200,6 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     }
     function uncoverTopic(topic: string) {
       selectedTopics.delete(topic);
-      if (!sentTopics.has(topic)) retryTopics.delete(topic);
       const remaining = (coverage.open.get(topic) ?? 1) - 1;
       if (remaining > 0) {
         coverage.open.set(topic, remaining);

@@ -47,6 +47,10 @@ type NativeConnection = {
   // Rechecks run one at a time; the count tells a pending subscribe one was asked for.
   reauthQueue: Promise<void>;
   reauthSeq: number;
+  // The newest count whose recheck has confirmed the credential; a subscribe waits for it.
+  checkedReauthSeq: number;
+  // Updates skipped only because their topic was suspended, sent again after a recheck.
+  heldBroadcasts: NativeBroadcastMessage[];
   frameTimes: number[];
   reauthTimer: ReturnType<typeof setInterval>;
 };
@@ -83,6 +87,8 @@ const MAX_TOPICS = 50;
 const FRAME_WINDOW_MS = 1_000;
 const MAX_FRAMES_PER_WINDOW = 20;
 const REAUTH_INTERVAL_MS = 60_000;
+const RECHECK_TIMEOUT_MS = 15_000;
+const MAX_HELD_BROADCASTS = 64;
 
 function send(connection: NativeConnection, message: Record<string, unknown>) {
   try {
@@ -200,6 +206,8 @@ export function addNativeConnection(
     suspendedTopics: new Map(),
     reauthQueue: Promise.resolve(),
     reauthSeq: 0,
+    checkedReauthSeq: 0,
+    heldBroadcasts: [],
     frameTimes: [],
     reauthTimer: setInterval(() => {
       void reauthorizeNativeConnection(connection);
@@ -269,6 +277,17 @@ export async function handleNativeFrame(
   let authorization: Awaited<ReturnType<typeof authorizeNativeTopic>>;
   try {
     while (true) {
+      // A queued recheck may revoke the session: no topic is admitted before it has run.
+      if (connection.checkedReauthSeq < connection.reauthSeq) {
+        await connection.reauthQueue;
+        if (
+          !nativeConnections.has(connection) ||
+          connection.pendingSubscriptions.get(topic) !== token
+        )
+          return;
+        startedReauthSeq = connection.reauthSeq;
+        continue;
+      }
       const credential = connection.credential;
       authorization = await authorizeNativeTopic(credential, topic);
       if (
@@ -279,12 +298,20 @@ export async function handleNativeFrame(
       // A recheck asked for meanwhile, or an earlier one that replaced the
       // credential, can make this answer stale: ask again once it has run.
       if (
-        connection.reauthSeq === startedReauthSeq &&
-        connection.credential === credential
-      )
-        break;
-      startedReauthSeq = connection.reauthSeq;
-      await connection.reauthQueue;
+        connection.checkedReauthSeq < connection.reauthSeq ||
+        connection.reauthSeq !== startedReauthSeq ||
+        connection.credential !== credential
+      ) {
+        startedReauthSeq = connection.reauthSeq;
+        await connection.reauthQueue;
+        if (
+          !nativeConnections.has(connection) ||
+          connection.pendingSubscriptions.get(topic) !== token
+        )
+          return;
+        continue;
+      }
+      break;
     }
   } catch (error) {
     if (connection.pendingSubscriptions.get(topic) === token)
@@ -323,41 +350,72 @@ function enqueueReauthorization(connection: NativeConnection) {
 async function recheckConnection(connection: NativeConnection) {
   if (!nativeConnections.has(connection)) return;
   const checkSeq = connection.reauthSeq;
-  try {
-    const credential = await connection.reauthenticate();
-    if (
-      !credential ||
-      credential.userId !== connection.credential.userId ||
-      credential.portal !== connection.credential.portal
-    ) {
+  let timedOut = false;
+  // After a timeout this work is abandoned: it must not change, send or close anything.
+  const work = (async () => {
+    try {
+      const credential = await connection.reauthenticate();
+      if (timedOut || !nativeConnections.has(connection)) return;
+      if (
+        !credential ||
+        credential.userId !== connection.credential.userId ||
+        credential.portal !== connection.credential.portal
+      ) {
+        connection.ws.close(1008, "session expired");
+        removeNativeConnection(connection);
+        return;
+      }
+      connection.credential = credential;
+      connection.checkedReauthSeq = checkSeq;
+      for (const topic of [...connection.topics.keys()]) {
+        const generation = connection.topicGenerations.get(topic);
+        const authorized = await authorizeNativeTopic(credential, topic);
+        if (timedOut || !nativeConnections.has(connection)) return;
+        if (
+          !connection.topics.has(topic) ||
+          connection.topicGenerations.get(topic) !== generation
+        )
+          continue;
+        if (!authorized) {
+          connection.topics.delete(topic);
+          connection.topicGenerations.delete(topic);
+          connection.suspendedTopics.delete(topic);
+          send(connection, { type: "subscription_denied" });
+          flushHeldBroadcasts(connection);
+          if (!nativeConnections.has(connection)) return;
+        } else {
+          connection.topics.set(topic, authorized);
+          if ((connection.suspendedTopics.get(topic) ?? 0) <= checkSeq) {
+            connection.suspendedTopics.delete(topic);
+            flushHeldBroadcasts(connection);
+            if (!nativeConnections.has(connection)) return;
+          }
+        }
+      }
+      flushHeldBroadcasts(connection);
+    } catch {
+      if (timedOut || !nativeConnections.has(connection)) return;
+      logRealtimeFailure();
       connection.ws.close(1008, "session expired");
       removeNativeConnection(connection);
-      return;
     }
-    connection.credential = credential;
-    for (const topic of [...connection.topics.keys()]) {
-      const generation = connection.topicGenerations.get(topic);
-      const authorized = await authorizeNativeTopic(credential, topic);
-      if (!nativeConnections.has(connection)) return;
-      if (
-        !connection.topics.has(topic) ||
-        connection.topicGenerations.get(topic) !== generation
-      )
-        continue;
-      if (!authorized) {
-        connection.topics.delete(topic);
-        connection.topicGenerations.delete(topic);
-        connection.suspendedTopics.delete(topic);
-        send(connection, { type: "subscription_denied" });
-      } else {
-        connection.topics.set(topic, authorized);
-        if ((connection.suspendedTopics.get(topic) ?? 0) <= checkSeq)
-          connection.suspendedTopics.delete(topic);
-      }
-    }
-  } catch {
-    logRealtimeFailure();
-    connection.ws.close(1008, "session expired");
+  })();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      resolve();
+    }, RECHECK_TIMEOUT_MS);
+    timer.unref();
+  });
+  try {
+    await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+  // A stuck lookup must not hold the queue: the browser reconnects and reads again.
+  if (timedOut && nativeConnections.has(connection)) {
+    connection.ws.close(1012, "realtime resync");
     removeNativeConnection(connection);
   }
 }
@@ -405,38 +463,65 @@ export function removeNativeConnection(connection: NativeConnection | null) {
   connection.pendingSubscriptions.clear();
   connection.topicGenerations.clear();
   connection.suspendedTopics.clear();
+  connection.heldBroadcasts.length = 0;
   nativeConnections.delete(connection);
 }
 
-export function deliverNativeBroadcast(message: NativeBroadcastMessage) {
-  const topics = new Set(message.topics);
-  for (const connection of nativeConnections) {
-    if (
-      message.initiator &&
-      connection.windowId &&
-      !connection.credential.apiKeyId &&
-      connection.credential.userId === message.initiator.userId &&
-      connection.windowId === message.initiator.windowId
-    )
+function deliverToConnection(
+  connection: NativeConnection,
+  message: NativeBroadcastMessage,
+) {
+  if (
+    message.initiator &&
+    connection.windowId &&
+    !connection.credential.apiKeyId &&
+    connection.credential.userId === message.initiator.userId &&
+    connection.windowId === message.initiator.windowId
+  )
+    return;
+  let shouldHold = false;
+  for (const topic of message.topics) {
+    const subscription = connection.topics.get(topic);
+    if (!subscription || subscription.projectId !== message.projectId) continue;
+    if (connection.credential.portal === "customer" && !message.customerVisible)
       continue;
-    for (const topic of topics) {
-      if (connection.suspendedTopics.has(topic)) continue;
-      const subscription = connection.topics.get(topic);
-      if (!subscription || subscription.projectId !== message.projectId)
-        continue;
-      if (
-        connection.credential.portal === "customer" &&
-        !message.customerVisible
-      )
-        continue;
-      send(connection, {
-        type: message.eventType,
-        topic,
-        eventId: message.eventId,
-        at: message.at,
-        payload: { key: message.key },
-      });
-      break;
+    if (connection.suspendedTopics.has(topic)) {
+      shouldHold = true;
+      continue;
     }
+    send(connection, {
+      type: message.eventType,
+      topic,
+      eventId: message.eventId,
+      at: message.at,
+      payload: { key: message.key },
+    });
+    return;
   }
+  if (!shouldHold) return;
+  if (connection.heldBroadcasts.length >= MAX_HELD_BROADCASTS) {
+    connection.ws.close(1012, "realtime resync");
+    removeNativeConnection(connection);
+    return;
+  }
+  connection.heldBroadcasts.push(message);
+}
+
+// A topic a newer invalidation still suspends holds its updates again.
+function flushHeldBroadcasts(connection: NativeConnection) {
+  if (
+    !nativeConnections.has(connection) ||
+    connection.heldBroadcasts.length === 0
+  )
+    return;
+  const held = connection.heldBroadcasts.splice(0);
+  for (const message of held) {
+    if (!nativeConnections.has(connection)) break;
+    deliverToConnection(connection, message);
+  }
+}
+
+export function deliverNativeBroadcast(message: NativeBroadcastMessage) {
+  for (const connection of nativeConnections)
+    deliverToConnection(connection, message);
 }
