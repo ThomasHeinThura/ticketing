@@ -228,7 +228,7 @@ if [[ "\${FAKE_DOCKER_FULL:-0}" == 1 ]]; then
         ;;
       config)
         # Same shape as real Compose: canonical YAML, dependencies included.
-        ref="\${TASKDESK_IMAGE:-ghcr.io/thomasheinthura/taskdesk}:\${TASKDESK_IMAGE_TAG:-v2.1.0}@\${TASKDESK_IMAGE_DIGEST:-}"
+        ref="\${TASKDESK_IMAGE:-ghcr.io/thomasheinthura/taskdesk}:\${TASKDESK_IMAGE_TAG:-v2.2.0}@\${TASKDESK_IMAGE_DIGEST:-}"
         printf 'name: taskdesk\\nservices:\\n  helper:\\n    image: %s\\n  migrate:\\n    image: %s\\n  taskdesk:\\n%s    image: %s\\nnetworks:\\n  taskdesk:\\n    name: x\\n' "$ref" "\${FAKE_MIGRATE_IMAGE:-$ref}" "\${FAKE_BUILD:+    build:
       context: .
 }" "\${FAKE_APP_IMAGE:-$ref}"

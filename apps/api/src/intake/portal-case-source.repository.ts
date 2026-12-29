@@ -212,6 +212,7 @@ export function caseSourceSql(context: CaseSourceContext): SQL {
         FROM submission s2
         JOIN request_type rt2 ON rt2.id = s2.request_type_id
         WHERE s2.work_item_id = wi.id
+          AND s2.state = 'accepted'
           AND s2.requester_id = wi.requester_id
           AND s2.organisation_id = ${viewer.organisationId}
           AND rt2.workspace_id IN (${sql.join(

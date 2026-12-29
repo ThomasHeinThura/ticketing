@@ -200,6 +200,8 @@ const portalSubmissionResponseSchema = z.object({
   /** CP-16: attachments stay requester-only (list, download, upload); other readers get false so the UI hides them. */
   canViewAttachments: z.boolean(),
   canUpload: z.boolean(),
+  /** A reply would be accepted now: the requester, and not on archived or deleted work. */
+  canReply: z.boolean().optional(),
   canWithdraw: z.boolean(),
   /** CP-7: the requester may still raise the priority (open request, a higher priority exists). */
   canEscalate: z.boolean(),

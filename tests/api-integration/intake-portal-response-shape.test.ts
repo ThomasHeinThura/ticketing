@@ -331,6 +331,7 @@ describe("customer-facing intake responses expose only declared fields", () => {
         "canEscalate",
         "canRate",
         "canReopen",
+        "canReply",
         "canUpload",
         "canViewAttachments",
         "canWithdraw",

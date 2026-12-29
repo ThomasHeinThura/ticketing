@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, eq, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { kbCategoryTable } from "../../apps/api/src/database/schema-p5-kb";
 import {
@@ -20,6 +20,7 @@ import {
 import { createSubmission } from "../../apps/api/src/intake/repository";
 import { changeProjectCustomerAccess } from "../../apps/api/src/project/members/customer-access";
 import { lockProjectCustomerAccessTarget } from "../../apps/api/src/project/members/roster.repository";
+import * as realtime from "../../apps/api/src/ws";
 import {
   addCustomer,
   PORTAL_HOST,
@@ -56,6 +57,44 @@ beforeEach(async () => {
 });
 
 describe("per-person customer project reach", () => {
+  it("publishes a project invalidation after both grant and revoke", async () => {
+    const s = await seedIntake("customer-project-hints");
+    const person = await addCustomer(s.t);
+    await db
+      .delete(schema.customerProjectAccessTable)
+      .where(
+        and(
+          eq(schema.customerProjectAccessTable.personId, person.person.id),
+          eq(schema.customerProjectAccessTable.projectId, s.t.project.id),
+        ),
+      );
+    const publish = vi
+      .spyOn(realtime, "broadcastNativeWorkItemHint")
+      .mockResolvedValue();
+    try {
+      const input = {
+        projectId: s.t.project.id,
+        workspaceId: s.t.workspaceId,
+        personId: person.person.id,
+        actorId: s.t.requester.user.id,
+        actorPersonId: s.t.requesterPerson.id,
+      };
+      await changeProjectCustomerAccess({ ...input, granted: true });
+      await changeProjectCustomerAccess({ ...input, granted: false });
+      expect(publish).toHaveBeenCalledTimes(2);
+      for (const [message] of publish.mock.calls) {
+        expect(message).toMatchObject({
+          projectId: input.projectId,
+          topics: [`project:${input.projectId}`],
+          eventType: "project.customer_access_changed",
+          customerVisible: false,
+          key: "",
+        });
+      }
+    } finally {
+      publish.mockRestore();
+    }
+  });
   it("keeps project-free organisation request types available to a customer with no projects", async () => {
     const s = await seedIntake("customer-project-free-request");
     const c = await addCustomer(s.t);

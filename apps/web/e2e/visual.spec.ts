@@ -8582,6 +8582,9 @@ test("project modules screen @visual", async ({ page }) => {
   await installAuthenticatedFixture(page);
   await page.goto("/agent/projects/help/modules");
   await expect(
+    page.getByRole("button", { name: "Modules", exact: true }),
+  ).toBeVisible();
+  await expect(
     page.getByRole("button", { name: "Help Desk", exact: true }),
   ).toBeVisible();
   await expect(

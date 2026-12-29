@@ -6604,6 +6604,13 @@
           "customerCanRead": {
             "type": "boolean"
           },
+          "projectArchivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "assigneeActive": {
             "type": [
               "boolean",
@@ -67387,6 +67394,9 @@
                     "canUpload": {
                       "type": "boolean"
                     },
+                    "canReply": {
+                      "type": "boolean"
+                    },
                     "canWithdraw": {
                       "type": "boolean"
                     },
@@ -68008,6 +68018,9 @@
                     "canUpload": {
                       "type": "boolean"
                     },
+                    "canReply": {
+                      "type": "boolean"
+                    },
                     "canWithdraw": {
                       "type": "boolean"
                     },
@@ -68432,6 +68445,9 @@
                       "type": "boolean"
                     },
                     "canUpload": {
+                      "type": "boolean"
+                    },
+                    "canReply": {
                       "type": "boolean"
                     },
                     "canWithdraw": {
@@ -68874,6 +68890,9 @@
                       "type": "boolean"
                     },
                     "canUpload": {
+                      "type": "boolean"
+                    },
+                    "canReply": {
                       "type": "boolean"
                     },
                     "canWithdraw": {

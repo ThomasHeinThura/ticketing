@@ -192,7 +192,7 @@ export default function MonthGrid({
                     ...columnsStyle,
                     // Row 1 carries the date numbers, then one row per lane, then a
                     // trailing row for the per-day overflow hint.
-                    gridTemplateRows: `auto repeat(${maxLanes}, min-content) auto`,
+                    gridTemplateRows: `auto repeat(${maxLanes}, max-content) auto`,
                   }}
                 >
                   {week.map((day, dayIndex) => (
