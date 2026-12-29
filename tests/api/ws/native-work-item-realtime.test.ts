@@ -21,6 +21,16 @@ import {
 } from "../../../apps/api/src/ws/native-work-item-realtime";
 import { browserWindowOrigin } from "../../../apps/api/src/ws/window-id";
 
+const flush = () => new Promise((done) => setTimeout(done, 0));
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 function mockSocket(send = vi.fn()) {
   const closes: Array<[number | undefined, string | undefined]> = [];
   return {
@@ -72,7 +82,7 @@ describe("native realtime session re-authorization", () => {
               connection,
               JSON.stringify({ type: "subscribe", topic }),
             );
-      if (race === "reauthorize") await Promise.resolve();
+      if (race === "reauthorize") await flush();
       if (race === "remove") removeNativeConnection(connection);
       else
         await handleNativeFrame(
@@ -109,6 +119,141 @@ describe("native realtime session re-authorization", () => {
       expect(send).toHaveBeenCalledTimes(race === "replacement" ? 1 : 0);
     },
   );
+
+  const topic = "project:p";
+  const allowed = { projectId: "p", workspaceId: "w" };
+  const broadcast = {
+    projectId: "p",
+    topics: [topic],
+    eventId: "e",
+    eventType: "work_item.updated",
+    at: "2026-11-12T00:00:00Z",
+    key: "WI-1",
+    customerVisible: true,
+  };
+  function openConnection(
+    reauthenticate?: () => Promise<{
+      userId: string;
+      portal: "agent";
+      apiKeyId?: string;
+    }>,
+  ) {
+    const send = vi.fn();
+    const credential = { userId: "serial-user", portal: "agent" as const };
+    const connection = addNativeConnection(
+      mockSocket(send).ws,
+      credential,
+      reauthenticate ?? (async () => credential),
+    );
+    if (!connection) throw new Error("connection limit unexpectedly reached");
+    connections.push(connection);
+    return { connection, send };
+  }
+  const subscribe = JSON.stringify({ type: "subscribe", topic });
+
+  it("applies a newer denial when an older allowed recheck finishes first", async () => {
+    const { connection, send } = openConnection();
+    authorizeProject.mockReset().mockResolvedValueOnce(allowed);
+    await handleNativeFrame(connection, subscribe);
+    const older = deferred<typeof allowed>();
+    const newer = deferred<null>();
+    authorizeProject
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise);
+    const periodic = reauthorizeNativeConnection(connection);
+    const invalidation = handleNativeAuthorizationInvalidation({
+      type: "identity.invalidate",
+      projectId: "p",
+    });
+    await flush();
+    older.resolve(allowed);
+    await periodic;
+    newer.resolve(null);
+    await invalidation;
+    expect(connection.topics.has(topic)).toBe(false);
+    send.mockClear();
+    deliverNativeBroadcast(broadcast);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("keeps a newer subscription when an older recheck is denied", async () => {
+    const { connection, send } = openConnection();
+    authorizeProject.mockReset().mockResolvedValueOnce(allowed);
+    await handleNativeFrame(connection, subscribe);
+    const held = deferred<null>();
+    authorizeProject
+      .mockReturnValueOnce(held.promise)
+      .mockResolvedValueOnce(allowed);
+    const recheck = reauthorizeNativeConnection(connection);
+    await flush();
+    await handleNativeFrame(
+      connection,
+      JSON.stringify({ type: "unsubscribe", topic }),
+    );
+    await handleNativeFrame(connection, subscribe);
+    held.resolve(null);
+    await recheck;
+    expect(connection.topics.has(topic)).toBe(true);
+    expect(send.mock.calls.map(([frame]) => JSON.parse(frame).type)).toEqual([
+      "subscribed",
+      "unsubscribed",
+      "subscribed",
+    ]);
+  });
+
+  it.each([{ userId: "serial-user" }, { projectId: "p" }])(
+    "rechecks a pending subscription invalidated by %o",
+    async (target) => {
+      const { connection, send } = openConnection();
+      const stale = deferred<typeof allowed>();
+      authorizeProject
+        .mockReset()
+        .mockReturnValueOnce(stale.promise)
+        .mockResolvedValue(null);
+      const pending = handleNativeFrame(connection, subscribe);
+      await handleNativeAuthorizationInvalidation({
+        type: "identity.invalidate",
+        ...target,
+      });
+      stale.resolve(allowed);
+      await pending;
+      expect(authorizeProject).toHaveBeenCalledTimes(2);
+      expect(connection.topics.has(topic)).toBe(false);
+      expect(send.mock.calls.map(([frame]) => JSON.parse(frame).type)).toEqual([
+        "subscription_denied",
+      ]);
+    },
+  );
+
+  it("rechecks a subscription whose credential was replaced while it was authorized", async () => {
+    const identity = deferred<{
+      userId: string;
+      portal: "agent";
+      apiKeyId: string;
+    }>();
+    const { connection } = openConnection(() => identity.promise);
+    const stale = deferred<typeof allowed>();
+    authorizeProject
+      .mockReset()
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue(null);
+    // The recheck is queued first, so only the credential shows it is newer.
+    const recheck = reauthorizeNativeConnection(connection);
+    const pending = handleNativeFrame(connection, subscribe);
+    identity.resolve({
+      userId: "serial-user",
+      portal: "agent",
+      apiKeyId: "narrowed",
+    });
+    await recheck;
+    stale.resolve(allowed);
+    await pending;
+    expect(authorizeProject).toHaveBeenLastCalledWith(
+      expect.objectContaining({ apiKeyId: "narrowed" }),
+      "p",
+    );
+    expect(connection.topics.has(topic)).toBe(false);
+  });
 
   it("does not exclude an invalid socket ID or a different authenticated user with the same ID", () => {
     const first = mockSocket();

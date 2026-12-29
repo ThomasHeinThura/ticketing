@@ -43,6 +43,11 @@ const OPEN_STATE_GROUPS = ["backlog", "unstarted", "started"];
 const MAX_WORKSPACE_REALTIME_TOPICS = 16;
 const EMPTY_PROJECTS: never[] = [];
 
+/** A new topic is caught up only by a read started after its acknowledgement. */
+function awaitsReadAfter(readOrder: number, ackOrder = 0) {
+  return ackOrder === 0 || readOrder < ackOrder;
+}
+
 const LENS_FILTER: Record<"assigned" | "watching", WorkItemFilter> = {
   assigned: {
     op: "and",
@@ -214,7 +219,15 @@ function MyWorkItems({
   const sortField = sort === "position" ? "key" : sort;
   const readKey = JSON.stringify([workspace?.id, scope, lens, sortField, dir]);
   const readGeneration = useRef({ key: readKey, value: 0 });
+  // A first-page read that counts only once all its pages reach the cache.
+  const pendingFirstPageReadRef = useRef<{
+    key: string;
+    generation: number;
+    order: number;
+    signal: AbortSignal;
+  } | null>(null);
   if (readGeneration.current.key !== readKey) {
+    pendingFirstPageReadRef.current = null;
     readGeneration.current = {
       key: readKey,
       value: readGeneration.current.value + 1,
@@ -226,33 +239,19 @@ function MyWorkItems({
   const activeDiscoveryTopics = discoveryTopics.filter((topic) =>
     topics.includes(topic),
   );
-  const allDiscoveryAcked = activeDiscoveryTopics.every(
-    (topic) => (subscribedOrder.get(topic) ?? 0) > 0,
+  const needsDiscoveryReconcile = activeDiscoveryTopics.some((topic) =>
+    awaitsReadAfter(lastFirstPageReadOrder, subscribedOrder.get(topic)),
   );
-  const latestDiscoveryAckOrder =
-    activeDiscoveryTopics.length && allDiscoveryAcked
-      ? Math.max(
-          ...activeDiscoveryTopics.map(
-            (topic) => subscribedOrder.get(topic) ?? 0,
-          ),
-        )
-      : 0;
-  const needsDiscoveryReconcile =
-    activeDiscoveryTopics.length > 0 &&
-    (!allDiscoveryAcked || lastFirstPageReadOrder < latestDiscoveryAckOrder);
   useEffect(() => {
-    if (
-      activeDiscoveryTopics.length > 0 &&
-      allDiscoveryAcked &&
-      lastFirstPageReadOrder >= latestDiscoveryAckOrder
-    )
-      setDiscoveryTopics([]);
-  }, [
-    activeDiscoveryTopics.length,
-    allDiscoveryAcked,
-    lastFirstPageReadOrder,
-    latestDiscoveryAckOrder,
-  ]);
+    setDiscoveryTopics((current) => {
+      const remaining = current.filter(
+        (topic) =>
+          topics.includes(topic) &&
+          awaitsReadAfter(lastFirstPageReadOrder, subscribedOrder.get(topic)),
+      );
+      return remaining.length === current.length ? current : remaining;
+    });
+  }, [lastFirstPageReadOrder, subscribedOrder, topics]);
   const results = useInfiniteQuery({
     queryKey: [
       "my-work",
@@ -272,33 +271,63 @@ function MyWorkItems({
     refetchIntervalInBackground: false,
     refetchOnMount: "always",
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam, signal }) => {
-      const startedOrder = pageParam === undefined ? nextRealtimeOrder() : 0;
-      const result = await postWorkItemSearch({
+    queryFn: ({ pageParam, signal }) => {
+      if (
+        pageParam === undefined &&
+        readGeneration.current.value === generation
+      )
+        pendingFirstPageReadRef.current = {
+          key: readKey,
+          generation,
+          order: nextRealtimeOrder(),
+          signal,
+        };
+      return postWorkItemSearch({
         workspaceId: workspace?.id as string,
         ...(scope === "all" ? {} : { filter: LENS_FILTER[lens] }),
         sort: [{ field: sortField, order: dir }],
         cursor: pageParam,
         signal,
       });
-      if (
-        startedOrder &&
-        !signal.aborted &&
-        readGeneration.current.value === generation
-      ) {
-        setLastRead((previous) => ({
-          key: readKey,
-          order: Math.max(
-            previous.key === readKey ? previous.order : 0,
-            startedOrder,
-          ),
-        }));
-      }
-      return result;
     },
     getNextPageParam: (last) =>
       last.hasMore ? (last.nextCursor ?? undefined) : undefined,
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the update times mark each settled read.
+  useEffect(() => {
+    // Not isFetching: a retry paused in a hidden or offline tab has not settled.
+    if (results.fetchStatus !== "idle") return;
+    const pending = pendingFirstPageReadRef.current;
+    pendingFirstPageReadRef.current = null;
+    if (
+      pending?.key !== readKey ||
+      pending.generation !== generation ||
+      // A cancelled read restores the old data and still looks successful.
+      pending.signal.aborted ||
+      !results.isSuccess ||
+      results.isError ||
+      results.isRefetchError ||
+      results.isFetchNextPageError
+    )
+      return;
+    setLastRead((previous) => ({
+      key: readKey,
+      order: Math.max(
+        previous.key === readKey ? previous.order : 0,
+        pending.order,
+      ),
+    }));
+  }, [
+    results.fetchStatus,
+    results.dataUpdatedAt,
+    results.errorUpdatedAt,
+    results.isSuccess,
+    results.isError,
+    results.isRefetchError,
+    results.isFetchNextPageError,
+    readKey,
+    generation,
+  ]);
   const items = results.data?.pages.flatMap((page) => page.items);
   return (
     <WorkItemList

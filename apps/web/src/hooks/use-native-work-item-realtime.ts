@@ -114,8 +114,12 @@ export function nextRealtimeOrder() {
   return ++realtimeOrder;
 }
 
-const CLIENT_FRAME_WINDOW_MS = 1_050;
+// Wider than the server's 1 s window, so network jitter cannot bunch two batches into one.
+const CLIENT_FRAME_WINDOW_MS = 1_150;
 const CLIENT_MAX_FRAMES_PER_WINDOW = 18;
+// A wall-clock step must not empty or stall the frame window.
+const monotonicNow = () =>
+  typeof performance !== "undefined" ? performance.now() : Date.now();
 
 export function useNativeWorkItemRealtime(topics: readonly string[]) {
   const queryClient = useQueryClient();
@@ -166,17 +170,20 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     const selectedTopics = new Set<string>();
     const ackedOrder = new Map<string, number>();
     const sentTopics = new Set<string>();
+    // Subscriptions to ask for again after a refusal; the server may still hold them.
+    const retryTopics = new Set<string>();
     let sentFrameTimes: number[] = [];
     let topicFlushTimer: ReturnType<typeof setTimeout> | null = null;
     function clearTopicFrames() {
       if (topicFlushTimer) clearTimeout(topicFlushTimer);
       topicFlushTimer = null;
       sentTopics.clear();
+      retryTopics.clear();
       ackedOrder.clear();
       sentFrameTimes = [];
     }
     function pruneFrameTimes() {
-      const now = Date.now();
+      const now = monotonicNow();
       sentFrameTimes = sentFrameTimes.filter(
         (at) => now - at < CLIENT_FRAME_WINDOW_MS,
       );
@@ -292,7 +299,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
           .filter((topic) => !selectedTopics.has(topic))
           .map((topic): ["unsubscribe", string] => ["unsubscribe", topic]),
         ...[...selectedTopics]
-          .filter((topic) => !sentTopics.has(topic))
+          .filter((topic) => !sentTopics.has(topic) || retryTopics.has(topic))
           .map((topic): ["subscribe", string] => ["subscribe", topic]),
       ];
       for (const [type, topic] of changes) {
@@ -301,13 +308,14 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
             flushTopics,
             Math.max(
               1,
-              sentFrameTimes[0] + CLIENT_FRAME_WINDOW_MS - Date.now(),
+              sentFrameTimes[0] + CLIENT_FRAME_WINDOW_MS - monotonicNow(),
             ),
           );
           return;
         }
         socket.send(JSON.stringify({ type, topic }));
-        sentFrameTimes.push(Date.now());
+        sentFrameTimes.push(monotonicNow());
+        retryTopics.delete(topic);
         if (type === "subscribe") sentTopics.add(topic);
         else {
           sentTopics.delete(topic);
@@ -360,10 +368,8 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
         // Ask for every topic again: one that is still refused says so again.
         denied = false;
         hasOutage = false;
-        for (const topic of selectedTopics) {
-          sentTopics.delete(topic);
-          ackedOrder.delete(topic);
-        }
+        ackedOrder.clear();
+        for (const topic of selectedTopics) retryTopics.add(topic);
       }
       flushTopics();
       settle();
@@ -543,7 +549,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
           if (nextSocket.readyState === WebSocket.OPEN) {
             pruneFrameTimes();
             if (sentFrameTimes.length >= CLIENT_MAX_FRAMES_PER_WINDOW) return;
-            sentFrameTimes.push(Date.now());
+            sentFrameTimes.push(monotonicNow());
             nextSocket.send(JSON.stringify({ type: "ping" }));
           }
         }, 30_000);

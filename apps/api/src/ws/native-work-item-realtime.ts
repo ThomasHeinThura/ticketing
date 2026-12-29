@@ -41,6 +41,11 @@ type NativeConnection = {
   >;
   pendingSubscriptions: Map<string, number>;
   nextTopicSeq: number;
+  // Which subscribe installed each topic, so a recheck never drops a newer one.
+  topicGenerations: Map<string, number>;
+  // Rechecks run one at a time; the count tells a pending subscribe one was asked for.
+  reauthQueue: Promise<void>;
+  reauthSeq: number;
   frameTimes: number[];
   reauthTimer: ReturnType<typeof setInterval>;
 };
@@ -190,6 +195,9 @@ export function addNativeConnection(
     topics: new Map(),
     pendingSubscriptions: new Map(),
     nextTopicSeq: 0,
+    topicGenerations: new Map(),
+    reauthQueue: Promise.resolve(),
+    reauthSeq: 0,
     frameTimes: [],
     reauthTimer: setInterval(() => {
       void reauthorizeNativeConnection(connection);
@@ -236,6 +244,7 @@ export async function handleNativeFrame(
   if (parsed.data.type === "unsubscribe") {
     connection.pendingSubscriptions.delete(topic);
     connection.topics.delete(topic);
+    connection.topicGenerations.delete(topic);
     send(connection, { type: "unsubscribed", topic });
     return;
   }
@@ -253,9 +262,27 @@ export async function handleNativeFrame(
   }
   const token = ++connection.nextTopicSeq;
   connection.pendingSubscriptions.set(topic, token);
+  let startedReauthSeq = connection.reauthSeq;
   let authorization: Awaited<ReturnType<typeof authorizeNativeTopic>>;
   try {
-    authorization = await authorizeNativeTopic(connection.credential, topic);
+    while (true) {
+      const credential = connection.credential;
+      authorization = await authorizeNativeTopic(credential, topic);
+      if (
+        !nativeConnections.has(connection) ||
+        connection.pendingSubscriptions.get(topic) !== token
+      )
+        break;
+      // A recheck asked for meanwhile, or an earlier one that replaced the
+      // credential, can make this answer stale: ask again once it has run.
+      if (
+        connection.reauthSeq === startedReauthSeq &&
+        connection.credential === credential
+      )
+        break;
+      startedReauthSeq = connection.reauthSeq;
+      await connection.reauthQueue;
+    }
   } catch (error) {
     if (connection.pendingSubscriptions.get(topic) === token)
       connection.pendingSubscriptions.delete(topic);
@@ -273,12 +300,20 @@ export async function handleNativeFrame(
     return;
   }
   connection.topics.set(topic, authorization);
+  connection.topicGenerations.set(topic, token);
   send(connection, { type: "subscribed", topic });
 }
 
-export async function reauthorizeNativeConnection(
-  connection: NativeConnection,
-) {
+export function reauthorizeNativeConnection(connection: NativeConnection) {
+  // Counted before queuing, so a pending subscribe sees it at once.
+  connection.reauthSeq += 1;
+  const run = connection.reauthQueue.then(() => recheckConnection(connection));
+  connection.reauthQueue = run.catch(() => {});
+  return run;
+}
+
+async function recheckConnection(connection: NativeConnection) {
+  if (!nativeConnections.has(connection)) return;
   try {
     const credential = await connection.reauthenticate();
     if (
@@ -291,12 +326,18 @@ export async function reauthorizeNativeConnection(
       return;
     }
     connection.credential = credential;
-    for (const [topic, existing] of [...connection.topics.entries()]) {
+    for (const topic of [...connection.topics.keys()]) {
+      const generation = connection.topicGenerations.get(topic);
       const authorized = await authorizeNativeTopic(credential, topic);
       if (!nativeConnections.has(connection)) return;
-      if (connection.topics.get(topic) !== existing) continue;
+      if (
+        !connection.topics.has(topic) ||
+        connection.topicGenerations.get(topic) !== generation
+      )
+        continue;
       if (!authorized) {
         connection.topics.delete(topic);
+        connection.topicGenerations.delete(topic);
         send(connection, { type: "subscription_denied" });
       } else {
         connection.topics.set(topic, authorized);
@@ -319,7 +360,11 @@ export async function handleNativeAuthorizationInvalidation(
     if (message.userId && connection.credential.userId !== message.userId) {
       continue;
     }
-    if (message.workspaceId || message.projectId) {
+    // A pending subscribe has no scope yet, so it cannot be ruled out.
+    if (
+      (message.workspaceId || message.projectId) &&
+      connection.pendingSubscriptions.size === 0
+    ) {
       const matches = [...connection.topics.values()].some(
         (topic) =>
           (!message.workspaceId || topic.workspaceId === message.workspaceId) &&
@@ -336,6 +381,7 @@ export function removeNativeConnection(connection: NativeConnection | null) {
   clearInterval(connection.reauthTimer);
   connection.topics.clear();
   connection.pendingSubscriptions.clear();
+  connection.topicGenerations.clear();
   nativeConnections.delete(connection);
 }
 

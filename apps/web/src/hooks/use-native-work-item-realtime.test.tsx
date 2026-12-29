@@ -2307,7 +2307,7 @@ describe("subscriptions that change on one socket", () => {
     act(() => socket.open());
     subscribed(socket, ...initial);
     view.rerender({ topics: replacement });
-    await advance(3_150);
+    await advance(3_450);
     expect(frames).toHaveLength(48);
     for (const frame of frames)
       expect(
@@ -2322,6 +2322,32 @@ describe("subscriptions that change on one socket", () => {
       true,
     );
     subscribed(socket, ...replacement);
+    expect(view.result.current.status).toBe("available");
+  });
+
+  it("unsubscribes a topic removed while its retry after a refusal is still queued", async () => {
+    const initial = Array.from({ length: 16 }, (_, i) => `project:p-${i}`);
+    const swapped = [...initial.slice(0, 15), "project:p-new"];
+    const removed = "project:p-14";
+    const remaining = swapped.filter((topic) => topic !== removed);
+    const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
+      initialProps: { topics: initial },
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    act(() => socket.open());
+    subscribed(socket, ...initial.slice(0, 15));
+    act(() => socket.frame({ type: "subscription_denied" }));
+    socket.sent = [];
+    // Two slots are left in the window, so most retries wait.
+    view.rerender({ topics: swapped });
+    expect(socket.sent).toHaveLength(2);
+    expect(socket.sent).not.toContain(sent("subscribe", removed));
+    view.rerender({ topics: remaining });
+    await advance(2_300);
+    expect(socket.sent).toContain(sent("unsubscribe", removed));
+    expect(socket.sent).not.toContain(sent("subscribe", removed));
+    subscribed(socket, ...remaining);
     expect(view.result.current.status).toBe("available");
   });
 
