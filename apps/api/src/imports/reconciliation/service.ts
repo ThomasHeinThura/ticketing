@@ -10,6 +10,7 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import type { Transaction } from "../../database/executor";
 import { importReconciliationTable } from "../../database/schema-import-reconciliation";
+import { withCreationTransaction } from "../../work-item/create-preparation";
 import {
   type ImportActor,
   importActor,
@@ -183,7 +184,7 @@ export async function computeAndStoreReconciliation(
 
 export async function recomputeReconciliation(c: Context, runId: string) {
   const actor = importActor(c);
-  const outcome = await db.transaction(
+  const outcome = await withCreationTransaction(
     async (tx) => {
       const run = await authorizedRun(
         tx,
@@ -193,24 +194,28 @@ export async function recomputeReconciliation(c: Context, runId: string) {
       );
       const row = await computeAndStoreReconciliation(tx, run, actor.userId);
       const origin = await importOrigin(tx, actor);
-      const auditFailure = await appendImportAudit(tx, {
-        actorId: actor.userId,
-        actorType: actor.actorType,
-        apiKeyId: actor.apiKeyId,
-        workspaceId: run.workspaceId,
-        projectId: run.projectId,
-        action: "import.run",
-        entityType: "import_run",
-        entityId: run.id,
-        before: null,
-        after: {
-          operation: "reconciled",
-          runId: run.id,
-          status: row.status,
-          version: row.version,
-          ...(origin ? { origin } : {}),
+      const auditFailure = await appendImportAudit(
+        tx,
+        {
+          actorId: actor.userId,
+          actorType: actor.actorType,
+          apiKeyId: actor.apiKeyId,
+          workspaceId: run.workspaceId,
+          projectId: run.projectId,
+          action: "import.run",
+          entityType: "import_run",
+          entityId: run.id,
+          before: null,
+          after: {
+            operation: "reconciled",
+            runId: run.id,
+            status: row.status,
+            version: row.version,
+            ...(origin ? { origin } : {}),
+          },
         },
-      });
+        { propagateRetryable: true },
+      );
       return { row, auditFailure };
     },
     { isolationLevel: "repeatable read" },

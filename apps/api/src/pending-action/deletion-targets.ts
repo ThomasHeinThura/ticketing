@@ -1697,6 +1697,8 @@ export async function approveRegisteredDeletion(
                 userId: input.userId,
                 traceId: input.traceId,
                 baseSupplied: { typedNameMatched: true },
+                // Workspace deletion still waits for project locks: audit after it.
+                deferConsumedAudit: target.targetType === "workspace",
               });
             },
           }

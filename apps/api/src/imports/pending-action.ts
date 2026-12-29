@@ -31,6 +31,7 @@ import {
   readImportChunkBinding,
   readImportRunBinding,
 } from "./pending-action-contract";
+import { lockImportWorkspaceShare } from "./repository";
 import { importRecordsSchema, linkImportBody } from "./schema";
 import {
   commitImportChunk,
@@ -165,6 +166,7 @@ async function executeApprovedChunk(
     throw new HTTPException(403, { message: "Forbidden" });
 
   const binding = target.binding;
+  await lockImportWorkspaceShare(tx, row.workspaceId);
   const [run] = await tx
     .select()
     .from(schema.importRunTable)

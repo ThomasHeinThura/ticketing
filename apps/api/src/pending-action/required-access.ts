@@ -36,6 +36,7 @@ import {
   readImportChunkBinding,
   readImportRunBinding,
 } from "../imports/pending-action-contract";
+import { lockImportWorkspaceShare } from "../imports/repository";
 import { importRecordsSchema } from "../imports/schema";
 import { lockProjectHierarchy } from "../imports/writer/relations.repository";
 import {
@@ -405,6 +406,7 @@ async function evaluateImportChunkAccess(
       status: routeDecision.status,
     };
 
+  if (!readOnly) await lockImportWorkspaceShare(tx, input.workspaceId);
   const runQuery = tx
     .select()
     .from(schema.importRunTable)
@@ -451,8 +453,16 @@ async function evaluateImportChunkAccess(
   // Match native move-work-item.ts order (HIER -> project -> work_item -> audit): acquire the
   // hierarchy advisory lock only for opt-in approval execution, never inside multi-row
   // invalidation loops.
+  // A chunk that writes items takes the project's exclusive lock here: taken later, its wait
+  // would follow the final check that the originating key has not expired.
+  let lockProjectForUpdate = false;
   if (lockImportHierarchy) {
     if (binding.binding.operation === "records") {
+      lockProjectForUpdate =
+        Array.isArray(chunk.report?.rows) &&
+        chunk.report.rows.some(
+          (row) => row?.outcome === "create" || row?.outcome === "update",
+        );
       const parsed = importRecordsSchema.safeParse(chunk.inputPayload?.records);
       if (
         parsed.success &&
@@ -471,6 +481,7 @@ async function evaluateImportChunkAccess(
     identity,
     { workspaceId: run.workspaceId, projectId: run.projectId },
     input.organisationId,
+    lockProjectForUpdate,
   );
 }
 
@@ -480,6 +491,7 @@ async function evaluateImportProjectAccess(
   identity: ResolvedIdentity,
   run: { workspaceId: string; projectId: string },
   expectedOrganisationId: string | null,
+  lockProjectForUpdate = false,
 ): Promise<RequiredAccessDecision> {
   const [project] = await tx
     .select({
@@ -495,7 +507,7 @@ async function evaluateImportProjectAccess(
         eq(projectTable.workspaceId, run.workspaceId),
       ),
     )
-    .for("share")
+    .for(lockProjectForUpdate ? "update" : "share")
     .limit(1);
   if (
     !project ||

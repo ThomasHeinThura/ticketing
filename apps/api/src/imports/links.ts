@@ -20,6 +20,7 @@ import {
 } from "./access";
 import { readWorkItemContentHash, sha256Canonical } from "./content";
 import { assertPersistedImportLinkReplay } from "./links-replay.repository";
+import { lockImportRunWorkspaceShare } from "./repository";
 import { linkImportBody } from "./schema";
 import {
   appendImportAudit,
@@ -66,12 +67,14 @@ export async function lockRun(
   capability: "work_item:read" | "work_item:create",
   lock: "share" | "update" = "share",
 ) {
+  const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
   const query = tx.select().from(RUN).where(eq(RUN.id, runId));
   const [run] = await (lock === "update"
     ? query.for("update")
     : query.for("share")
   ).limit(1);
-  if (!run) throw new HTTPException(404, { message: "Import run not found" });
+  if (!run || run.workspaceId !== workspaceId)
+    throw new HTTPException(404, { message: "Import run not found" });
   if (run.projectId) {
     // Link writes lock several work items: serialize them with move/delete (hierarchy first).
     if (lock === "update")
@@ -419,6 +422,7 @@ export async function createImportLinks(
       await lockInstanceAdminSerialization(tx);
       // Lifecycle before the key lock inside the admin check: revocation takes them in that order.
       if (entries.length > 50) await lockPendingActionLifecycle(tx);
+      await lockImportRunWorkspaceShare(tx, runId);
       await requireImportInstanceAdmin(
         tx,
         actor,

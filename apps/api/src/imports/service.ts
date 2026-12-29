@@ -77,6 +77,7 @@ import {
   findRecordsReplayLink,
   loadRecordsReplayScope,
 } from "./records-replay.repository";
+import { lockImportRunWorkspaceShare } from "./repository";
 import {
   createImportRunBody,
   executeImportBody,
@@ -200,12 +201,14 @@ export type ImportAccessContext = { context: Context; actor: ImportActor };
 export async function appendImportAudit(
   tx: Transaction,
   input: AppendAuditLogInput,
+  options: { propagateRetryable?: boolean } = {},
 ): Promise<boolean> {
   try {
     await tx.transaction(async (auditTx) => appendAuditLog(auditTx, input));
     return false;
   } catch (error) {
-    if (isRetryableTransactionError(error)) throw error;
+    if (options.propagateRetryable && isRetryableTransactionError(error))
+      throw error;
     return true;
   }
 }
@@ -1081,113 +1084,123 @@ export async function dryRunImport(
   input: { chunkId: string; expectedVersion: number; records: ImportRecord[] },
 ) {
   const actor = importActor(c);
-  const outcome = await withCreationTransaction(async (tx) => {
-    await lockInstanceAdminSerialization(tx);
-    await requireImportInstanceAdmin(
-      tx,
-      actor,
-      "POST /api/imports/{id}/dry-run",
-    );
-    const origin = await importOrigin(tx, actor);
-    const [run] = await tx
-      .select()
-      .from(RUN)
-      .where(eq(RUN.id, runId))
-      .for("update")
-      .limit(1);
-    if (!run?.projectId)
-      throw new HTTPException(404, { message: "Import run not found" });
-    if (input.records.some((record) => record.item.labelIds !== undefined))
-      await lockWorkspaceLabelNames(tx, run.workspaceId, []);
-    await lockProjectHierarchy(
-      tx,
-      WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
-      run.projectId,
-    );
-    await requireImportProjectCapability(
-      tx,
-      actor,
-      run.workspaceId,
-      run.projectId,
-      "work_item:create",
-    );
-    assertRetainedChunkRun(run);
-    if (run.version !== input.expectedVersion)
-      throw new HTTPException(409, { message: "Import run version conflict" });
-    if (run.state !== "running")
-      throw new HTTPException(409, { message: "Import run is not writable" });
-    if (!(await profileVersionStillMatches(tx, run)))
-      throw new HTTPException(409, { message: "Mapping profile changed" });
-    const [active] = await tx
-      .select({ id: CHUNK.id })
-      .from(CHUNK)
-      .innerJoin(
-        schema.pendingActionTable,
-        eq(CHUNK.pendingActionId, schema.pendingActionTable.id),
-      )
-      .where(
-        and(
-          eq(CHUNK.importRunId, run.id),
-          eq(CHUNK.state, "pending_approval"),
-          eq(schema.pendingActionTable.state, "pending"),
-        ),
-      )
-      .limit(1);
-    if (active)
-      throw new HTTPException(409, {
-        message: "An import chunk is awaiting approval",
-      });
-    const stored = await tx
-      .select({ id: CHUNK.id, expiresAt: CHUNK.expiresAt })
-      .from(CHUNK)
-      .where(
-        and(
-          eq(CHUNK.importRunId, run.id),
-          eq(CHUNK.state, "previewed"),
-          gt(CHUNK.expiresAt, sql`clock_timestamp()`),
-        ),
-      )
-      .limit(1);
-    if (stored.length)
-      throw new HTTPException(409, {
-        message: "An import preview is still active",
-      });
+  const outcome = await withCreationTransaction(
+    async (tx) => {
+      await lockInstanceAdminSerialization(tx);
+      const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
+      await requireImportInstanceAdmin(
+        tx,
+        actor,
+        "POST /api/imports/{id}/dry-run",
+      );
+      const origin = await importOrigin(tx, actor);
+      const [run] = await tx
+        .select()
+        .from(RUN)
+        .where(eq(RUN.id, runId))
+        .for("update")
+        .limit(1);
+      if (!run?.projectId || run.workspaceId !== workspaceId)
+        throw new HTTPException(404, { message: "Import run not found" });
+      if (input.records.some((record) => record.item.labelIds !== undefined))
+        await lockWorkspaceLabelNames(tx, run.workspaceId, []);
+      await lockProjectHierarchy(
+        tx,
+        WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+        run.projectId,
+      );
+      await requireImportProjectCapability(
+        tx,
+        actor,
+        run.workspaceId,
+        run.projectId,
+        "work_item:create",
+      );
+      assertRetainedChunkRun(run);
+      if (run.version !== input.expectedVersion)
+        throw new HTTPException(409, {
+          message: "Import run version conflict",
+        });
+      if (run.state !== "running")
+        throw new HTTPException(409, { message: "Import run is not writable" });
+      if (!(await profileVersionStillMatches(tx, run)))
+        throw new HTTPException(409, { message: "Mapping profile changed" });
+      const [active] = await tx
+        .select({ id: CHUNK.id })
+        .from(CHUNK)
+        .innerJoin(
+          schema.pendingActionTable,
+          eq(CHUNK.pendingActionId, schema.pendingActionTable.id),
+        )
+        .where(
+          and(
+            eq(CHUNK.importRunId, run.id),
+            eq(CHUNK.state, "pending_approval"),
+            eq(schema.pendingActionTable.state, "pending"),
+          ),
+        )
+        .limit(1);
+      if (active)
+        throw new HTTPException(409, {
+          message: "An import chunk is awaiting approval",
+        });
+      const stored = await tx
+        .select({ id: CHUNK.id, expiresAt: CHUNK.expiresAt })
+        .from(CHUNK)
+        .where(
+          and(
+            eq(CHUNK.importRunId, run.id),
+            eq(CHUNK.state, "previewed"),
+            gt(CHUNK.expiresAt, sql`clock_timestamp()`),
+          ),
+        )
+        .limit(1);
+      if (stored.length)
+        throw new HTTPException(409, {
+          message: "An import preview is still active",
+        });
 
-    const staged = await stageImportChunk(tx, {
-      actor,
-      run: { ...run, projectId: run.projectId },
-      chunkId: input.chunkId,
-      records: input.records,
-    });
-    const { report, expiresAt } = staged;
-    const rows = report.rows;
-    const auditFailure = await appendImportAudit(tx, {
-      actorId: actor.userId,
-      actorType: actor.actorType,
-      apiKeyId: actor.apiKeyId,
-      workspaceId: run.workspaceId,
-      projectId: run.projectId,
-      action: "import.run",
-      entityType: "import_run",
-      entityId: run.id,
-      before: null,
-      after: {
-        operation: "previewed",
-        runId: run.id,
+      const staged = await stageImportChunk(tx, {
+        actor,
+        run: { ...run, projectId: run.projectId },
         chunkId: input.chunkId,
-        counts: countOutcomes(rows),
-        ...(origin ? { origin } : {}),
-      },
-    });
-    return {
-      result: {
-        ...report,
-        runVersion: run.version + 1,
-        expiresAt: expiresAt.toISOString(),
-      },
-      auditFailure,
-    };
-  });
+        records: input.records,
+      });
+      const { report, expiresAt } = staged;
+      const rows = report.rows;
+      const auditFailure = await appendImportAudit(
+        tx,
+        {
+          actorId: actor.userId,
+          actorType: actor.actorType,
+          apiKeyId: actor.apiKeyId,
+          workspaceId: run.workspaceId,
+          projectId: run.projectId,
+          action: "import.run",
+          entityType: "import_run",
+          entityId: run.id,
+          before: null,
+          after: {
+            operation: "previewed",
+            runId: run.id,
+            chunkId: input.chunkId,
+            counts: countOutcomes(rows),
+            ...(origin ? { origin } : {}),
+          },
+        },
+        { propagateRetryable: true },
+      );
+      return {
+        result: {
+          ...report,
+          runVersion: run.version + 1,
+          expiresAt: expiresAt.toISOString(),
+        },
+        auditFailure,
+      };
+    },
+    { isolationLevel: "read committed" },
+  );
   await reportImportAuditWriteFailure(outcome.auditFailure);
   return outcome.result;
 }
@@ -1917,13 +1930,19 @@ export async function commitImportChunk(
     requestApproval?: ImportApprovalRequest;
     ip?: string | null;
     userAgent?: string | null;
+    /** Set only by a caller that retries the whole transaction (the import runner). */
+    propagateRetryableAudit?: boolean;
   },
 ) {
   const { actor } = input;
+  const auditOptions = {
+    propagateRetryable: input.propagateRetryableAudit === true,
+  };
   if (!input.approvedLarge && !input.skipAdminSerialization)
     await lockInstanceAdminSerialization(tx);
   if (input.records.length > 50 && !input.approvedLarge)
     await lockPendingActionLifecycle(tx);
+  const workspaceId = await lockImportRunWorkspaceShare(tx, input.runId);
   await requireImportInstanceAdmin(tx, actor, "POST /api/imports/{id}/records");
   const origin = await importOrigin(tx, actor);
   const [run] = await tx
@@ -1932,7 +1951,7 @@ export async function commitImportChunk(
     .where(eq(RUN.id, input.runId))
     .for("update")
     .limit(1);
-  if (!run?.projectId)
+  if (!run?.projectId || run.workspaceId !== workspaceId)
     throw new HTTPException(404, { message: "Import run not found" });
   if (input.records.some((record) => record.item.labelIds !== undefined))
     await lockWorkspaceLabelNames(tx, run.workspaceId, []);
@@ -2347,6 +2366,7 @@ export async function commitImportChunk(
           origin,
           item: record.item,
           deferAudit: deferredAudits,
+          propagateRetryableAudit: input.propagateRetryableAudit,
         });
       } catch (error) {
         const datePairMessages = new Set([
@@ -2510,18 +2530,22 @@ export async function commitImportChunk(
     ...(origin ? { origin } : {}),
   };
   for (const append of deferredAudits) await append();
-  const auditFailure = await appendImportAudit(tx, {
-    actorId: actor.userId,
-    actorType: actor.actorType,
-    apiKeyId: actor.apiKeyId,
-    workspaceId: run.workspaceId,
-    projectId: run.projectId,
-    action: "import.run",
-    entityType: "import_run",
-    entityId: run.id,
-    before: null,
-    after: auditAfter,
-  });
+  const auditFailure = await appendImportAudit(
+    tx,
+    {
+      actorId: actor.userId,
+      actorType: actor.actorType,
+      apiKeyId: actor.apiKeyId,
+      workspaceId: run.workspaceId,
+      projectId: run.projectId,
+      action: "import.run",
+      entityType: "import_run",
+      entityId: run.id,
+      before: null,
+      after: auditAfter,
+    },
+    auditOptions,
+  );
   const now = new Date();
   const newStats = addCounts(run.stats, counts);
   const newLog = [

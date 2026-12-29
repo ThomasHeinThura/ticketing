@@ -51,6 +51,8 @@ export async function updateImportedWorkItemInTransaction(
     item: ImportItem;
     /** Collects the audit append so the caller runs it once it holds all its row locks. */
     deferAudit?: DeferredAudits;
+    /** Set only when the caller retries the whole transaction. */
+    propagateRetryableAudit?: boolean | undefined;
   },
 ): Promise<ImportUpdateResult> {
   const [locked] = await tx
@@ -209,27 +211,31 @@ export async function updateImportedWorkItemInTransaction(
   };
   const appendAudit = async () => {
     if (activityRows.length)
-      result.auditFailed = await appendAuditSavepoint(tx, {
-        actorId: input.actorId,
-        actorType: input.actorType,
-        apiKeyId: input.apiKeyId,
-        workspaceId: updated.workspaceId,
-        projectId: updated.projectId,
-        action: "work_item.updated",
-        entityType: "work_item",
-        entityId: updated.id,
-        before: null,
-        after: {
-          changedFields: [
-            ...new Set(
-              activityRows
-                .filter((row) => row.field)
-                .map((row) => row.field as string),
-            ),
-          ],
-          ...(input.origin ? { origin: input.origin } : {}),
+      result.auditFailed = await appendAuditSavepoint(
+        tx,
+        {
+          actorId: input.actorId,
+          actorType: input.actorType,
+          apiKeyId: input.apiKeyId,
+          workspaceId: updated.workspaceId,
+          projectId: updated.projectId,
+          action: "work_item.updated",
+          entityType: "work_item",
+          entityId: updated.id,
+          before: null,
+          after: {
+            changedFields: [
+              ...new Set(
+                activityRows
+                  .filter((row) => row.field)
+                  .map((row) => row.field as string),
+              ),
+            ],
+            ...(input.origin ? { origin: input.origin } : {}),
+          },
         },
-      });
+        { propagateRetryable: input.propagateRetryableAudit === true },
+      );
   };
   if (input.deferAudit) input.deferAudit.push(appendAudit);
   else await appendAudit();

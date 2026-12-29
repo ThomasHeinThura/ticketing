@@ -68,7 +68,11 @@ import {
 } from "../../../apps/api/src/work-item-relation/service";
 import { deleteWorkspaceRoleDependents } from "../../../apps/api/src/workspace/controllers/delete-workspace-role-dependents";
 import { withConfiguredAgentAuthority } from "../helpers/agent-authority";
-import { addCustomer, buildTenant } from "../helpers/approval-fixtures";
+import {
+  addCustomer,
+  buildTenant,
+  portalRequest,
+} from "../helpers/approval-fixtures";
 import {
   mockAnonymousSession,
   mockAuthenticatedSession,
@@ -2419,23 +2423,11 @@ describe("records import lifecycle", () => {
       post({ links }),
     );
 
-  async function waitForHierarchyWaiter(probe: Client) {
-    await expect
-      .poll(
-        async () =>
-          (
-            await probe.query<{ n: number }>(
-              "SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND classid = $1 AND NOT granted",
-              [WORK_ITEM_HIERARCHY_LOCK_NAMESPACE],
-            )
-          ).rows[0]?.n,
-        { timeout: 10_000 },
-      )
-      .toBe(1);
-  }
-
-  /** Locks in the order native delete/move take them: hierarchy, item, audit chain. */
-  async function nativeDeleteCompletesWhileImportWaits(
+  /**
+   * Holds the hierarchy lock until `start` waits for it, then probes the locks native delete/move
+   * take next (project, item, audit chain): the waiting import must hold none of them.
+   */
+  async function probeNativeDeleteLocksWhileImportWaits(
     w: RunWorld,
     itemId: string,
     start: () => Promise<Response>,
@@ -2447,7 +2439,7 @@ describe("records import lifecycle", () => {
         w.project.id,
       ]);
       const pending = start();
-      await waitForHierarchyWaiter(probe);
+      await waitForLockWaiters(locker, probe, 1);
       await locker.query(
         "SELECT id FROM project WHERE id = $1 FOR UPDATE NOWAIT",
         [w.project.id],
@@ -2469,7 +2461,7 @@ describe("records import lifecycle", () => {
     const [x] = await seedItems(w, ["linked-x"]);
     if (!x) throw new Error("seed missing");
 
-    const direct = await nativeDeleteCompletesWhileImportWaits(w, x.id, () =>
+    const direct = await probeNativeDeleteLocksWhileImportWaits(w, x.id, () =>
       Promise.resolve(
         requestLinks(w, [
           {
@@ -2489,7 +2481,7 @@ describe("records import lifecycle", () => {
       pendingActionId: string;
     };
     const token = await obtainPendingActionStepUpToken(w, pendingActionId);
-    const approved = await nativeDeleteCompletesWhileImportWaits(w, x.id, () =>
+    const approved = await probeNativeDeleteLocksWhileImportWaits(w, x.id, () =>
       Promise.resolve(
         approveRecordsPendingAction(w.app, pendingActionId, token, "51"),
       ),
@@ -2658,7 +2650,7 @@ describe("records import lifecycle", () => {
       const approving = Promise.resolve(
         approveRecordsPendingAction(w.app, pendingActionId, token, "51"),
       );
-      await waitForHierarchyWaiter(probe);
+      await waitForLockWaiters(locker, probe, 1);
       await expect(createByKey(w)).resolves.toMatchObject({
         projectId: w.project.id,
       });
@@ -3218,6 +3210,22 @@ describe("records import lifecycle", () => {
           body: "Any news?",
         }),
     ],
+    [
+      "accepted-submission reply",
+      async (f) => {
+        const [submission] = await db
+          .select({ number: schema.submissionTable.number })
+          .from(schema.submissionTable)
+          .where(eq(schema.submissionTable.workItemId, f.target.id));
+        const response = await portalRequest(
+          f.tenant,
+          f.customer,
+          `/api/portal/submissions/SUB-${submission?.number}/messages`,
+          { method: "POST", body: { body: "Any news?" } },
+        );
+        expect(response.status, await response.clone().text()).toBe(200);
+      },
+    ],
   ])(
     "#1529: %s holds no item lock while it waits for the project",
     async (_name, write) => {
@@ -3493,12 +3501,10 @@ describe("records import lifecycle", () => {
     });
   });
 
-  it("#1529: PATCH racing workspace deletion does not deadlock", async () => {
-    const w = await world();
-    const created = await createItem(w.app, w.project.id, w.type.id);
-    expect(created.status, await created.clone().text()).toBe(200);
-    const item = (await created.json()) as { id: string; key: string };
-    const { version } = await itemRow(item.id);
+  /** A step-up-confirmed workspace deletion request; the returned call approves it. */
+  async function requestWorkspaceDeletion(
+    w: Pick<RunWorld, "app" | "user" | "workspace">,
+  ) {
     await seedMockedSessionForStepUp(w.user.id, "p4-test-password");
     const [admin] = await db
       .select()
@@ -3513,17 +3519,60 @@ describe("records import lifecycle", () => {
       pendingActionId: string;
     };
     const token = await obtainPendingActionStepUpToken(w, pendingActionId);
-
-    await withBarrier(async (locker, probe) => {
-      await locker.query("SELECT id FROM work_item WHERE id = $1 FOR UPDATE", [
-        item.id,
-      ]);
-      const deleting = approvePending(
+    return () =>
+      approvePending(
         w.app,
         pendingActionId,
         { typedName: w.workspace.name },
         token,
       );
+  }
+
+  it("#1529: a PATCH already holding the project does not deadlock workspace deletion approval", async () => {
+    const w = await world();
+    const created = await createItem(w.app, w.project.id, w.type.id);
+    expect(created.status, await created.clone().text()).toBe(200);
+    const item = (await created.json()) as { id: string; key: string };
+    const { version } = await itemRow(item.id);
+    const approve = await requestWorkspaceDeletion(w);
+
+    await withBarrier(async (locker, probe) => {
+      await locker.query("SELECT id FROM work_item WHERE id = $1 FOR UPDATE", [
+        item.id,
+      ]);
+      // Stops after the PATCH share-locked the project, before its audit.
+      const patching = Promise.resolve(
+        w.app.request(`/api/work-items/${item.key}`, {
+          method: "PATCH",
+          headers: { ...jsonHeaders, "if-match": `"${version}"` },
+          body: JSON.stringify({ title: "Patched first" }),
+        }),
+      );
+      await waitForLockWaiters(locker, probe, 1);
+      const deleting = approve();
+      await waitForLockWaiters(locker, probe, 2);
+      // The approval waits for the project and must not already hold the audit chain.
+      expect(await auditChainIsFree(probe)).toBe(true);
+      await locker.query("COMMIT");
+      const [patched, deleted] = await Promise.all([patching, deleting]);
+      expect(patched.status, await patched.clone().text()).toBe(200);
+      expect(deleted.status, await deleted.clone().text()).toBe(200);
+    });
+  }, 30_000);
+
+  it("#1529: PATCH racing workspace deletion does not deadlock", async () => {
+    const w = await world();
+    const created = await createItem(w.app, w.project.id, w.type.id);
+    expect(created.status, await created.clone().text()).toBe(200);
+    const item = (await created.json()) as { id: string; key: string };
+    const { version } = await itemRow(item.id);
+    const approve = await requestWorkspaceDeletion(w);
+
+    await withBarrier(async (locker, probe) => {
+      await locker.query("SELECT id FROM work_item WHERE id = $1 FOR UPDATE", [
+        item.id,
+      ]);
+      const deleting = approve();
       await waitForLockWaiters(locker, probe, 1);
       // A browser session: API-key authentication waits for the approval's lifecycle lock and
       // so would never reach the write while the deletion is in flight.
@@ -3576,7 +3625,9 @@ describe("records import lifecycle", () => {
           await db.transaction((other) =>
             appendAuditLog(other, auditInput(w, "unrelated")),
           );
-        return append(tx, auditInput(w, "mine")).catch((error) => {
+        return append(tx, auditInput(w, "mine"), {
+          propagateRetryable: true,
+        }).catch((error) => {
           errors.push(error);
           throw error;
         });
@@ -3777,6 +3828,19 @@ describe("records import lifecycle", () => {
         .where(eq(schema.apikeyTable.id, key.id));
 
       await withBarrier(async (locker, probe) => {
+        // Held past the direct decision, so its refusal after the key wait cannot come from the
+        // later check, which follows the target lock. (The approval endpoint also loads the
+        // target for the session, so it needs the project either way.)
+        const project = new Client({
+          connectionString: process.env.TASKDESK_DATABASE_URL,
+        });
+        await project.connect();
+        await project.query("BEGIN");
+        if (path === "access decision")
+          await project.query(
+            "SELECT id FROM project WHERE id = $1 FOR UPDATE",
+            [w.project.id],
+          );
         await locker.query("SELECT id FROM apikey WHERE id = $1 FOR UPDATE", [
           key.id,
         ]);
@@ -3802,10 +3866,16 @@ describe("records import lifecycle", () => {
           .poll(() => Date.now() > expiresAt.getTime(), { timeout: 10_000 })
           .toBe(true);
         await locker.query("COMMIT");
-        const decision = await deciding;
-        if (decision instanceof Response)
+        const decision = await Promise.race([
+          deciding,
+          new Promise((resolve) =>
+            setTimeout(() => resolve("waited for the project"), 10_000),
+          ),
+        ]).finally(() => project.end());
+        if (decision instanceof Response) {
           expect(decision.status, await decision.clone().text()).toBe(409);
-        else
+          expect(await decision.text()).toBe("pending_action_target_changed");
+        } else
           expect(decision).toEqual({
             allowed: false,
             failure: "credential",
@@ -3829,6 +3899,374 @@ describe("records import lifecycle", () => {
     },
     30_000,
   );
+  it("#1529: a key that expires while a writing records approval waits for the project is refused", async () => {
+    const w = await runFixture();
+    const requested = await commitRecords(
+      w,
+      "late-expiry-chunk",
+      Array.from({ length: 51 }, (_, index) =>
+        importRecord(w.type.id, `late-expiry-${index + 1}`),
+      ),
+    );
+    const { pendingActionId } = requested as unknown as {
+      pendingActionId: string;
+    };
+    const token = await obtainPendingActionStepUpToken(w, pendingActionId);
+    const expiresAt = new Date(Date.now() + 5_000);
+    await db
+      .update(schema.apikeyTable)
+      .set({ expiresAt })
+      .where(eq(schema.apikeyTable.id, w.key.id));
+
+    await withBarrier(async (locker, probe) => {
+      await locker.query("SELECT id FROM project WHERE id = $1 FOR SHARE", [
+        w.project.id,
+      ]);
+      const approving = Promise.resolve(
+        approveRecordsPendingAction(w.app, pendingActionId, token, "51"),
+      );
+      approving.catch(() => {});
+      await waitForLockWaiters(locker, probe, 1);
+      const holder = await locker.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid",
+      );
+      const blocked = await probe.query<{ query: string }>(
+        "SELECT query FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))",
+        [holder.rows[0]?.pid],
+      );
+      expect(blocked.rows[0]?.query).toMatch(/from "project".* for update/);
+      // The wait started while the key was still valid.
+      expect(Date.now()).toBeLessThan(expiresAt.getTime());
+      await expect
+        .poll(() => Date.now() > expiresAt.getTime(), { timeout: 10_000 })
+        .toBe(true);
+      await locker.query("COMMIT");
+      const approved = await approving;
+      expect(approved.status, await approved.clone().text()).toBe(409);
+      expect(await approved.text()).toBe("pending_action_target_changed");
+    });
+
+    const [pending] = await db
+      .select({
+        state: schema.pendingActionTable.state,
+        reason: schema.pendingActionTable.invalidationReason,
+      })
+      .from(schema.pendingActionTable)
+      .where(eq(schema.pendingActionTable.id, pendingActionId));
+    expect(pending).toEqual({
+      state: "invalidated",
+      reason: "credential_revoked",
+    });
+    expect(
+      await db
+        .select({ id: schema.workItemTable.id })
+        .from(schema.workItemTable)
+        .where(eq(schema.workItemTable.projectId, w.project.id)),
+    ).toHaveLength(0);
+  }, 30_000);
+
+  /** The shared workspace -> run rule: a writer that waits for the workspace holds no run lock. */
+  async function waitsForWorkspaceWithoutRunLock(
+    workspaceId: string,
+    runId: string,
+    start: () => Promise<Response>,
+  ) {
+    let response: Response | undefined;
+    await withBarrier(async (locker, probe) => {
+      await locker.query("SELECT id FROM workspace WHERE id = $1 FOR UPDATE", [
+        workspaceId,
+      ]);
+      const writing = start();
+      writing.catch(() => {});
+      await waitForLockWaiters(locker, probe, 1);
+      await probe.query(
+        "SELECT id FROM import_run WHERE id = $1 FOR UPDATE NOWAIT",
+        [runId],
+      );
+      await locker.query("COMMIT");
+      response = await writing;
+    });
+    if (!response) throw new Error("no response");
+    expect([200, 202], await response.clone().text()).toContain(
+      response.status,
+    );
+  }
+
+  it.each(["dry run", "records commit", "links", "records approval"] as const)(
+    "#1529: import %s takes the workspace before the run",
+    async (path) => {
+      const w = await runFixture();
+      const [x] = await seedItems(w, ["ws-order-x"]);
+      if (!x) throw new Error("seed missing");
+      const rows = [importRecord(w.type.id, "ws-order-new")];
+      let start: () => Promise<Response>;
+      if (path === "dry run") {
+        const { version } = await currentRun(w);
+        start = async () =>
+          apiKeyRequest(
+            w.app,
+            w.key.key,
+            `/api/imports/${w.run.id}/dry-run`,
+            post({
+              chunkId: "ws-order",
+              expectedVersion: version,
+              records: rows,
+            }),
+          );
+      } else if (path === "records commit") {
+        start = (await previewChunk(w, "ws-order", rows)).commit;
+      } else if (path === "links") {
+        start = async () => requestLinks(w, linkEntries(x.id, 1));
+      } else {
+        const requested = await commitRecords(
+          w,
+          "ws-order-large",
+          Array.from({ length: 51 }, (_, index) =>
+            importRecord(w.type.id, `ws-order-${index + 1}`),
+          ),
+        );
+        const { pendingActionId } = requested as unknown as {
+          pendingActionId: string;
+        };
+        const token = await obtainPendingActionStepUpToken(w, pendingActionId);
+        start = async () =>
+          approveRecordsPendingAction(w.app, pendingActionId, token, "51");
+      }
+      await waitsForWorkspaceWithoutRunLock(w.workspace.id, w.run.id, start);
+    },
+    30_000,
+  );
+
+  const oneRecord = (w: RunWorld) =>
+    makeRecords(w.type.key, 1, { prefix: "WSO" });
+
+  it("#1529: engine finalize takes the workspace before the run", async () => {
+    const w = await runFixture();
+    const runId = await executedEngineRun(
+      w,
+      "engine-finalize-ws",
+      oneRecord(w),
+    );
+    await withBarrier(async (locker, probe) => {
+      let held = () => {};
+      const holding = new Promise<void>((resolve) => {
+        held = resolve;
+      });
+      const running = runImportRun(runId, {
+        beforeWriteTx: async (stage) => {
+          if (stage !== "finalize") return;
+          await locker.query(
+            "SELECT id FROM workspace WHERE id = $1 FOR UPDATE",
+            [w.workspace.id],
+          );
+          held();
+        },
+      });
+      running.catch(() => {});
+      await holding;
+      await waitForLockWaiters(locker, probe, 1);
+      await probe.query(
+        "SELECT id FROM import_run WHERE id = $1 FOR UPDATE NOWAIT",
+        [runId],
+      );
+      await locker.query("COMMIT");
+      await expect(running).resolves.toMatchObject({ status: "completed" });
+    });
+  }, 30_000);
+
+  it.each(["authority check", "chunk"] as const)(
+    "#1529: workspace deletion first, the engine %s waits holding no run lock",
+    async (stage) => {
+      const w = await runFixture();
+      const [x] = await seedItems(w, ["delete-first-x"]);
+      if (!x) throw new Error("seed missing");
+      const runId = await executedEngineRun(w, "delete-first", oneRecord(w));
+      const approve = await requestWorkspaceDeletion(w);
+      const errors = vi.spyOn(console, "error");
+
+      await withBarrier(async (locker, probe) => {
+        // Stops the deletion after it holds the workspace and projects.
+        await locker.query(
+          "SELECT id FROM work_item WHERE id = $1 FOR UPDATE",
+          [x.id],
+        );
+        let deleting: Promise<Response> | undefined;
+        let gatePassed = false;
+        const startDeletion = async () => {
+          deleting = approve();
+          await waitForLockWaiters(locker, probe, 1);
+        };
+        if (stage === "authority check") await startDeletion();
+        const running = runImportRun(runId, {
+          beforeWriteTx: async () => {
+            gatePassed = true;
+            if (stage === "chunk") await startDeletion();
+          },
+        });
+        running.catch(() => {});
+        await waitForLockWaiters(locker, probe, 2);
+        expect(gatePassed).toBe(stage === "chunk");
+        await probe.query(
+          "SELECT id FROM import_run WHERE id = $1 FOR UPDATE NOWAIT",
+          [runId],
+        );
+        await locker.query("COMMIT");
+        const outcome = await running;
+        const deleted = await requireRow([deleting], "deletion");
+        expect(deleted.status, await deleted.clone().text()).toBe(200);
+        expect(outcome).toMatchObject({ status: "idle", chunks: 0 });
+      });
+      expect(errors.mock.calls.join("\n")).not.toMatch(/40P01|chunk_failed/);
+      errors.mockRestore();
+    },
+    30_000,
+  );
+
+  it("#1529: engine chunk first, workspace deletion waits holding no project lock", async () => {
+    const w = await runFixture();
+    const runId = await executedEngineRun(w, "chunk-first", oneRecord(w));
+    const approve = await requestWorkspaceDeletion(w);
+    const errors = vi.spyOn(console, "error");
+
+    await withBarrier(async (locker, probe) => {
+      // Stops the chunk after its run lock, before its project lock.
+      await locker.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [
+        WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+        w.project.id,
+      ]);
+      const running = runImportRun(runId, { stopAfterChunks: 1 });
+      running.catch(() => {});
+      await waitForLockWaiters(locker, probe, 1);
+      const deleting = approve();
+      await waitForLockWaiters(locker, probe, 2);
+      await probe.query(
+        "SELECT id FROM project WHERE id = $1 FOR UPDATE NOWAIT",
+        [w.project.id],
+      );
+      await locker.query("COMMIT");
+      const [outcome, deleted] = await Promise.all([running, deleting]);
+      expect(outcome).toMatchObject({ chunks: 1 });
+      expect(deleted.status, await deleted.clone().text()).toBe(200);
+    });
+    expect(errors.mock.calls.join("\n")).not.toMatch(/40P01|chunk_failed/);
+    errors.mockRestore();
+  }, 30_000);
+
+  const auditRows = (entityId: string) =>
+    db
+      .select({ after: schema.auditLogTable.after })
+      .from(schema.auditLogTable)
+      .where(eq(schema.auditLogTable.entityId, entityId));
+
+  const appendUnrelatedAudit = (w: RunWorld) =>
+    db.transaction((other) =>
+      appendAuditLog(other, auditInput(w, "unrelated")),
+    );
+
+  it("#1529: finalize completes and keeps both audits when another audit commits mid-finalize", async () => {
+    const w = await runFixture();
+    const runId = await executedEngineRun(w, "finalize-audit", oneRecord(w));
+    let attempts = 0;
+    await expect(
+      runImportRun(runId, {
+        duringFinalize: async () => {
+          attempts += 1;
+          await appendUnrelatedAudit(w);
+        },
+      }),
+    ).resolves.toMatchObject({ status: "completed" });
+    expect(attempts).toBe(1);
+    expect(await auditRows("unrelated")).toHaveLength(1);
+    expect(await auditRows(runId)).toContainEqual({
+      after: expect.objectContaining({ operation: "completed" }),
+    });
+    expect((await verifyAuditChain(db)).ok).toBe(true);
+  }, 30_000);
+
+  it("#1529: reconciliation keeps its audit when another commits after its snapshot", async () => {
+    const w = await runFixture();
+    await seedItems(w, ["reconcile-x"]);
+    await withBarrier(async (locker, probe) => {
+      // Stops after the authority reads fixed the snapshot, at the run share lock.
+      await locker.query("SELECT id FROM import_run WHERE id = $1 FOR UPDATE", [
+        w.run.id,
+      ]);
+      const recomputing = Promise.resolve(
+        apiKeyRequest(
+          w.app,
+          w.key.key,
+          `/api/imports/${w.run.id}/reconciliation`,
+          post({}),
+        ),
+      );
+      await waitForLockWaiters(locker, probe, 1);
+      await appendUnrelatedAudit(w);
+      await locker.query("COMMIT");
+      const response = await recomputing;
+      expect(response.status, await response.clone().text()).toBe(200);
+    });
+    expect(await auditRows("unrelated")).toHaveLength(1);
+    expect(await auditRows(w.run.id)).toContainEqual({
+      after: expect.objectContaining({ operation: "reconciled" }),
+    });
+    expect((await verifyAuditChain(db)).ok).toBe(true);
+  }, 30_000);
+
+  it.each([
+    ["appendAuditSavepoint", appendAuditSavepoint],
+    ["appendImportAudit", appendImportAudit],
+  ])(
+    "#1529: %s without a retry keeps the mutation when its audit fails transiently (AU-14)",
+    async (_name, append) => {
+      const w = await runFixture();
+      let failed: boolean | undefined;
+      await db.transaction(
+        async (tx) => {
+          // The first statement fixes the snapshot, so the append reads a stale head.
+          await tx.select().from(schema.workspaceTable).limit(1);
+          await appendUnrelatedAudit(w);
+          failed = await append(tx, auditInput(w, "mine"));
+          await tx
+            .update(schema.workspaceTable)
+            .set({ name: "Renamed despite the audit" })
+            .where(eq(schema.workspaceTable.id, w.workspace.id));
+        },
+        { isolationLevel: "repeatable read" },
+      );
+      expect(failed).toBe(true);
+      const [workspace] = await db
+        .select({ name: schema.workspaceTable.name })
+        .from(schema.workspaceTable)
+        .where(eq(schema.workspaceTable.id, w.workspace.id));
+      expect(workspace?.name).toBe("Renamed despite the audit");
+      expect(await auditRows("mine")).toHaveLength(0);
+      expect((await verifyAuditChain(db)).ok).toBe(true);
+    },
+  );
+
+  it("#1529: losing instance administration mid-chunk pauses as authority_lost", async () => {
+    const w = await runFixture();
+    const runId = await executedEngineRun(w, "mid-chunk-loss", oneRecord(w));
+    await withBarrier(async (locker, probe) => {
+      // Stops the chunk after its own authority check, before the writer's.
+      await locker.query(
+        "SELECT id FROM work_item_type WHERE id = $1 FOR UPDATE",
+        [w.type.id],
+      );
+      const running = runImportRun(runId);
+      running.catch(() => {});
+      await waitForLockWaiters(locker, probe, 1);
+      await db
+        .update(schema.userTable)
+        .set({ role: "user" })
+        .where(eq(schema.userTable.id, w.user.id));
+      await locker.query("COMMIT");
+      await expect(running).resolves.toMatchObject({
+        status: "paused",
+        pausedReason: "authority_lost",
+      });
+    });
+  }, 30_000);
 });
 
 describe("workflow resolved_at invariant", () => {

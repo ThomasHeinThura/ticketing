@@ -91,7 +91,7 @@ export async function lockCreationScope(
   return { workspace, project, key };
 }
 
-/** Read live configuration under row locks; caller supplies a serializable transaction. */
+/** Read live configuration under row locks, in a serializable or read committed transaction. */
 export async function prepareWorkItemCreation(
   tx: Transaction,
   input: InitialWorkItemFields & {
@@ -334,7 +334,9 @@ export async function prepareWorkItemCreation(
 /** Retry only aborted transactions; post-commit publication is outside this boundary. */
 export async function withCreationTransaction<T>(
   run: (tx: Transaction) => Promise<T>,
-  options: { isolationLevel?: "serializable" | "read committed" } = {},
+  options: {
+    isolationLevel?: "serializable" | "repeatable read" | "read committed";
+  } = {},
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
