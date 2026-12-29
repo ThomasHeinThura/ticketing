@@ -51,7 +51,7 @@ function FilterSelect({
   allowAll?: boolean;
 }) {
   return (
-    <div className="space-y-1">
+    <div className="flex min-w-0 flex-col gap-1">
       <Label htmlFor={id}>{label}</Label>
       <PickerPopover
         id={id}

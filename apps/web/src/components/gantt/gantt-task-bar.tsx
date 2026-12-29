@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import { cn } from "@/lib/cn";
+import { getInitials } from "@/lib/get-initials";
 import { TaskUpdateError } from "@/lib/task-update-error";
 import { toast } from "@/lib/toast";
 import type Task from "@/types/task";
@@ -317,6 +318,10 @@ export function GanttTaskBar({
   const [leftLabel, rightLabel] = endpointsSwapped
     ? (["tasksExtra:gantt.resizeDue", "tasksExtra:gantt.resizeStart"] as const)
     : (["tasksExtra:gantt.resizeStart", "tasksExtra:gantt.resizeDue"] as const);
+  const assigneeInitials = getInitials(task.assigneeName, "");
+  const taskBarLabel = t("tasksExtra:gantt.taskAriaLabel", {
+    title: task.title,
+  });
 
   return (
     <div
@@ -360,9 +365,13 @@ export function GanttTaskBar({
         <Button
           variant="ghost"
           type="button"
-          aria-label={t("tasksExtra:gantt.taskAriaLabel", {
-            title: task.title,
-          })}
+          // WCAG 2.5.3: when the avatar fallback shows initials inside the bar,
+          // the accessible name starts with them so visible text matches the name.
+          aria-label={
+            assigneeInitials
+              ? `${assigneeInitials} ${taskBarLabel}`
+              : taskBarLabel
+          }
           className={cn(
             "relative z-10 min-h-8 min-w-0 flex-1 cursor-grab touch-manipulation overflow-hidden px-2 text-left active:cursor-grabbing [@media(pointer:coarse)]:min-h-11 sm:px-2.5",
             // Full padding on a one-day bar would push the end handle out of the clipped bar.
@@ -383,12 +392,7 @@ export function GanttTaskBar({
               <Avatar className="size-5 shrink-0" aria-hidden="true">
                 <AvatarImage src={task.assigneeImage ?? ""} alt="" />
                 <AvatarFallback className="text-[8px]">
-                  {task.assigneeName
-                    .split(/\s+/u)
-                    .map((part) => part[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase()}
+                  {assigneeInitials}
                 </AvatarFallback>
               </Avatar>
             ) : null}

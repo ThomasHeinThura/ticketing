@@ -178,6 +178,20 @@ describe("CalendarTaskBar", () => {
     expect(taskBar).toHaveClass("ring-2");
   });
 
+  it("keeps height auto at sm+ so wrapped desktop month pills are not clipped", () => {
+    render(
+      <CalendarTaskBar
+        segment={segment}
+        projectSlug="KAN"
+        onOpenTask={vi.fn()}
+      />,
+    );
+
+    const taskBar = screen.getByRole("button");
+    expect(taskBar).toHaveClass("h-auto", "min-h-8", "sm:h-auto");
+    expect(taskBar).not.toHaveClass("sm:h-8");
+  });
+
   it("is not a toggle outside selection mode", () => {
     render(
       <CalendarTaskBar
