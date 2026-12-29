@@ -198,6 +198,18 @@ export async function evaluateActionRequiredAccess(
     }
   }
 
+  if (
+    options.lockImportHierarchy === true &&
+    options.readOnly !== true &&
+    input.action === "mcp_destructive" &&
+    input.workspaceId !== null &&
+    ((input.targetType === IMPORT_CHUNK_TARGET &&
+      (input.routeKey === IMPORT_CHUNK_ROUTE ||
+        input.routeKey === IMPORT_LINK_CHUNK_ROUTE)) ||
+      (input.targetType === IMPORT_RUN_TARGET &&
+        input.routeKey === IMPORT_RUN_ROUTE))
+  )
+    await lockImportWorkspaceShare(tx, input.workspaceId);
   const resolved = await resolvePendingActionCredentialIdentity(
     tx,
     input,
@@ -255,6 +267,7 @@ export async function evaluateActionRequiredAccess(
           identity,
           capabilityPolicy,
           options.readOnly === true,
+          options.lockImportHierarchy === true && options.readOnly !== true,
         );
 
       if (
@@ -556,6 +569,7 @@ async function evaluateImportRunAccess(
   identity: ResolvedIdentity,
   capabilityPolicy: CapabilityPolicy | undefined,
   readOnly: boolean,
+  lockImportHierarchy: boolean,
 ): Promise<RequiredAccessDecision> {
   const binding = readImportRunBinding(
     input.targetVersions,
@@ -587,6 +601,8 @@ async function evaluateImportRunAccess(
       status: routeDecision.status,
     };
 
+  if (lockImportHierarchy)
+    await lockImportWorkspaceShare(tx, input.workspaceId);
   const runQuery = tx
     .select()
     .from(schema.importRunTable)

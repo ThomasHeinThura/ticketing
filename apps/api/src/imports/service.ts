@@ -77,7 +77,10 @@ import {
   findRecordsReplayLink,
   loadRecordsReplayScope,
 } from "./records-replay.repository";
-import { lockImportRunWorkspaceShare } from "./repository";
+import {
+  lockImportRunWorkspaceShare,
+  lockImportWorkspaceShare,
+} from "./repository";
 import {
   createImportRunBody,
   executeImportBody,
@@ -355,6 +358,7 @@ export async function createImportRun(c: Context, request: ImportRunRequest) {
   const actor = importActor(c);
   const outcome = await db.transaction(async (tx) => {
     await lockInstanceAdminSerialization(tx);
+    await lockImportWorkspaceShare(tx, request.workspaceId);
     await requireImportInstanceAdmin(tx, actor, "POST /api/imports");
     await requireImportProjectCapability(
       tx,

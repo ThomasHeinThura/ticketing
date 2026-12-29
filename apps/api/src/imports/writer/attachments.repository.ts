@@ -7,13 +7,15 @@ import { lockImportRunWorkspaceShare } from "../repository";
 export async function lockImportRunRow(
   tx: Transaction,
   runId: string,
-): Promise<void> {
+): Promise<boolean> {
   const workspaceId = await lockImportRunWorkspaceShare(tx, runId);
   const [run] = await tx
     .select({ id: importRunTable.id, workspaceId: importRunTable.workspaceId })
     .from(importRunTable)
     .where(eq(importRunTable.id, runId))
     .for("update");
-  if (!run || run.workspaceId !== workspaceId)
-    throw new Error("Import run not found");
+  if (!run) return false;
+  if (run.workspaceId !== workspaceId)
+    throw new Error("Import run workspace changed");
+  return true;
 }

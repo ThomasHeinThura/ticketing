@@ -407,6 +407,7 @@ export async function approveImportRun(input: {
         userId: input.userId,
         traceId: input.traceId,
         baseSupplied: { typedCount: binding.totalCount },
+        deferConsumedAudit: true,
       });
     },
     summaryResult: (result) => ({

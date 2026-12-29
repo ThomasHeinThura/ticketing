@@ -4024,6 +4024,7 @@ describe("records import lifecycle", () => {
     runId: string,
     start: () => Promise<Response>,
     keyId?: string,
+    projectId?: string,
   ) {
     let response: Response | undefined;
     await withBarrier(async (locker, probe) => {
@@ -4041,6 +4042,11 @@ describe("records import lifecycle", () => {
         await probe.query(
           "SELECT id FROM apikey WHERE id = $1 FOR UPDATE NOWAIT",
           [keyId],
+        );
+      if (projectId)
+        await probe.query(
+          "SELECT id FROM project WHERE id = $1 FOR UPDATE NOWAIT",
+          [projectId],
         );
       await locker.query("COMMIT");
       response = await writing;
@@ -4062,6 +4068,8 @@ describe("records import lifecycle", () => {
     "finish replay",
     "records replay",
     "links replay",
+    "run approval",
+    "creation",
   ] as const)(
     "#1529: import %s takes the workspace before the run",
     async (path) => {
@@ -4069,6 +4077,7 @@ describe("records import lifecycle", () => {
       const [x] = await seedItems(w, ["ws-order-x"]);
       if (!x) throw new Error("seed missing");
       const rows = [importRecord(w.type.id, "ws-order-new")];
+      let runId = w.run.id;
       let start: () => Promise<Response>;
       if (path === "dry run") {
         const { version } = await currentRun(w);
@@ -4151,6 +4160,35 @@ describe("records import lifecycle", () => {
             post({ links: linkEntries(x.id, 1) }, key),
           );
         expect((await start()).status).toBe(200);
+      } else if (path === "creation") {
+        start = async () =>
+          apiKeyRequest(
+            w.app,
+            w.key.key,
+            "/api/imports",
+            post({
+              workspaceId: w.workspace.id,
+              projectId: w.project.id,
+              pluginId: "import.mcp",
+              sourceRef: "ws-order-create",
+            }),
+          );
+      } else if (path === "run approval") {
+        runId = await executedEngineRun(
+          w,
+          "ws-order-run",
+          makeRecords(w.type.key, 51, { prefix: "WSR" }),
+        );
+        const pending = requireRow(
+          await db
+            .select({ id: schema.pendingActionTable.id })
+            .from(schema.pendingActionTable)
+            .where(eq(schema.pendingActionTable.targetType, "import_run")),
+          "run approval",
+        );
+        const token = await obtainPendingActionStepUpToken(w, pending.id);
+        start = async () =>
+          approveRecordsPendingAction(w.app, pending.id, token, "51");
       } else if (path === "recompute" || path === "reconciliation get") {
         if (path === "reconciliation get") {
           const prepared = await apiKeyRequest(
@@ -4183,11 +4221,13 @@ describe("records import lifecycle", () => {
         start = async () =>
           approveRecordsPendingAction(w.app, pendingActionId, token, "51");
       }
+      const early = path === "run approval" || path === "creation";
       await waitsForWorkspaceWithoutRunLock(
         w.workspace.id,
-        w.run.id,
+        runId,
         start,
-        path === "links replay" ? w.key.id : undefined,
+        early || path === "links replay" ? w.key.id : undefined,
+        early ? w.project.id : undefined,
       );
     },
     30_000,
