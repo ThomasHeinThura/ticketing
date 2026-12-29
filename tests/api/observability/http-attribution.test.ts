@@ -123,6 +123,7 @@ describe("HTTP serving attribution classes", () => {
     expect(logs[0]).toMatchObject({
       attributionClass: "registered",
       route: "GET /api/workspaces/{id}/api-keys",
+      status: response.status,
     });
     for (const line of capture.lines) {
       expect(line).not.toContain("sensitive-fixture-identifier");

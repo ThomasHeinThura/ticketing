@@ -3509,9 +3509,7 @@ export function createNodeServer(
       logHttpLifecycleFailure();
       try {
         httpServer.closeAllConnections();
-      } catch {
-        logHttpLifecycleFailure();
-      }
+      } catch {}
       for (const client of websocketServer.clients) {
         try {
           client.terminate();
@@ -3536,16 +3534,18 @@ export function createNodeServer(
         if (error) {
           const errorCode = (error as NodeJS.ErrnoException).code;
           if (errorCode !== "ERR_SERVER_NOT_RUNNING" || server.listening) {
-            logHttpLifecycleFailure();
             forceResources();
           }
         }
         httpClosed = true;
         finish();
       });
+      // close() only drops the sockets idle at this instant; one that finishes its
+      // response later must not hold the drain for the whole keep-alive window.
+      httpServer.closeIdleConnections?.();
+      httpServer.keepAliveTimeout = 1;
     } catch {
       if (server.listening) {
-        logHttpLifecycleFailure();
         forceResources();
       }
       httpClosed = true;
@@ -3674,10 +3674,9 @@ export async function startServer(
     await stopObservabilityRuntime();
     customerInvitationDeliveryKeyring.dispose();
     const result = await close();
+    // A forced close has already logged the lifecycle failure.
     if (result === "graceful") {
       console.log("✅ API shutdown completed gracefully");
-    } else {
-      logHttpLifecycleFailure();
     }
     process.exit(0);
   };

@@ -112,7 +112,7 @@ describe("Node websocket shutdown logging", () => {
           level: "error",
           result: "failed",
         });
-        expect(logTaskDesk.mock.calls.length).toBeGreaterThanOrEqual(2);
+        expect(logTaskDesk).toHaveBeenCalledTimes(1);
         expect(consoleError).not.toHaveBeenCalled();
       } finally {
         Reflect.set(rawServer, "close", originalClose);

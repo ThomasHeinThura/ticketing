@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   auth,
   authForHost,
+  configuredAgentSocialProviders,
+  configuredSocialProviders,
   isCustomerInviteSignUpEndpoint,
   isCustomerLocalAuthEndpoint,
   portalAuth,
@@ -45,11 +47,9 @@ describe("portal-bound authentication configuration", () => {
       "http://portal.localhost:5174",
     ]);
     expect(Object.keys(portalAuth.options.socialProviders ?? {})).toEqual([]);
-    expect(Object.keys(auth.options.socialProviders ?? {})).toEqual([
-      "github",
-      "google",
-      "discord",
-    ]);
+    expect(Object.keys(auth.options.socialProviders ?? {}).sort()).toEqual(
+      Object.keys(configuredAgentSocialProviders()).sort(),
+    );
     expect(auth.options.emailAndPassword?.enabled).toBe(true);
     expect(portalAuth.options.emailAndPassword?.enabled).toBe(false);
   });
@@ -169,5 +169,30 @@ describe("portal-scoped local auth providers", () => {
         },
       ]),
     ).toThrow("auth.password must remain enabled for the agent portal.");
+  });
+});
+
+describe("social providers", () => {
+  it("omits empty credentials and includes configured credentials", () => {
+    expect(
+      configuredSocialProviders({ google: { clientId: "", clientSecret: "" } }),
+    ).toEqual({});
+    expect(
+      configuredSocialProviders({
+        discord: { clientId: "id", clientSecret: "secret" },
+      }),
+    ).toEqual({
+      discord: { clientId: "id", clientSecret: "secret" },
+    });
+  });
+
+  it("keeps only providers with both a client id and a client secret", () => {
+    expect(
+      configuredSocialProviders({
+        github: { clientId: " id ", clientSecret: "secret\n" },
+        google: { clientId: "id", clientSecret: "  " },
+        discord: { clientId: "", clientSecret: "secret" },
+      }),
+    ).toEqual({ github: { clientId: "id", clientSecret: "secret" } });
   });
 });
