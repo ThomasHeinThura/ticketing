@@ -172,6 +172,21 @@ import {
 } from "./utils/wrong-portal-refusal";
 import { invalidateNativeAuthorization } from "./ws";
 
+/** A provider missing either credential is left out, so Better Auth does not warn about it. */
+export function configuredSocialProviders<
+  P extends Record<string, { clientId: string; clientSecret: string }>,
+>(providers: P): Partial<P> {
+  return Object.fromEntries(
+    Object.entries(providers).flatMap(([id, provider]) => {
+      const clientId = provider.clientId.trim();
+      const clientSecret = provider.clientSecret.trim();
+      return clientId && clientSecret
+        ? [[id, { ...provider, clientId, clientSecret }]]
+        : [];
+    }),
+  ) as Partial<P>;
+}
+
 export function assertCookieDomainIsNotConfiguredForHostIsolation() {
   if (process.env.COOKIE_DOMAIN)
     throw new Error(
@@ -649,7 +664,7 @@ function createAuth(
     },
     socialProviders:
       portal === "agent"
-        ? {
+        ? configuredSocialProviders({
             github: {
               clientId: githubSso.clientId,
               clientSecret: githubSso.clientSecret,
@@ -663,7 +678,7 @@ function createAuth(
               clientId: process.env.DISCORD_CLIENT_ID || "",
               clientSecret: process.env.DISCORD_CLIENT_SECRET || "",
             },
-          }
+          })
         : {},
     plugins: [
       identityOidcPlugin(portal),

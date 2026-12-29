@@ -2147,6 +2147,9 @@ labels use the registered route template, never a raw URL or query. Pino redacti
 second layer of defence; a test that throws known secret patterns at the logger supplements
 the allowlist and does not define it.
 
+`http.request` records the integer response status (100–599) beside its status class; a
+status that disagrees with the class is rejected.
+
 The existing `http.request` record may carry the narrow strict-terminal witness defined in
 [RBAC](permissions.md): an opaque server-generated request
 id, registered route and policy source, evaluator decision category, and finite scope

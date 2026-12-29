@@ -3543,6 +3543,10 @@ export function createNodeServer(
         httpClosed = true;
         finish();
       });
+      // close() only drops the sockets idle at this instant; one that finishes its
+      // response later must not hold the drain for the whole keep-alive window.
+      httpServer.closeIdleConnections?.();
+      httpServer.keepAliveTimeout = 1;
     } catch {
       if (server.listening) {
         logHttpLifecycleFailure();
@@ -3674,10 +3678,9 @@ export async function startServer(
     await stopObservabilityRuntime();
     customerInvitationDeliveryKeyring.dispose();
     const result = await close();
+    // A forced close has already logged the lifecycle failure.
     if (result === "graceful") {
       console.log("✅ API shutdown completed gracefully");
-    } else {
-      logHttpLifecycleFailure();
     }
     process.exit(0);
   };

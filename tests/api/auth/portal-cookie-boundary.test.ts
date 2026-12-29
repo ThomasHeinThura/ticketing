@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   auth,
   authForHost,
+  configuredSocialProviders,
   isCustomerInviteSignUpEndpoint,
   isCustomerLocalAuthEndpoint,
   portalAuth,
@@ -45,11 +46,8 @@ describe("portal-bound authentication configuration", () => {
       "http://portal.localhost:5174",
     ]);
     expect(Object.keys(portalAuth.options.socialProviders ?? {})).toEqual([]);
-    expect(Object.keys(auth.options.socialProviders ?? {})).toEqual([
-      "github",
-      "google",
-      "discord",
-    ]);
+    // Nothing is configured here, so nothing is offered.
+    expect(Object.keys(auth.options.socialProviders ?? {})).toEqual([]);
     expect(auth.options.emailAndPassword?.enabled).toBe(true);
     expect(portalAuth.options.emailAndPassword?.enabled).toBe(false);
   });
@@ -169,5 +167,17 @@ describe("portal-scoped local auth providers", () => {
         },
       ]),
     ).toThrow("auth.password must remain enabled for the agent portal.");
+  });
+});
+
+describe("social providers", () => {
+  it("keeps only providers with both a client id and a client secret", () => {
+    expect(
+      configuredSocialProviders({
+        github: { clientId: " id ", clientSecret: "secret\n" },
+        google: { clientId: "id", clientSecret: "  " },
+        discord: { clientId: "", clientSecret: "secret" },
+      }),
+    ).toEqual({ github: { clientId: "id", clientSecret: "secret" } });
   });
 });

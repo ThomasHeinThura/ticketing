@@ -20,6 +20,12 @@ import {
   createProjectFixture,
   requireRow,
 } from "./helpers/fixtures";
+import {
+  backendPid,
+  openPostgresClient,
+  settlePromise,
+  waitForBackendBlockedBy,
+} from "./helpers/postgres-lock-wait";
 
 async function waitForLifecycleLockCount(
   client: Client,
@@ -1538,6 +1544,85 @@ describe("pending-action service persistence", () => {
     if (!rejected) throw new Error("Expected one concurrent request to fail");
     expect((rejected.reason as HTTPException).status).toBe(409);
     expect(rows).toHaveLength(1);
+  });
+
+  it("PA-4: answers 409 when the insert waits on an uncommitted identical request and loses", async () => {
+    const input = requestInput();
+    const template = await createPendingAction(input);
+    const [row] = await db.delete(schema.pendingActionTable).returning();
+    if (!row) throw new Error(`missing ${template.pendingActionId}`);
+    const winner = await openPostgresClient();
+    const observer = await openPostgresClient();
+    try {
+      await winner.query("BEGIN");
+      await winner.query(
+        `INSERT INTO pending_action
+         SELECT * FROM json_populate_record(NULL::pending_action, $1)`,
+        [
+          JSON.stringify({
+            id: "pending-action-race-winner",
+            requested_by_person_id: row.requestedByPersonId,
+            credential_type: row.credentialType,
+            credential_id: row.credentialId,
+            origin: row.origin,
+            action: row.action,
+            target_type: row.targetType,
+            target_ids: row.targetIds,
+            payload: row.payload,
+            route_key: row.routeKey,
+            payload_hash: row.payloadHash,
+            payload_summary: row.payloadSummary,
+            workspace_id: row.workspaceId,
+            project_id: row.projectId,
+            organisation_id: row.organisationId,
+            confirmation_required: row.confirmationRequired,
+            state: "pending",
+            created_at: row.createdAt,
+            expires_at: row.expiresAt,
+            trace_id: "trace-race-winner",
+          }),
+        ],
+      );
+      const loser = settlePromise(createPendingAction(input));
+      await waitForBackendBlockedBy(observer, await backendPid(winner));
+      await winner.query("COMMIT");
+
+      expect(await loser).toMatchObject({
+        status: "rejected",
+        reason: {
+          status: 409,
+          message: "pending_approval: pending-action-race-winner",
+        },
+      });
+    } finally {
+      await winner.end();
+      await observer.end();
+    }
+  });
+
+  it("PA-4: answers 409, not a database error, when no pending request matches the conflict", async () => {
+    const input = requestInput();
+    const first = await createPendingAction(input);
+    await decideOwnPendingAction({
+      id: first.pendingActionId,
+      requesterPersonId: input.requesterPersonId,
+      outcome: "cancelled",
+      sessionId: input.credentialId,
+    });
+    // A test-only index stands in for a conflicting row that the lookup cannot name.
+    await db.execute(
+      sql.raw(
+        "CREATE UNIQUE INDEX test_one_request_per_person ON pending_action (requested_by_person_id)",
+      ),
+    );
+    try {
+      await expect(createPendingAction(input)).rejects.toMatchObject({
+        status: 409,
+        message: "pending_action_conflict",
+      });
+    } finally {
+      await db.execute(sql.raw("DROP INDEX test_one_request_per_person"));
+    }
   });
 
   it.each([

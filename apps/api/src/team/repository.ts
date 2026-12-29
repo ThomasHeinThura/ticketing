@@ -12,6 +12,7 @@ import {
   userTable,
   workspaceUserTable,
 } from "../database/schema";
+import { lockPendingActionLifecycle } from "../pending-action/lifecycle-invalidation";
 import { isUniqueViolation } from "../utils/is-unique-violation";
 import { auditIfRegistered, type GovernanceActor } from "./audit";
 import { memberRefusal, teamDeletionBlockers } from "./logic";
@@ -401,6 +402,7 @@ export async function addMember(
 ) {
   try {
     return await db.transaction(async (tx) => {
+      await lockPendingActionLifecycle(tx);
       const [team] = await tx
         .select({ id: teamTable.id })
         .from(teamTable)
@@ -473,6 +475,7 @@ export async function updateMember(
   actor: GovernanceActor,
 ) {
   return db.transaction(async (tx) => {
+    await lockPendingActionLifecycle(tx);
     const [team] = await tx
       .select({ id: teamTable.id })
       .from(teamTable)
@@ -515,6 +518,7 @@ export async function removeMember(
   actor: GovernanceActor,
 ) {
   return db.transaction(async (tx) => {
+    await lockPendingActionLifecycle(tx);
     const [team] = await tx
       .select({ id: teamTable.id })
       .from(teamTable)

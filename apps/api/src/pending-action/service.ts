@@ -50,7 +50,6 @@ import { resolveIdentity } from "../permissions/resolve-identity";
 import type { AuthenticatedApiKey } from "../permissions/resolve-request-identity";
 import { policyRegistry } from "../policy-registry";
 import { dbNowUtc } from "../utils/db-time";
-import { isUniqueViolation } from "../utils/is-unique-violation";
 import {
   apiKeyCapabilitySubset,
   apiKeyScopeFromStoredPermissions,
@@ -107,6 +106,10 @@ import {
   relationDeletionReadSummary,
   resolveRelationDeletionRequestScope,
 } from "./relation-deletion-target";
+import {
+  findOutstandingPendingActionId,
+  insertPendingActionUnlessConflicting,
+} from "./request.repository";
 import { evaluateActionRequiredAccess } from "./required-access";
 import { pendingActionReadSchema } from "./response";
 import { isPendingActionStepUpRequired } from "./step-up-gate";
@@ -212,6 +215,24 @@ export function assertPendingActionNotImpersonating(
   }
 }
 
+/** An insert that did nothing lost to an outstanding request; name it when it is still pending. */
+async function throwPendingActionConflict(
+  tx: PendingActionTransaction,
+  input: Pick<CreatePendingActionInput, "requesterPersonId" | "action">,
+  targetIds: string[],
+): Promise<never> {
+  const existingId = await findOutstandingPendingActionId(tx, {
+    requestedByPersonId: input.requesterPersonId,
+    action: input.action,
+    targetIds,
+  });
+  throw new HTTPException(409, {
+    message: existingId
+      ? `pending_approval: ${existingId}`
+      : "pending_action_conflict",
+  });
+}
+
 /**
  * Create a pending action inside a caller-owned transaction. Import chunks use this so
  * staging the operation and creating its approval request are one atomic commit.
@@ -260,52 +281,31 @@ export async function createPendingActionInTransaction(
   const id = createId();
   const traceId = createId();
   const expiresAt = new Date(now.getTime() + ACTION_TTL_MS);
-  const [created] = await tx
-    .insert(pendingActionTable)
-    .values({
-      id,
-      requestedByPersonId: input.requesterPersonId,
-      credentialType: input.credentialType,
-      credentialId: input.credentialId,
-      origin: input.origin,
-      action: input.action,
-      targetType: input.targetType,
-      targetIds: payload.target_ids,
-      targetVersions: scope.targetVersions ?? null,
-      payload,
-      routeKey: input.routeKey,
-      payloadHash: hashPendingActionPayload(payload),
-      payloadSummary: scope.summary,
-      workspaceId: scope.workspaceId,
-      projectId: scope.projectId,
-      organisationId: scope.organisationId,
-      confirmationRequired: confirmation,
-      state: "pending",
-      createdAt: now,
-      expiresAt,
-      traceId,
-    })
-    .onConflictDoNothing()
-    .returning({ id: pendingActionTable.id });
-  if (!created) {
-    const [existing] = await tx
-      .select({ id: pendingActionTable.id })
-      .from(pendingActionTable)
-      .where(
-        and(
-          eq(pendingActionTable.requestedByPersonId, input.requesterPersonId),
-          eq(pendingActionTable.action, input.action),
-          eq(pendingActionTable.targetIds, payload.target_ids),
-          eq(pendingActionTable.state, "pending"),
-        ),
-      )
-      .limit(1);
-    if (existing)
-      throw new HTTPException(409, {
-        message: `pending_approval: ${existing.id}`,
-      });
-    throw new HTTPException(409, { message: "pending_action_conflict" });
-  }
+  const inserted = await insertPendingActionUnlessConflicting(tx, {
+    id,
+    requestedByPersonId: input.requesterPersonId,
+    credentialType: input.credentialType,
+    credentialId: input.credentialId,
+    origin: input.origin,
+    action: input.action,
+    targetType: input.targetType,
+    targetIds: payload.target_ids,
+    targetVersions: scope.targetVersions ?? null,
+    payload,
+    routeKey: input.routeKey,
+    payloadHash: hashPendingActionPayload(payload),
+    payloadSummary: scope.summary,
+    workspaceId: scope.workspaceId,
+    projectId: scope.projectId,
+    organisationId: scope.organisationId,
+    confirmationRequired: confirmation,
+    state: "pending",
+    createdAt: now,
+    expiresAt,
+    traceId,
+  });
+  if (!inserted)
+    return throwPendingActionConflict(tx, input, payload.target_ids);
 
   const keyActor =
     input.credentialType === "api_key" &&
@@ -408,15 +408,7 @@ export async function createPendingAction(
   const now = new Date();
   const id = createId();
   const traceId = createId();
-  let conflictTargetIds = [...input.targetIds].sort();
   let requestAuditFailure = false;
-  let created:
-    | {
-        confirmation: ConfirmationKind;
-        summary: Record<string, unknown>;
-        auditFailure: boolean;
-      }
-    | undefined;
 
   if (input.targetVersions !== undefined && input.targetVersions !== null) {
     throw new TypeError(
@@ -429,197 +421,159 @@ export async function createPendingAction(
     });
   }
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const transact = () =>
-        db.transaction(async (tx) => {
-          await lockPendingActionLifecycle(tx);
-          await validateLockedTarget?.(tx);
-          const scope = await resolveRequestScope(tx, input);
-          const executionTargetIds =
-            scope.executionTargetIds ?? input.targetIds;
-          const confirmation = requiredConfirmation({
+  const transact = () =>
+    db.transaction(async (tx) => {
+      await lockPendingActionLifecycle(tx);
+      await validateLockedTarget?.(tx);
+      const scope = await resolveRequestScope(tx, input);
+      const executionTargetIds = scope.executionTargetIds ?? input.targetIds;
+      const confirmation = requiredConfirmation({
+        action: input.action,
+        targetType: input.targetType,
+        targetCount: executionTargetIds.length,
+      });
+      const payload = canonicalPendingActionPayload({
+        action: input.action,
+        route_key: input.routeKey,
+        target_type: input.targetType,
+        target_ids: executionTargetIds,
+        workspace_id: scope.workspaceId,
+        project_id: scope.projectId,
+        organisation_id: scope.organisationId,
+        confirmation_required: confirmation,
+        ...(input.mcpDecision ? { mcp_decision: input.mcpDecision } : {}),
+        ...(scope.mcpWorkspaceAccess
+          ? { mcp_workspace_access: scope.mcpWorkspaceAccess }
+          : {}),
+      });
+      const payloadHash = hashPendingActionPayload(payload);
+      const inserted = await insertPendingActionUnlessConflicting(tx, {
+        id,
+        requestedByPersonId: input.requesterPersonId,
+        credentialType: input.credentialType,
+        credentialId: input.credentialId,
+        origin: input.origin,
+        action: input.action,
+        targetType: input.targetType,
+        targetIds: payload.target_ids,
+        targetVersions: scope.targetVersions ?? null,
+        payload,
+        routeKey: input.routeKey,
+        payloadHash,
+        payloadSummary: scope.summary,
+        workspaceId: scope.workspaceId,
+        projectId: scope.projectId,
+        organisationId: scope.organisationId,
+        confirmationRequired: confirmation,
+        state: "pending",
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + ACTION_TTL_MS),
+        traceId,
+      });
+      if (!inserted)
+        return throwPendingActionConflict(tx, input, payload.target_ids);
+
+      // PA-4: an API-key or MCP request is the key's act, not the person's, and the person
+      // is the one notified ("An agent using your key ... asked to delete ..."). Fan-out
+      // never notifies a person actor, so the envelope names the key as the actor.
+      const keyActor =
+        input.credentialType === "api_key" &&
+        input.credentialId &&
+        (input.origin === "api" || input.origin === "mcp")
+          ? await tx
+              .select({ id: apikeyTable.id, name: apikeyTable.name })
+              .from(apikeyTable)
+              .where(eq(apikeyTable.id, input.credentialId))
+              .limit(1)
+              .then(([key]) => key)
+          : undefined;
+      await enqueueNotificationEvent(
+        tx,
+        {
+          id: `evt_${createId()}`,
+          kind: "pending_action.requested",
+          occurredAt: now.toISOString(),
+          actor: keyActor
+            ? {
+                type: "api_key",
+                id: keyActor.id,
+                name: keyActor.name ?? "API key",
+              }
+            : {
+                type: "person",
+                id: input.requesterPersonId,
+                name: scope.actorName,
+              },
+          scope: pendingActionEventScope({
             action: input.action,
             targetType: input.targetType,
-            targetCount: executionTargetIds.length,
-          });
-          const payload = canonicalPendingActionPayload({
+            routeKey: input.routeKey,
+            targetIds: executionTargetIds,
+            ...scope,
+          }),
+          payload: {
+            key: id,
+            url: `/dashboard/settings/account/pending-actions/${id}`,
+            pendingActionId: id,
             action: input.action,
-            route_key: input.routeKey,
-            target_type: input.targetType,
-            target_ids: executionTargetIds,
-            workspace_id: scope.workspaceId,
-            project_id: scope.projectId,
-            organisation_id: scope.organisationId,
-            confirmation_required: confirmation,
-            ...(input.mcpDecision ? { mcp_decision: input.mcpDecision } : {}),
-            ...(scope.mcpWorkspaceAccess
-              ? { mcp_workspace_access: scope.mcpWorkspaceAccess }
-              : {}),
-          });
-          conflictTargetIds = [...payload.target_ids];
-          const payloadHash = hashPendingActionPayload(payload);
-          const [created] = await tx
-            .insert(pendingActionTable)
-            .values({
-              id,
-              requestedByPersonId: input.requesterPersonId,
-              credentialType: input.credentialType,
-              credentialId: input.credentialId,
-              origin: input.origin,
+            origin: input.origin,
+            targetType: input.targetType,
+            targetCount: payload.target_ids.length,
+            expiresAt: new Date(now.getTime() + ACTION_TTL_MS).toISOString(),
+          },
+          causationId: null,
+          depth: 0,
+          originAutomationId: null,
+        },
+        { resolveRecipients: resolvePendingActionEventRecipients },
+      );
+
+      try {
+        await tx.transaction(async (auditTx) =>
+          appendAuditLog(auditTx, {
+            actorId: input.actorId,
+            actorType: input.actorType,
+            apiKeyId:
+              input.credentialType === "api_key" ? input.credentialId : null,
+            actorIp: input.actorIp,
+            userAgent: input.userAgent,
+            traceId,
+            workspaceId: scope.workspaceId,
+            projectId: scope.projectId,
+            organisationId: scope.organisationId,
+            action: "pending_action.requested",
+            entityType: "pending_action",
+            entityId: id,
+            after: {
               action: input.action,
+              origin: input.origin,
               targetType: input.targetType,
-              targetIds: payload.target_ids,
-              targetVersions: scope.targetVersions ?? null,
-              payload,
-              routeKey: input.routeKey,
-              payloadHash,
-              payloadSummary: scope.summary,
-              workspaceId: scope.workspaceId,
-              projectId: scope.projectId,
-              organisationId: scope.organisationId,
-              confirmationRequired: confirmation,
-              state: "pending",
-              createdAt: now,
-              expiresAt: new Date(now.getTime() + ACTION_TTL_MS),
-              traceId,
-            })
-            .returning({ id: pendingActionTable.id });
-
-          if (!created)
-            throw new Error("Pending action insert returned no row");
-          // PA-4: an API-key or MCP request is the key's act, not the person's, and the person
-          // is the one notified ("An agent using your key ... asked to delete ..."). Fan-out
-          // never notifies a person actor, so the envelope names the key as the actor.
-          const keyActor =
-            input.credentialType === "api_key" &&
-            input.credentialId &&
-            (input.origin === "api" || input.origin === "mcp")
-              ? await tx
-                  .select({ id: apikeyTable.id, name: apikeyTable.name })
-                  .from(apikeyTable)
-                  .where(eq(apikeyTable.id, input.credentialId))
-                  .limit(1)
-                  .then(([key]) => key)
-              : undefined;
-          await enqueueNotificationEvent(
-            tx,
-            {
-              id: `evt_${createId()}`,
-              kind: "pending_action.requested",
-              occurredAt: now.toISOString(),
-              actor: keyActor
-                ? {
-                    type: "api_key",
-                    id: keyActor.id,
-                    name: keyActor.name ?? "API key",
-                  }
-                : {
-                    type: "person",
-                    id: input.requesterPersonId,
-                    name: scope.actorName,
-                  },
-              scope: pendingActionEventScope({
-                action: input.action,
-                targetType: input.targetType,
-                routeKey: input.routeKey,
-                targetIds: executionTargetIds,
-                ...scope,
-              }),
-              payload: {
-                key: id,
-                url: `/dashboard/settings/account/pending-actions/${id}`,
-                pendingActionId: id,
-                action: input.action,
-                origin: input.origin,
-                targetType: input.targetType,
-                targetCount: payload.target_ids.length,
-                expiresAt: new Date(
-                  now.getTime() + ACTION_TTL_MS,
-                ).toISOString(),
-              },
-              causationId: null,
-              depth: 0,
-              originAutomationId: null,
+              targetCount: payload.target_ids.length,
+              expiresAt: new Date(now.getTime() + ACTION_TTL_MS).toISOString(),
             },
-            { resolveRecipients: resolvePendingActionEventRecipients },
-          );
-
-          try {
-            await tx.transaction(async (auditTx) =>
-              appendAuditLog(auditTx, {
-                actorId: input.actorId,
-                actorType: input.actorType,
-                apiKeyId:
-                  input.credentialType === "api_key"
-                    ? input.credentialId
-                    : null,
-                actorIp: input.actorIp,
-                userAgent: input.userAgent,
-                traceId,
-                workspaceId: scope.workspaceId,
-                projectId: scope.projectId,
-                organisationId: scope.organisationId,
-                action: "pending_action.requested",
-                entityType: "pending_action",
-                entityId: id,
-                after: {
-                  action: input.action,
-                  origin: input.origin,
-                  targetType: input.targetType,
-                  targetCount: payload.target_ids.length,
-                  expiresAt: new Date(
-                    now.getTime() + ACTION_TTL_MS,
-                  ).toISOString(),
-                },
-              }),
-            );
-          } catch {
-            requestAuditFailure = true;
-          }
-          return {
-            confirmation,
-            summary: scope.summary,
-            auditFailure: requestAuditFailure,
-          };
-        });
-      created =
-        input.action === "delete" &&
-        input.targetType === "identity_connection" &&
-        input.routeKey === "DELETE /api/instance/identity-connections/{id}"
-          ? await retryIdentityGrantClosure(transact)
-          : await transact();
-      break;
-    } catch (error) {
-      if (requestAuditFailure) {
-        recordAuditWriteFailure("mutation");
-        await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
-        requestAuditFailure = false;
+          }),
+        );
+      } catch {
+        requestAuditFailure = true;
       }
-      if (!isUniqueViolation(error)) throw error;
-
-      const [existing] = await db
-        .select({ id: pendingActionTable.id })
-        .from(pendingActionTable)
-        .where(
-          and(
-            eq(pendingActionTable.requestedByPersonId, input.requesterPersonId),
-            eq(pendingActionTable.action, input.action),
-            eq(pendingActionTable.targetIds, conflictTargetIds),
-            eq(pendingActionTable.state, "pending"),
-          ),
-        )
-        .limit(1);
-      if (existing) {
-        throw new HTTPException(409, {
-          message: `pending_approval: ${existing.id}`,
-        });
-      }
-      if (attempt === 1) throw error;
+      return {
+        confirmation,
+        summary: scope.summary,
+        auditFailure: requestAuditFailure,
+      };
+    });
+  const created = await (input.action === "delete" &&
+  input.targetType === "identity_connection" &&
+  input.routeKey === "DELETE /api/instance/identity-connections/{id}"
+    ? retryIdentityGrantClosure(transact)
+    : transact()
+  ).catch(async (error) => {
+    if (requestAuditFailure) {
+      recordAuditWriteFailure("mutation");
+      await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
     }
-  }
-
-  if (!created) throw new Error("Pending action request did not commit");
+    throw error;
+  });
   if (created.auditFailure) {
     recordAuditWriteFailure("mutation");
     await notifyCurrentInstanceAdminsOfAuditFailure("mutation");

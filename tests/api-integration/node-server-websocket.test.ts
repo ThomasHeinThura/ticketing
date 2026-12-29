@@ -12,7 +12,13 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { portalAuth } from "../../apps/api/src/auth";
 import db, { schema } from "../../apps/api/src/database";
-import { createApp, createNodeServer } from "../../apps/api/src/index";
+import * as applicationRole from "../../apps/api/src/database/assert-application-role-is-not-privileged";
+import {
+  createApp,
+  createNodeServer,
+  setServerShuttingDownForTest,
+  startServer,
+} from "../../apps/api/src/index";
 import archiveProject from "../../apps/api/src/project/controllers/archive-project";
 import { createWorkItem } from "../../apps/api/src/work-item/controllers/create-work-item";
 import { recordWorkItemEvent } from "../../apps/api/src/work-item/native-event";
@@ -406,6 +412,27 @@ function holdStreamingResponse(port: number) {
     bodyComplete: bodyComplete.promise,
     responseInterrupted: responseInterrupted.promise,
   };
+}
+
+function lifecycleFailures(write: { mock: { calls: unknown[][] } }) {
+  return write.mock.calls.filter(([chunk]) =>
+    String(chunk).includes('"messageKey":"http.lifecycle_failure"'),
+  );
+}
+
+/** A raw client that never closes its end, as a proxy's keep-alive pool would not. */
+async function openRawHttpClient(port: number, request: string) {
+  const socket = createConnection({ host: "127.0.0.1", port });
+  socket.on("error", () => {});
+  await new Promise<void>((resolve) => socket.once("connect", () => resolve()));
+  const responded = new Promise<void>((resolve) =>
+    socket.once("data", () => resolve()),
+  );
+  const closed = new Promise<void>((resolve) =>
+    socket.once("close", () => resolve()),
+  );
+  socket.write(request);
+  return { socket, responded, closed };
 }
 
 function openUnresponsiveWebSocket(port: number, cookie: string) {
@@ -2197,6 +2224,37 @@ describe("P0 #557: real Node HTTP and WebSocket adapter", () => {
     expect(settled).toBe(true);
   });
 
+  it.each([
+    "idle when the shutdown starts",
+    "finishing after the shutdown starts",
+  ])(
+    "drains a keep-alive connection %s without a lifecycle failure",
+    async (state) => {
+      const { app, releaseResponse } = createHeldHttpApp();
+      const node = createNodeServer(app, 0, {
+        shutdownTimeoutMs: 3_000,
+        forceAdapter: vi.fn(),
+      });
+      closeServer = node.close;
+      await listening(node.server);
+      const held = state === "finishing after the shutdown starts";
+      const client = await openRawHttpClient(
+        (node.server.address() as AddressInfo).port,
+        `GET ${held ? "/__shutdown/hold" : "/api/public/health/live"} HTTP/1.1\r\nHost: localhost:1337\r\n\r\n`,
+      );
+      await client.responded;
+      const write = vi.spyOn(process.stdout, "write");
+
+      const closing = node.close();
+      if (held) releaseResponse.resolve();
+
+      await expect(closing).resolves.toBe("graceful");
+      await client.closed;
+      expect(lifecycleFailures(write)).toHaveLength(0);
+      closeServer = undefined;
+    },
+  );
+
   it("joins one pending adapter callback and returns one idempotent close promise", async () => {
     const { app } = createApp();
     const adapterGate = deferred<void>();
@@ -2333,5 +2391,76 @@ describe("P0 #557: real Node HTTP and WebSocket adapter", () => {
     expect(forceAdapter).toHaveBeenCalledTimes(1);
     adapterGate.resolve();
     closeServer = undefined;
+  });
+
+  it("logs a forced shutdown exactly once", async () => {
+    const { app } = createHeldHttpApp();
+    const node = createNodeServer(app, 0, {
+      shutdownTimeoutMs: 50,
+      // The real one leaves the module's adapter unusable for the next test.
+      forceAdapter: vi.fn(),
+    });
+    closeServer = node.close;
+    await listening(node.server);
+    const client = await openRawHttpClient(
+      (node.server.address() as AddressInfo).port,
+      "GET /__shutdown/hold HTTP/1.1\r\nHost: localhost:1337\r\n\r\n",
+    );
+    await client.responded;
+    const write = vi.spyOn(process.stdout, "write");
+
+    await expect(node.close()).resolves.toBe("forced");
+    await client.closed;
+    expect(lifecycleFailures(write)).toHaveLength(1);
+    closeServer = undefined;
+  });
+
+  // Last in the file: the SIGTERM handler stops process-wide runtimes.
+  it("logs a forced SIGTERM shutdown exactly once", async () => {
+    vi.spyOn(
+      applicationRole,
+      "assertApplicationRoleIsNotPrivileged",
+    ).mockResolvedValue();
+    const exit = vi
+      .spyOn(process, "exit")
+      .mockImplementation(() => undefined as never);
+    const existing = {
+      SIGTERM: process.listeners("SIGTERM"),
+      SIGINT: process.listeners("SIGINT"),
+    };
+    const added = (signal: "SIGTERM" | "SIGINT") =>
+      process
+        .listeners(signal)
+        .filter((listener) => !existing[signal].includes(listener));
+    const probe = createNodeServer(createApp().app);
+    await listening(probe.server);
+    const { port } = probe.server.address() as AddressInfo;
+    await probe.close();
+
+    try {
+      await startServer(port, { hostname: "127.0.0.1", role: "web" });
+      // An unfinished request is never idle, so only the deadline can end it. It is pipelined
+      // behind a finished one, whose response proves the server has read both.
+      const client = await openRawHttpClient(
+        port,
+        "GET /api/public/health/live HTTP/1.1\r\nHost: localhost:1337\r\n\r\nGET / HTTP/1.1\r\nHost: localhost:1337\r\n",
+      );
+      await client.responded;
+      const write = vi.spyOn(process.stdout, "write");
+
+      const [sigterm] = added("SIGTERM");
+      sigterm?.("SIGTERM");
+
+      await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), {
+        timeout: 15_000,
+      });
+      await client.closed;
+      expect(lifecycleFailures(write)).toHaveLength(1);
+    } finally {
+      for (const signal of ["SIGTERM", "SIGINT"] as const)
+        for (const listener of added(signal))
+          process.removeListener(signal, listener);
+      setServerShuttingDownForTest(false);
+    }
   });
 });
