@@ -43,6 +43,7 @@ type NativeConnection = {
   nextTopicSeq: number;
   // Which subscribe installed each topic, so a recheck never drops a newer one.
   topicGenerations: Map<string, number>;
+  suspendedTopics: Map<string, number>;
   // Rechecks run one at a time; the count tells a pending subscribe one was asked for.
   reauthQueue: Promise<void>;
   reauthSeq: number;
@@ -196,6 +197,7 @@ export function addNativeConnection(
     pendingSubscriptions: new Map(),
     nextTopicSeq: 0,
     topicGenerations: new Map(),
+    suspendedTopics: new Map(),
     reauthQueue: Promise.resolve(),
     reauthSeq: 0,
     frameTimes: [],
@@ -245,6 +247,7 @@ export async function handleNativeFrame(
     connection.pendingSubscriptions.delete(topic);
     connection.topics.delete(topic);
     connection.topicGenerations.delete(topic);
+    connection.suspendedTopics.delete(topic);
     send(connection, { type: "unsubscribed", topic });
     return;
   }
@@ -300,6 +303,7 @@ export async function handleNativeFrame(
     return;
   }
   connection.topics.set(topic, authorization);
+  connection.suspendedTopics.delete(topic);
   connection.topicGenerations.set(topic, token);
   send(connection, { type: "subscribed", topic });
 }
@@ -307,6 +311,10 @@ export async function handleNativeFrame(
 export function reauthorizeNativeConnection(connection: NativeConnection) {
   // Counted before queuing, so a pending subscribe sees it at once.
   connection.reauthSeq += 1;
+  return enqueueReauthorization(connection);
+}
+
+function enqueueReauthorization(connection: NativeConnection) {
   const run = connection.reauthQueue.then(() => recheckConnection(connection));
   connection.reauthQueue = run.catch(() => {});
   return run;
@@ -314,6 +322,7 @@ export function reauthorizeNativeConnection(connection: NativeConnection) {
 
 async function recheckConnection(connection: NativeConnection) {
   if (!nativeConnections.has(connection)) return;
+  const checkSeq = connection.reauthSeq;
   try {
     const credential = await connection.reauthenticate();
     if (
@@ -338,9 +347,12 @@ async function recheckConnection(connection: NativeConnection) {
       if (!authorized) {
         connection.topics.delete(topic);
         connection.topicGenerations.delete(topic);
+        connection.suspendedTopics.delete(topic);
         send(connection, { type: "subscription_denied" });
       } else {
         connection.topics.set(topic, authorized);
+        if ((connection.suspendedTopics.get(topic) ?? 0) <= checkSeq)
+          connection.suspendedTopics.delete(topic);
       }
     }
   } catch {
@@ -356,6 +368,7 @@ export async function handleNativeAuthorizationInvalidation(
   const parsed = authorizationInvalidationSchema.safeParse(input);
   if (!parsed.success) return;
   const message: NativeAuthorizationInvalidation = parsed.data;
+  const checks: Promise<void>[] = [];
   for (const connection of nativeConnections) {
     if (message.userId && connection.credential.userId !== message.userId) {
       continue;
@@ -372,8 +385,17 @@ export async function handleNativeAuthorizationInvalidation(
       );
       if (!matches) continue;
     }
-    await reauthorizeNativeConnection(connection);
+    connection.reauthSeq += 1;
+    for (const [topic, sub] of connection.topics) {
+      if (
+        (!message.workspaceId || sub.workspaceId === message.workspaceId) &&
+        (!message.projectId || sub.projectId === message.projectId)
+      )
+        connection.suspendedTopics.set(topic, connection.reauthSeq);
+    }
+    checks.push(enqueueReauthorization(connection));
   }
+  await Promise.all(checks);
 }
 
 export function removeNativeConnection(connection: NativeConnection | null) {
@@ -382,6 +404,7 @@ export function removeNativeConnection(connection: NativeConnection | null) {
   connection.topics.clear();
   connection.pendingSubscriptions.clear();
   connection.topicGenerations.clear();
+  connection.suspendedTopics.clear();
   nativeConnections.delete(connection);
 }
 
@@ -397,6 +420,7 @@ export function deliverNativeBroadcast(message: NativeBroadcastMessage) {
     )
       continue;
     for (const topic of topics) {
+      if (connection.suspendedTopics.has(topic)) continue;
       const subscription = connection.topics.get(topic);
       if (!subscription || subscription.projectId !== message.projectId)
         continue;

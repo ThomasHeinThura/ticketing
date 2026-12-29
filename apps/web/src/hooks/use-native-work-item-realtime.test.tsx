@@ -2351,6 +2351,55 @@ describe("subscriptions that change on one socket", () => {
     expect(view.result.current.status).toBe("available");
   });
 
+  it("retries a refused topic removed and re-added before its deferred unsubscribe", async () => {
+    const initial = Array.from({ length: 16 }, (_, i) => `project:p-${i}`);
+    const swapped = [...initial.slice(0, 15), "project:p-new"];
+    const removed = "project:p-14";
+    const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
+      initialProps: { topics: initial },
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    act(() => socket.open());
+    subscribed(socket, ...initial.slice(0, 15));
+    act(() => socket.frame({ type: "subscription_denied" }));
+    view.rerender({ topics: swapped });
+    socket.sent = [];
+    view.rerender({ topics: swapped.filter((topic) => topic !== removed) });
+    view.rerender({ topics: swapped });
+    await advance(2_300);
+    expect(socket.sent).not.toContain(sent("unsubscribe", removed));
+    expect(socket.sent).toContain(sent("subscribe", removed));
+    subscribed(socket, ...swapped);
+    expect(view.result.current.status).toBe("available");
+  });
+
+  it("does not unsubscribe or retain a retry for a topic removed before its first send", async () => {
+    const initial = Array.from({ length: 16 }, (_, i) => `project:p-${i}`);
+    const unsent = "project:unsent";
+    const swapped = [...initial.slice(0, 15), unsent];
+    const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
+      initialProps: { topics: initial },
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    act(() => socket.open());
+    subscribed(socket, ...initial.slice(0, 15));
+    act(() => socket.frame({ type: "subscription_denied" }));
+    view.rerender({ topics: swapped });
+    expect(socket.sent).not.toContain(sent("subscribe", unsent));
+    view.rerender({ topics: initial.slice(0, 15) });
+    socket.sent = [];
+    await advance(2_300);
+    expect(socket.sent).not.toContain(sent("unsubscribe", unsent));
+    expect(socket.sent).not.toContain(sent("subscribe", unsent));
+    view.rerender({ topics: swapped });
+    await advance(2_300);
+    expect(
+      socket.sent.filter((frame) => frame === sent("subscribe", unsent)),
+    ).toHaveLength(1);
+  });
+
   it("stays available without extra frames when a deferred unsubscribe is re-added", async () => {
     const initial = Array.from({ length: 16 }, (_, i) => `project:p-${i}`);
     const withSwap = [...initial.slice(0, 15), "project:p-new"];

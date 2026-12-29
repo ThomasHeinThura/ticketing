@@ -114,7 +114,7 @@ export function nextRealtimeOrder() {
   return ++realtimeOrder;
 }
 
-// Wider than the server's 1 s window, so network jitter cannot bunch two batches into one.
+// Wider than the server's 1 s window to tolerate moderate delivery jitter.
 const CLIENT_FRAME_WINDOW_MS = 1_150;
 const CLIENT_MAX_FRAMES_PER_WINDOW = 18;
 // A wall-clock step must not empty or stall the frame window.
@@ -200,6 +200,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     }
     function uncoverTopic(topic: string) {
       selectedTopics.delete(topic);
+      if (!sentTopics.has(topic)) retryTopics.delete(topic);
       const remaining = (coverage.open.get(topic) ?? 1) - 1;
       if (remaining > 0) {
         coverage.open.set(topic, remaining);
@@ -369,7 +370,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
         denied = false;
         hasOutage = false;
         ackedOrder.clear();
-        for (const topic of selectedTopics) retryTopics.add(topic);
+        for (const topic of sentTopics) retryTopics.add(topic);
       }
       flushTopics();
       settle();

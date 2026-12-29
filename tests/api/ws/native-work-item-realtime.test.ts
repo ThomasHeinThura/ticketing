@@ -176,6 +176,133 @@ describe("native realtime session re-authorization", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])(
+    "suspends a previously checked topic until the invalidation recheck finishes (allowed: %s)",
+    async (stillAllowed) => {
+      const { connection, send } = openConnection();
+      const second = { projectId: "b", workspaceId: "w" };
+      authorizeProject
+        .mockReset()
+        .mockResolvedValueOnce(allowed)
+        .mockResolvedValueOnce(second);
+      await handleNativeFrame(connection, subscribe);
+      await handleNativeFrame(
+        connection,
+        JSON.stringify({ type: "subscribe", topic: "project:b" }),
+      );
+      const heldB = deferred<typeof second>();
+      const heldA = deferred<typeof allowed | null>();
+      authorizeProject
+        .mockResolvedValueOnce(allowed)
+        .mockReturnValueOnce(heldB.promise)
+        .mockReturnValueOnce(heldA.promise)
+        .mockResolvedValue(second);
+      const periodic = reauthorizeNativeConnection(connection);
+      await flush();
+      const invalidation = handleNativeAuthorizationInvalidation({
+        type: "identity.invalidate",
+        projectId: "p",
+      });
+      send.mockClear();
+      deliverNativeBroadcast(broadcast);
+      expect(send).not.toHaveBeenCalled();
+      heldB.resolve(second);
+      await periodic;
+      deliverNativeBroadcast(broadcast);
+      expect(send).not.toHaveBeenCalled();
+      heldA.resolve(stillAllowed ? allowed : null);
+      await invalidation;
+      send.mockClear();
+      deliverNativeBroadcast(broadcast);
+      expect(send).toHaveBeenCalledTimes(stillAllowed ? 1 : 0);
+    },
+  );
+
+  it("keeps a topic suspended when a newer invalidation arrives during its recheck", async () => {
+    const { connection, send } = openConnection();
+    authorizeProject.mockReset().mockResolvedValueOnce(allowed);
+    await handleNativeFrame(connection, subscribe);
+    const older = deferred<typeof allowed>();
+    const newer = deferred<typeof allowed>();
+    authorizeProject
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise);
+    const first = handleNativeAuthorizationInvalidation({
+      type: "identity.invalidate",
+      projectId: "p",
+    });
+    await flush();
+    const second = handleNativeAuthorizationInvalidation({
+      type: "identity.invalidate",
+      projectId: "p",
+    });
+    older.resolve(allowed);
+    await first;
+    send.mockClear();
+    deliverNativeBroadcast(broadcast);
+    expect(send).not.toHaveBeenCalled();
+    newer.resolve(allowed);
+    await second;
+    deliverNativeBroadcast(broadcast);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("suspends all sockets immediately and rechecks them in parallel", async () => {
+    const first = openConnection();
+    const second = openConnection();
+    authorizeProject.mockReset().mockResolvedValue(allowed);
+    await handleNativeFrame(first.connection, subscribe);
+    await handleNativeFrame(second.connection, subscribe);
+    const held = deferred<typeof allowed>();
+    authorizeProject
+      .mockReset()
+      .mockReturnValueOnce(held.promise)
+      .mockResolvedValue(null);
+    const periodic = reauthorizeNativeConnection(first.connection);
+    await flush();
+    const invalidation = handleNativeAuthorizationInvalidation({
+      type: "identity.invalidate",
+      projectId: "p",
+    });
+    first.send.mockClear();
+    second.send.mockClear();
+    deliverNativeBroadcast(broadcast);
+    expect(first.send).not.toHaveBeenCalled();
+    expect(second.send).not.toHaveBeenCalled();
+    await flush();
+    expect(second.connection.topics.has(topic)).toBe(false);
+    expect(first.connection.topics.has(topic)).toBe(true);
+    held.resolve(allowed);
+    await periodic;
+    await invalidation;
+    expect(first.connection.topics.has(topic)).toBe(false);
+  });
+
+  it("serializes credential rechecks so an older result cannot overwrite a newer one", async () => {
+    const older = deferred<{
+      userId: string;
+      portal: "agent";
+      apiKeyId: string;
+    }>();
+    const newer = {
+      userId: "serial-user",
+      portal: "agent" as const,
+      apiKeyId: "new",
+    };
+    const authenticate = vi
+      .fn()
+      .mockReturnValueOnce(older.promise)
+      .mockResolvedValueOnce(newer);
+    const { connection } = openConnection(authenticate);
+    const first = reauthorizeNativeConnection(connection);
+    const second = reauthorizeNativeConnection(connection);
+    await flush();
+    expect(authenticate).toHaveBeenCalledTimes(1);
+    older.resolve({ ...newer, apiKeyId: "old" });
+    await Promise.all([first, second]);
+    expect(connection.credential).toEqual(newer);
+  });
+
   it("keeps a newer subscription when an older recheck is denied", async () => {
     const { connection, send } = openConnection();
     authorizeProject.mockReset().mockResolvedValueOnce(allowed);
