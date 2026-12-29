@@ -455,6 +455,22 @@ describe("WorkItemDetail", () => {
     }
   });
 
+  it("marks an active item in an archived project read-only", () => {
+    render(
+      <WorkItemDetail
+        {...baseProps}
+        item={makeItem({
+          customerCanRead: true,
+          projectArchivedAt: "2026-10-20T00:00:00.000Z",
+        })}
+      />,
+    );
+    expect(screen.getByTestId("work-item-activity")).toHaveAttribute(
+      "data-read-only",
+      "true",
+    );
+  });
+
   it("keeps an explicitly opened SLA disclosure below the title on narrow screens and mounts it once", () => {
     device.mobile = true;
     locationState.search = { sections: { itemKey: "PROJ-123", open: ["sla"] } };

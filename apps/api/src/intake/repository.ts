@@ -2256,6 +2256,7 @@ export async function findPortalSubmission(
   } | null = null;
   let statusFacts: PortalStatusWorkItem | null = null;
   let resolvedAt: Date | null = null;
+  let replyTargetLive = false;
   let linkedWorkItemId: string | null = null;
   if (portalRow.submission.workItemId) {
     // The submission itself was authorised for this viewer above; its linked work item belongs
@@ -2271,8 +2272,15 @@ export async function findPortalSubmission(
         stateGroup: schema.stateTemplateTable.group,
         priority: schema.workItemTable.priority,
         resolvedAt: schema.workItemTable.resolvedAt,
+        archivedAt: schema.workItemTable.archivedAt,
+        projectArchivedAt: schema.projectTable.archivedAt,
+        projectDeletedAt: schema.projectTable.deletedAt,
       })
       .from(schema.workItemTable)
+      .innerJoin(
+        schema.projectTable,
+        eq(schema.projectTable.id, schema.workItemTable.projectId),
+      )
       .innerJoin(
         schema.stateTable,
         eq(schema.stateTable.id, schema.workItemTable.stateId),
@@ -2296,9 +2304,13 @@ export async function findPortalSubmission(
         typeId: itemTypeId,
         resolvedAt: itemResolvedAt,
         stateGroup,
+        archivedAt,
+        projectArchivedAt,
+        projectDeletedAt,
         ...visible
       } = item;
       linkedWorkItemId = itemId;
+      replyTargetLive = !archivedAt && !projectArchivedAt && !projectDeletedAt;
       customFields = await loadPortalCustomFields(db, {
         id: itemId,
         workspaceId: itemWorkspaceId,
@@ -2369,6 +2381,11 @@ export async function findPortalSubmission(
     // CP-16: attachments are requester-only, so a colleague's view hides them.
     canViewAttachments: isRequester,
     canUpload: isRequester,
+    // What postSubmissionMessage accepts: archived work stays readable but takes no reply.
+    canReply:
+      isRequester &&
+      (portalRow.submission.state === "clarifying" ||
+        (portalRow.submission.state === "accepted" && replyTargetLive)),
     canWithdraw:
       isRequester &&
       (portalRow.submission.state === "new" ||
@@ -3095,13 +3112,35 @@ async function postSubmissionMessageInTransaction(
       // request, and this submission's requester no longer replies on it. The share lock
       // orders the check against that change.
       const [owner] = await tx
-        .select({ requesterId: schema.workItemTable.requesterId })
+        .select({
+          requesterId: schema.workItemTable.requesterId,
+          archivedAt: schema.workItemTable.archivedAt,
+          deletedAt: schema.workItemTable.deletedAt,
+          projectId: schema.workItemTable.projectId,
+        })
         .from(schema.workItemTable)
         .where(eq(schema.workItemTable.id, row.workItem.id))
         .for("share")
         .limit(1);
       if (owner?.requesterId !== row.submission.requesterId)
         throw new HTTPException(404, { message: "Submission not found" });
+      // Read the row whatever its status, so a delete committed since the access check answers
+      // 404 like one committed before it; 409 is for archived work only.
+      const [project] = await tx
+        .select({
+          id: schema.projectTable.id,
+          archivedAt: schema.projectTable.archivedAt,
+          deletedAt: schema.projectTable.deletedAt,
+        })
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.id, owner.projectId))
+        .for("share");
+      if (!project || project.deletedAt || owner.deletedAt)
+        throw new HTTPException(404, { message: "Submission not found" });
+      if (owner.archivedAt || project.archivedAt)
+        throw new HTTPException(409, {
+          message: "This request is temporarily unavailable",
+        });
       const now = new Date();
       const [comment] = await tx
         .insert(schema.commentTable)

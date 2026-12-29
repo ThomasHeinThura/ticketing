@@ -60,7 +60,9 @@ import useWorkItemGroupDrag from "@/components/work-item/use-work-item-group-dra
 import WorkItemListRealtime from "@/components/work-item/work-item-list-realtime";
 import { useSaveWorkItemFields } from "@/components/work-item/work-item-save";
 import useGetActivitiesByTaskId from "@/hooks/queries/activity/use-get-activities-by-task-id";
-import useGetWorkItem from "@/hooks/queries/work-item/use-get-work-item";
+import useGetWorkItem, {
+  prefetchWorkItemDetail,
+} from "@/hooks/queries/work-item/use-get-work-item";
 import useGetWorkItems from "@/hooks/queries/work-item/use-get-work-items";
 import { useNativeWorkItemRealtime } from "@/hooks/use-native-work-item-realtime";
 import { HttpError } from "@/lib/http-error";
@@ -306,6 +308,63 @@ afterEach(() => {
 });
 
 describe("work-item list realtime composition", () => {
+  it("refreshes another session's project detail on grant and revoke hints only for that project", async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const key = ["work-items", "detail", "WI-ACCESS"];
+    const other = ["work-items", "detail", "WI-OTHER"];
+    let canRead = false;
+    const read = vi.fn(async () => ({
+      projectId: "project-access",
+      customerCanRead: canRead,
+    }));
+    client.setQueryData(key, {
+      projectId: "project-access",
+      customerCanRead: false,
+    });
+    client.setQueryData(other, {
+      projectId: "project-other",
+      customerCanRead: false,
+    });
+    renderHook(
+      () => {
+        useNativeWorkItemRealtime(["project:project-access"]);
+        return useQuery({
+          queryKey: key,
+          queryFn: read,
+          staleTime: Number.POSITIVE_INFINITY,
+        });
+      },
+      { wrapper: wrapperFor(client) },
+    );
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected socket");
+    act(() => {
+      socket.open();
+      socket.frame({ type: "subscribed", topic: "project:project-access" });
+    });
+    for (const granted of [true, false]) {
+      canRead = granted;
+      await act(async () => {
+        socket.frame({
+          type: "project.customer_access_changed",
+          topic: "project:project-access",
+          eventId: `access-${granted}`,
+          payload: { key: "" },
+        });
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(client.getQueryData(key)).toEqual({
+        projectId: "project-access",
+        customerCanRead: granted,
+      });
+    }
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  });
+
   it("jitter separates invalidation flushes for two tabs", () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0.8);
@@ -2068,4 +2127,346 @@ describe("work-item list realtime composition", () => {
       expect(mocks.getWorkItems).toHaveBeenCalledTimes(2);
     },
   );
+});
+
+describe("subscriptions that change on one socket", () => {
+  const WORK_ITEM = "work_item:W-1";
+  const PROJECT = "project:project-1";
+  const sent = (type: "subscribe" | "unsubscribe", topic: string) =>
+    JSON.stringify({ type, topic });
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  function subscribed(socket: MockWebSocket, ...topics: string[]) {
+    act(() => {
+      for (const topic of topics)
+        socket.frame({ type: "subscribed", topic: topic });
+    });
+  }
+  function firstSocket() {
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected the detail socket");
+    return socket;
+  }
+  function detailClient() {
+    return new QueryClient({
+      defaultOptions: { queries: { retry: false, refetchOnMount: false } },
+    });
+  }
+  let customerCanRead = false;
+  const readDetail = async (key: string) => ({
+    key,
+    projectId: "project-1",
+    customerCanRead,
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mocks.getWorkItem.mockImplementation(readDetail);
+  });
+
+  it.each(["connecting", "open"] as const)(
+    "sends one GET for a cold mount whose response names the project while the socket is %s",
+    async (socketState) => {
+      const response = deferred<Awaited<ReturnType<typeof readDetail>>>();
+      mocks.getWorkItem.mockReturnValueOnce(response.promise);
+      const view = renderHook(() => useGetWorkItem({ key: "W-1" }), {
+        wrapper: wrapperFor(detailClient()),
+      });
+      const socket = firstSocket();
+      if (socketState === "open") {
+        act(() => socket.open());
+        subscribed(socket, WORK_ITEM);
+      }
+      await advance(5);
+      await act(async () => {
+        response.resolve(await readDetail("W-1"));
+      });
+      await advance(1);
+      if (socketState === "connecting") act(() => socket.open());
+      expect(view.result.current.realtimeStatus).toBe("connecting");
+      subscribed(socket, WORK_ITEM, PROJECT);
+      await advance(1_000);
+
+      expect(view.result.current.realtimeStatus).toBe("available");
+      expect(MockWebSocket.instances).toHaveLength(1);
+      expect(socket.closed).toBe(false);
+      expect(socket.sent).toEqual([
+        sent("subscribe", WORK_ITEM),
+        sent("subscribe", PROJECT),
+      ]);
+      expect(mocks.getWorkItem).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([true, false])(
+    "reads a prefetched detail once more when access became %s before the project topic was registered",
+    async (granted) => {
+      customerCanRead = !granted;
+      const client = detailClient();
+      prefetchWorkItemDetail(client, "W-1");
+      await advance(1);
+      const view = renderHook(() => useGetWorkItem({ key: "W-1" }), {
+        wrapper: wrapperFor(client),
+      });
+      customerCanRead = granted;
+      await advance(5);
+      const socket = firstSocket();
+      act(() => socket.open());
+      subscribed(socket, WORK_ITEM, PROJECT);
+      await advance(29_000);
+      expect(mocks.getWorkItem).toHaveBeenCalledTimes(1);
+      expect(view.result.current.data?.customerCanRead).toBe(!granted);
+
+      await advance(1_000);
+      expect(mocks.getWorkItem).toHaveBeenCalledTimes(2);
+      expect(view.result.current.data?.customerCanRead).toBe(granted);
+      await advance(90_000);
+      expect(mocks.getWorkItem).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("reads at once on a live access hint and drops the pending startup read", async () => {
+    customerCanRead = true;
+    const view = renderHook(() => useGetWorkItem({ key: "W-1" }), {
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    act(() => socket.open());
+    await advance(5);
+    subscribed(socket, WORK_ITEM, PROJECT);
+    await advance(1_000);
+    customerCanRead = false;
+    act(() =>
+      socket.frame({
+        type: "project.customer_access_changed",
+        topic: PROJECT,
+        eventId: "access-revoked",
+        payload: { key: "" },
+      }),
+    );
+    await advance(500);
+    expect(mocks.getWorkItem).toHaveBeenCalledTimes(2);
+    expect(view.result.current.data?.customerCanRead).toBe(false);
+    await advance(90_000);
+    expect(mocks.getWorkItem).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not count a read still in flight at the acknowledgement as reconciled", async () => {
+    const client = detailClient();
+    client.setQueryData(
+      ["work-items", "detail", "W-1"],
+      { key: "W-1", projectId: "project-1", customerCanRead: true },
+      { updatedAt: Date.now() - 60_000 },
+    );
+    const response = deferred<Awaited<ReturnType<typeof readDetail>>>();
+    mocks.getWorkItem.mockReturnValueOnce(response.promise);
+    const view = renderHook(() => useGetWorkItem({ key: "W-1" }), {
+      wrapper: wrapperFor(client),
+    });
+    const socket = firstSocket();
+    act(() => socket.open());
+    const sameTick = Date.now();
+    subscribed(socket, WORK_ITEM, PROJECT);
+    expect(Date.now()).toBe(sameTick);
+    // Answered before the revoke, delivered after the acknowledgement.
+    await act(async () => {
+      response.resolve({
+        key: "W-1",
+        projectId: "project-1",
+        customerCanRead: true,
+      });
+    });
+    await advance(29_000);
+    expect(mocks.getWorkItem).toHaveBeenCalledTimes(1);
+    await advance(1_000);
+    expect(mocks.getWorkItem).toHaveBeenCalledTimes(2);
+    expect(view.result.current.data?.customerCanRead).toBe(false);
+    await advance(60_000);
+    expect(mocks.getWorkItem).toHaveBeenCalledTimes(2);
+  });
+
+  it("paces a full topic swap and sends removals before additions", async () => {
+    const initial = Array.from({ length: 16 }, (_, i) => `project:old-${i}`);
+    const replacement = Array.from(
+      { length: 16 },
+      (_, i) => `project:new-${i}`,
+    );
+    const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
+      initialProps: { topics: initial },
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    const frames: Array<{ at: number; type: string; topic: string }> = [];
+    const originalSend = socket.send.bind(socket);
+    vi.spyOn(socket, "send").mockImplementation((frame) => {
+      frames.push({ at: Date.now(), ...JSON.parse(frame) });
+      originalSend(frame);
+    });
+    act(() => socket.open());
+    subscribed(socket, ...initial);
+    view.rerender({ topics: replacement });
+    await advance(3_450);
+    expect(frames).toHaveLength(48);
+    for (const frame of frames)
+      expect(
+        frames.filter(
+          (other) => other.at >= frame.at && other.at < frame.at + 1_000,
+        ).length,
+      ).toBeLessThanOrEqual(18);
+    expect(
+      frames.slice(16, 32).every((frame) => frame.type === "unsubscribe"),
+    ).toBe(true);
+    expect(frames.slice(32).every((frame) => frame.type === "subscribe")).toBe(
+      true,
+    );
+    subscribed(socket, ...replacement);
+    expect(view.result.current.status).toBe("available");
+  });
+
+  it("unsubscribes a topic removed while its retry after a refusal is still queued", async () => {
+    const initial = Array.from({ length: 16 }, (_, i) => `project:p-${i}`);
+    const swapped = [...initial.slice(0, 15), "project:p-new"];
+    const removed = "project:p-14";
+    const remaining = swapped.filter((topic) => topic !== removed);
+    const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
+      initialProps: { topics: initial },
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    act(() => socket.open());
+    subscribed(socket, ...initial.slice(0, 15));
+    act(() => socket.frame({ type: "subscription_denied" }));
+    socket.sent = [];
+    // Two slots are left in the window, so most retries wait.
+    view.rerender({ topics: swapped });
+    expect(socket.sent).toHaveLength(2);
+    expect(socket.sent).not.toContain(sent("subscribe", removed));
+    view.rerender({ topics: remaining });
+    await advance(2_300);
+    expect(socket.sent).toContain(sent("unsubscribe", removed));
+    expect(socket.sent).not.toContain(sent("subscribe", removed));
+    subscribed(socket, ...remaining);
+    expect(view.result.current.status).toBe("available");
+  });
+
+  it("retries a refused topic removed and re-added before its deferred unsubscribe", async () => {
+    const initial = Array.from({ length: 16 }, (_, i) => `project:p-${i}`);
+    const refused = "project:p-15";
+    const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
+      initialProps: { topics: initial },
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    act(() => socket.open());
+    subscribed(socket, ...initial.slice(0, 15));
+    act(() => socket.frame({ type: "subscription_denied" }));
+    socket.sent = [];
+    // The change that handles the refusal drops three sent topics; two slots are left.
+    view.rerender({ topics: initial.slice(0, 13) });
+    view.rerender({ topics: initial });
+    await advance(2_300);
+    expect(socket.sent).not.toContain(sent("unsubscribe", refused));
+    expect(socket.sent).toContain(sent("subscribe", refused));
+    // Answer only what was asked for, as the server does.
+    subscribed(
+      socket,
+      ...socket.sent
+        .map((frame) => JSON.parse(frame) as { type: string; topic: string })
+        .filter((frame) => frame.type === "subscribe")
+        .map((frame) => frame.topic),
+    );
+    expect(view.result.current.status).toBe("available");
+  });
+
+  it("does not unsubscribe a topic removed before its first send and subscribes once when re-added", async () => {
+    const initial = Array.from({ length: 16 }, (_, i) => `project:p-${i}`);
+    const unsent = "project:unsent";
+    const swapped = [...initial.slice(0, 15), unsent];
+    const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
+      initialProps: { topics: initial },
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    act(() => socket.open());
+    subscribed(socket, ...initial.slice(0, 15));
+    act(() => socket.frame({ type: "subscription_denied" }));
+    view.rerender({ topics: swapped });
+    expect(socket.sent).not.toContain(sent("subscribe", unsent));
+    view.rerender({ topics: initial.slice(0, 15) });
+    socket.sent = [];
+    await advance(2_300);
+    expect(socket.sent).not.toContain(sent("unsubscribe", unsent));
+    expect(socket.sent).not.toContain(sent("subscribe", unsent));
+    view.rerender({ topics: swapped });
+    await advance(2_300);
+    expect(
+      socket.sent.filter((frame) => frame === sent("subscribe", unsent)),
+    ).toHaveLength(1);
+  });
+
+  it("stays available without extra frames when a deferred unsubscribe is re-added", async () => {
+    const initial = Array.from({ length: 16 }, (_, i) => `project:p-${i}`);
+    const withSwap = [...initial.slice(0, 15), "project:p-new"];
+    const withoutFirst = withSwap.slice(1);
+    const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
+      initialProps: { topics: initial },
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    act(() => socket.open());
+    subscribed(socket, ...initial);
+    // Uses the final two slots of the 18-frame window (1 unsubscribe + 1 subscribe).
+    view.rerender({ topics: withSwap });
+    subscribed(socket, "project:p-new");
+    expect(view.result.current.status).toBe("available");
+    socket.sent = [];
+
+    // Deferred unsubscribe while the window is full, cancelled by re-adding the topic.
+    view.rerender({ topics: withoutFirst });
+    expect(socket.sent).toEqual([]);
+    view.rerender({ topics: withSwap });
+    expect(view.result.current.status).toBe("available");
+    expect(socket.sent).toEqual([]);
+
+    await advance(2_000);
+    expect(view.result.current.status).toBe("available");
+    expect(socket.sent).toEqual([]);
+  });
+
+  it("swaps topics on the open socket and asks again after a refusal", () => {
+    const view = renderHook(({ topics }) => useNativeWorkItemRealtime(topics), {
+      initialProps: { topics: [WORK_ITEM, PROJECT] },
+      wrapper: wrapperFor(detailClient()),
+    });
+    const socket = firstSocket();
+    act(() => socket.open());
+    subscribed(socket, WORK_ITEM);
+    act(() => socket.frame({ type: "subscription_denied" }));
+    expect(view.result.current.status).toBe("unavailable");
+
+    socket.sent = [];
+    view.rerender({ topics: [WORK_ITEM, "project:project-2"] });
+    expect(socket.sent).toEqual([
+      sent("unsubscribe", PROJECT),
+      sent("subscribe", WORK_ITEM),
+      sent("subscribe", "project:project-2"),
+    ]);
+    expect(view.result.current.status).toBe("connecting");
+    // A late answer for the dropped topic does not count.
+    subscribed(socket, PROJECT, WORK_ITEM);
+    expect(view.result.current.status).toBe("connecting");
+    subscribed(socket, "project:project-2");
+    expect(view.result.current.status).toBe("available");
+
+    socket.sent = [];
+    view.rerender({ topics: [WORK_ITEM] });
+    expect(socket.sent).toEqual([sent("unsubscribe", "project:project-2")]);
+    expect(view.result.current.status).toBe("available");
+    view.rerender({ topics: [] });
+    expect(socket.closed).toBe(true);
+    expect(view.result.current.status).toBe("idle");
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
 });

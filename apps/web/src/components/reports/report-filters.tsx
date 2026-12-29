@@ -55,7 +55,7 @@ function FilterSelect({
       <Label htmlFor={id}>{label}</Label>
       <PickerPopover
         id={id}
-        className="w-44"
+        className="w-36 sm:w-44"
         value={value ?? ALL}
         onChange={(next) => onChange(next && next !== ALL ? next : undefined)}
         placeholder={allLabel}

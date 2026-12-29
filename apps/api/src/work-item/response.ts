@@ -137,6 +137,7 @@ export const workItemDetailSchema = workItemShape
     /** A-03: the requester's display name (null when unset or unresolvable). */
     requesterName: z.string().nullable(),
     customerCanRead: z.boolean(),
+    projectArchivedAt: nullableResponseTimestamp.optional(),
     ...assigneeFactsShape,
     customFields: z.array(workItemCustomFieldSchema),
     importProvenance: z.array(workItemImportProvenanceSchema).openapi({

@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -187,7 +191,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   for (const queryClient of queryClients.splice(0)) queryClient.clear();
+  focusManager.setFocused(undefined);
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function createTestQueryClient() {
@@ -853,19 +859,245 @@ describe("All Tasks realtime refresh", () => {
       </QueryClientProvider>,
     );
 
-    await waitFor(() => expect(MockWebSocket.instances).toHaveLength(2));
-    const refreshedSocket = MockWebSocket.instances[1];
-    if (!refreshedSocket) throw new Error("Expected updated project socket");
-    act(() => refreshedSocket.open());
-    expect(refreshedSocket.sent).toContain(
-      JSON.stringify({ type: "subscribe", topic: "project:project-2" }),
+    // The open socket takes the new project on; it is not replaced.
+    await waitFor(() =>
+      expect(firstSocket.sent).toContain(
+        JSON.stringify({ type: "subscribe", topic: "project:project-2" }),
+      ),
     );
+    expect(MockWebSocket.instances).toHaveLength(1);
     await waitFor(() =>
       expect(postWorkItemSearch.mock.calls.length).toBeGreaterThan(
         readsBeforeDiscovery,
       ),
     );
     expect(await screen.findByText("HELP-NEW")).toBeInTheDocument();
+  });
+
+  it.each(["timer", "live hint"] as const)(
+    "reconciles discovery after acknowledgement via %s",
+    async (trigger) => {
+      vi.useFakeTimers();
+      const client = createTestQueryClient();
+      let rows: unknown[] = [];
+      postWorkItemSearch.mockImplementation(async () => searchPage(rows));
+      const view = renderAllTasks(client);
+      const socket = MockWebSocket.instances[0];
+      if (!socket) throw new Error("Expected realtime socket");
+      act(() => {
+        socket.open();
+        socket.frame({ type: "subscribed", topic: "project:project-1" });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(postWorkItemSearch).toHaveBeenCalledTimes(1);
+      getProjects.mockReturnValue({
+        data: [{ id: "project-1" }, { id: "project-2" }],
+        isError: false,
+        isSuccess: true,
+      });
+      view.rerender(
+        <QueryClientProvider client={client}>
+          <MyWork
+            scope="all"
+            lens="assigned"
+            item={undefined}
+            onLensChange={() => undefined}
+            onItemChange={() => undefined}
+          />
+        </QueryClientProvider>,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(postWorkItemSearch).toHaveBeenCalledTimes(2);
+      rows = [{ ...openItem, key: "HELP-MISSED" }];
+      act(() =>
+        socket.frame({ type: "subscribed", topic: "project:project-2" }),
+      );
+      expect(MockWebSocket.instances).toHaveLength(1);
+      expect(socket.sent).not.toContain(
+        JSON.stringify({ type: "unsubscribe", topic: "project:project-1" }),
+      );
+      expect(myWorkRefetchInterval(client)).toBe(30_000);
+      if (trigger === "live hint") {
+        act(() =>
+          socket.frame({
+            type: "work_item.created",
+            topic: "project:project-2",
+            eventId: "new-task",
+            payload: { key: "HELP-MISSED" },
+          }),
+        );
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(500);
+        });
+      } else {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(29_000);
+        });
+        expect(postWorkItemSearch).toHaveBeenCalledTimes(2);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1_000);
+        });
+      }
+      expect(postWorkItemSearch).toHaveBeenCalledTimes(3);
+      expect(screen.getByText("HELP-MISSED")).toBeInTheDocument();
+      expect(myWorkRefetchInterval(client)).toBe(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(90_000);
+      });
+      expect(postWorkItemSearch).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  const projectList = (...ids: string[]) => ({
+    data: ids.map((id) => ({ id })),
+    isError: false,
+    isSuccess: true,
+  });
+  const allTasks = (client: QueryClient) => (
+    <QueryClientProvider client={client}>
+      <MyWork
+        scope="all"
+        lens="assigned"
+        item={undefined}
+        onLensChange={() => undefined}
+        onItemChange={() => undefined}
+      />
+    </QueryClientProvider>
+  );
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  function acknowledge(socket: MockWebSocket, ...ids: string[]) {
+    act(() => {
+      for (const id of ids)
+        socket.frame({ type: "subscribed", topic: `project:${id}` });
+    });
+  }
+  async function startAllTasks(...ids: string[]) {
+    vi.useFakeTimers();
+    getProjects.mockReturnValue(projectList(...ids));
+    const client = createTestQueryClient();
+    const view = renderAllTasks(client);
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected realtime socket");
+    act(() => socket.open());
+    acknowledge(socket, ...ids.slice(0, 16));
+    await advance(10);
+    return {
+      client,
+      socket,
+      discover: async (...next: string[]) => {
+        getProjects.mockReturnValue(projectList(...next));
+        view.rerender(allTasks(client));
+        await advance(10);
+      },
+    };
+  }
+
+  it("keeps polling until every page of a discovery refresh succeeds", async () => {
+    let failSecondPage = false;
+    postWorkItemSearch.mockImplementation(async ({ cursor }: SearchInput) => {
+      if (!cursor)
+        return {
+          ...searchPage([openItem]),
+          hasMore: true,
+          nextCursor: "page-2",
+        };
+      if (failSecondPage) throw new Error("second page failed");
+      return searchPage([{ ...openItem, id: "id-8", key: "HELP-8" }]);
+    });
+    const { client, socket, discover } = await startAllTasks("project-1");
+    fireEvent.click(screen.getByTestId("work-item-list-load-more"));
+    await advance(10);
+    await discover("project-1", "project-2");
+    failSecondPage = true;
+    acknowledge(socket, "project-2");
+    for (let poll = 0; poll < 2; poll += 1) {
+      const reads = postWorkItemSearch.mock.calls.length;
+      await advance(30_000);
+      expect(postWorkItemSearch).toHaveBeenCalledTimes(reads + 2);
+      expect(myWorkRefetchInterval(client)).toBe(30_000);
+    }
+    failSecondPage = false;
+    await advance(30_000);
+    expect(myWorkRefetchInterval(client)).toBe(false);
+    const reads = postWorkItemSearch.mock.calls.length;
+    await advance(90_000);
+    expect(postWorkItemSearch).toHaveBeenCalledTimes(reads);
+  });
+
+  it("does not count a cancelled discovery refresh as read", async () => {
+    const { client, socket, discover } = await startAllTasks("project-1");
+    await discover("project-1", "project-2");
+    acknowledge(socket, "project-2");
+    postWorkItemSearch.mockImplementation(() => new Promise(() => undefined));
+    await advance(30_000);
+    await act(async () => {
+      await client.cancelQueries({ queryKey: ["my-work"] });
+    });
+    await advance(10);
+    expect(myWorkRefetchInterval(client)).toBe(30_000);
+  });
+
+  it("does not count a discovery refresh paused between retries as read", async () => {
+    const { client, socket, discover } = await startAllTasks("project-1");
+    client.setQueryDefaults(["my-work"], { retry: 1, retryDelay: 1_000 });
+    await discover("project-1", "project-2");
+    acknowledge(socket, "project-2");
+    postWorkItemSearch.mockRejectedValue(new Error("offline"));
+    await advance(30_000);
+    act(() => focusManager.setFocused(false));
+    await advance(1_010);
+    expect(client.getQueryCache().getAll()[0]?.state.fetchStatus).toBe(
+      "paused",
+    );
+    expect(myWorkRefetchInterval(client)).toBe(30_000);
+  });
+
+  it("keeps a project discovered while an earlier one is retired", async () => {
+    const { client, socket, discover } = await startAllTasks("project-1");
+    await discover("project-1", "project-2");
+    acknowledge(socket, "project-2");
+    const poll = deferred<SearchPageResult>();
+    postWorkItemSearch.mockReturnValueOnce(poll.promise);
+    await advance(30_000);
+    // The third project arrives in the same render that commits the poll.
+    getProjects
+      .mockReturnValueOnce(projectList("project-1", "project-2"))
+      .mockReturnValue(projectList("project-1", "project-2", "project-3"));
+    await act(async () => {
+      poll.resolve(searchPage([]));
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    acknowledge(socket, "project-3");
+    expect(myWorkRefetchInterval(client)).toBe(30_000);
+    await advance(30_000);
+    expect(myWorkRefetchInterval(client)).toBe(false);
+  });
+
+  it("catches up once when a removed project brings the 17th under the cap", async () => {
+    const ids = Array.from(
+      { length: 17 },
+      (_, index) => `project-${String(index + 1).padStart(2, "0")}`,
+    );
+    const { client, socket, discover } = await startAllTasks(...ids);
+    await discover(...ids.slice(1));
+    expect(socket.sent).toContain(
+      JSON.stringify({ type: "subscribe", topic: "project:project-17" }),
+    );
+    expect(myWorkRefetchInterval(client)).toBe(30_000);
+    acknowledge(socket, "project-17");
+    const reads = postWorkItemSearch.mock.calls.length;
+    await advance(30_000);
+    expect(postWorkItemSearch).toHaveBeenCalledTimes(reads + 1);
+    expect(myWorkRefetchInterval(client)).toBe(false);
+    await advance(90_000);
+    expect(postWorkItemSearch).toHaveBeenCalledTimes(reads + 1);
   });
 
   it("cancels a held uncached first search when a new project is discovered", async () => {
@@ -907,13 +1139,13 @@ describe("All Tasks realtime refresh", () => {
       </QueryClientProvider>,
     );
 
-    await waitFor(() => expect(MockWebSocket.instances).toHaveLength(2));
-    const refreshedSocket = MockWebSocket.instances[1];
-    if (!refreshedSocket) throw new Error("Expected updated project socket");
+    await waitFor(() =>
+      expect(firstSocket.sent).toContain(
+        JSON.stringify({ type: "subscribe", topic: "project:project-2" }),
+      ),
+    );
     act(() => {
-      refreshedSocket.open();
-      refreshedSocket.frame({ type: "subscribed", topic: "project:project-1" });
-      refreshedSocket.frame({ type: "subscribed", topic: "project:project-2" });
+      firstSocket.frame({ type: "subscribed", topic: "project:project-2" });
     });
 
     await act(async () => {

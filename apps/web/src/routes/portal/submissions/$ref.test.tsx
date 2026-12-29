@@ -551,6 +551,53 @@ describe("portal submission route", () => {
     }
   });
 
+  it.each([false, true])(
+    "follows the server's canReply=%s for the reply box and its files, keeping the thread",
+    async (canReply) => {
+      mocks.getSubmission.mockReset().mockResolvedValue({
+        ...submission,
+        canReply,
+        submission: { ...submission.submission, state: "accepted" },
+        workItem: {
+          title: "T",
+          description: "",
+          state: "open",
+          priority: null,
+        },
+        messages: [
+          {
+            id: "m1",
+            actorType: "triager",
+            authorName: "Sam",
+            mine: false,
+            body: "Earlier answer",
+            createdAt: "2026-10-21T10:00:00Z",
+          },
+        ],
+      });
+      mocks.getAttachments.mockResolvedValue([
+        {
+          id: "file-1",
+          filename: "logs.pdf",
+          size: 10,
+          state: "pending",
+          downloadable: false,
+        },
+      ]);
+      renderSubmission();
+      expect(await screen.findByText("Earlier answer")).toBeVisible();
+      expect(await screen.findByText("logs.pdf")).toBeVisible();
+      for (const control of [
+        screen.queryByRole("button", { name: "intake.sendReply" }),
+        screen.queryByLabelText("requestPage.attach"),
+      ])
+        expect(control !== null).toBe(canReply);
+      expect(
+        screen.getByRole("button", { name: "Finish upload" }),
+      ).toBeVisible();
+    },
+  );
+
   it("sends an accepted request's reply with its files, each attached to that reply (A-08)", async () => {
     mocks.getSubmission.mockReset().mockResolvedValue({
       ...submission,
