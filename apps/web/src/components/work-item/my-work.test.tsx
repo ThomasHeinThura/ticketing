@@ -853,13 +853,13 @@ describe("All Tasks realtime refresh", () => {
       </QueryClientProvider>,
     );
 
-    await waitFor(() => expect(MockWebSocket.instances).toHaveLength(2));
-    const refreshedSocket = MockWebSocket.instances[1];
-    if (!refreshedSocket) throw new Error("Expected updated project socket");
-    act(() => refreshedSocket.open());
-    expect(refreshedSocket.sent).toContain(
-      JSON.stringify({ type: "subscribe", topic: "project:project-2" }),
+    // The open socket takes the new project on; it is not replaced.
+    await waitFor(() =>
+      expect(firstSocket.sent).toContain(
+        JSON.stringify({ type: "subscribe", topic: "project:project-2" }),
+      ),
     );
+    expect(MockWebSocket.instances).toHaveLength(1);
     await waitFor(() =>
       expect(postWorkItemSearch.mock.calls.length).toBeGreaterThan(
         readsBeforeDiscovery,
@@ -907,13 +907,13 @@ describe("All Tasks realtime refresh", () => {
       </QueryClientProvider>,
     );
 
-    await waitFor(() => expect(MockWebSocket.instances).toHaveLength(2));
-    const refreshedSocket = MockWebSocket.instances[1];
-    if (!refreshedSocket) throw new Error("Expected updated project socket");
+    await waitFor(() =>
+      expect(firstSocket.sent).toContain(
+        JSON.stringify({ type: "subscribe", topic: "project:project-2" }),
+      ),
+    );
     act(() => {
-      refreshedSocket.open();
-      refreshedSocket.frame({ type: "subscribed", topic: "project:project-1" });
-      refreshedSocket.frame({ type: "subscribed", topic: "project:project-2" });
+      firstSocket.frame({ type: "subscribed", topic: "project:project-2" });
     });
 
     await act(async () => {

@@ -67394,6 +67394,9 @@
                     "canUpload": {
                       "type": "boolean"
                     },
+                    "canReply": {
+                      "type": "boolean"
+                    },
                     "canWithdraw": {
                       "type": "boolean"
                     },
@@ -68015,6 +68018,9 @@
                     "canUpload": {
                       "type": "boolean"
                     },
+                    "canReply": {
+                      "type": "boolean"
+                    },
                     "canWithdraw": {
                       "type": "boolean"
                     },
@@ -68439,6 +68445,9 @@
                       "type": "boolean"
                     },
                     "canUpload": {
+                      "type": "boolean"
+                    },
+                    "canReply": {
                       "type": "boolean"
                     },
                     "canWithdraw": {
@@ -68881,6 +68890,9 @@
                       "type": "boolean"
                     },
                     "canUpload": {
+                      "type": "boolean"
+                    },
+                    "canReply": {
                       "type": "boolean"
                     },
                     "canWithdraw": {

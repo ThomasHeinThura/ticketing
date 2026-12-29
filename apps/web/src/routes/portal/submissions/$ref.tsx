@@ -243,6 +243,8 @@ function PortalSubmissionContent() {
         /** Attachment access for this viewer; absent: the requester only. */
         canViewAttachments?: boolean;
         canUpload?: boolean;
+        /** Server-decided: false on archived accepted work, which stays readable. */
+        canReply?: boolean;
         sla?: unknown;
         /** Server-decided eligibility for the P3 customer actions (absent: not offered). */
         isRequester?: boolean;
@@ -441,7 +443,8 @@ function PortalSubmissionContent() {
   ];
   const notFound = page.error instanceof HttpError && page.error.status === 404;
   const replyOpen =
-    requester && (state === "clarifying" || state === "accepted");
+    record?.canReply ??
+    (requester && (state === "clarifying" || state === "accepted"));
   useEffect(() => {
     if (!sentReplyId) return;
     // The reply box is still here: it keeps focus and says "Reply sent" itself.
@@ -831,16 +834,19 @@ function PortalSubmissionContent() {
                               ) : null}
                             </span>
                             {file.state === "pending" ? (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => finishUpload.mutate(file.id)}
-                                disabled={finishUpload.isPending}
-                              >
-                                {t("portal:intake.completeUpload", {
-                                  defaultValue: "Finish upload",
-                                })}
-                              </Button>
+                              // An accepted request that takes no reply takes no file either.
+                              state === "accepted" && !replyOpen ? null : (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => finishUpload.mutate(file.id)}
+                                  disabled={finishUpload.isPending}
+                                >
+                                  {t("portal:intake.completeUpload", {
+                                    defaultValue: "Finish upload",
+                                  })}
+                                </Button>
+                              )
                             ) : (
                               <div className="flex flex-wrap items-center gap-2">
                                 {file.state === "ready" &&

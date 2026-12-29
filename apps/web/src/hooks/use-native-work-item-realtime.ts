@@ -115,38 +115,77 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
   const [connection, setConnection] = useState<{
     connectionKey: string;
     status: WorkItemRealtimeStatus;
-  }>({ connectionKey: "", status: "connecting" });
+    /** When the server acknowledged each topic on the current socket. */
+    subscribedAt: ReadonlyMap<string, number>;
+  }>({ connectionKey: "", status: "connecting", subscribedAt: new Map() });
   const socketRef = useRef<WebSocket | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const retriesRef = useRef(0);
+  const userId = session?.user?.id;
   const topicKey = topics.join("\u0000");
-  const connectionKey = `${session?.user?.id ?? ""}\u0001${topicKey}`;
+  const connectionKey = `${userId ?? ""}\u0001${topicKey}`;
+  const hasSocket = Boolean(userId) && topics.length > 0;
+  // With no socket wanted, every topic change records "idle" again.
+  const idleKey = hasSocket ? "" : connectionKey;
+  const topicKeyRef = useRef(topicKey);
+  // Set by the live connection: brings its subscriptions in line with the latest topics.
+  const syncTopicsRef = useRef<(() => void) | null>(null);
   const status =
     connection.connectionKey === connectionKey
       ? connection.status
       : "connecting";
 
+  // Declared before the connection effect, which reads the topics from the ref.
   useEffect(() => {
-    if (!session?.user?.id || topics.length === 0) {
-      if (!session?.user?.id) {
+    topicKeyRef.current = topicKey;
+    syncTopicsRef.current?.();
+  }, [topicKey]);
+
+  useEffect(() => {
+    if (!userId || idleKey) {
+      if (!userId) {
         queryClient.removeQueries({ queryKey: ["my-work"] });
       }
-      setConnection({ connectionKey, status: "idle" });
+      setConnection({
+        connectionKey: idleKey,
+        status: "idle",
+        subscribedAt: new Map(),
+      });
       return;
     }
-    const selectedTopics = topicKey.split("\u0000");
     const coverage = topicCoverage(queryClient);
-    // The latest moment one of these topics had no open connection before this one.
-    const coverageEndedAt = Math.max(
-      0,
-      ...selectedTopics.map((topic) => coverage.endedAt.get(topic) ?? 0),
-    );
-    for (const topic of selectedTopics) {
+    const selectedTopics = new Set<string>();
+    const subscribedAt = new Map<string, number>();
+    // The latest moment one of these topics had no open connection before this one took it up.
+    let coverageEndedAt = 0;
+    function coverTopic(topic: string) {
+      selectedTopics.add(topic);
+      coverageEndedAt = Math.max(
+        coverageEndedAt,
+        coverage.endedAt.get(topic) ?? 0,
+      );
       coverage.open.set(topic, (coverage.open.get(topic) ?? 0) + 1);
     }
+    function uncoverTopic(topic: string) {
+      selectedTopics.delete(topic);
+      subscribedAt.delete(topic);
+      const remaining = (coverage.open.get(topic) ?? 1) - 1;
+      if (remaining > 0) {
+        coverage.open.set(topic, remaining);
+      } else {
+        coverage.open.delete(topic);
+        coverage.endedAt.set(topic, Date.now());
+      }
+    }
+    for (const topic of topicKeyRef.current.split("\u0000")) coverTopic(topic);
     const firstConnectPredicate = (query: Query) =>
       refreshOnFirstConnect(query, coverageEndedAt);
+    // The server refused a topic on this socket; its frame does not say which one.
+    let denied = false;
+    // Reads are checked once more when every topic is acknowledged: on the first socket, and
+    // after a topic is added to an open one.
+    let refreshOnAck = false;
     let hasOutage = false;
     // Set once a socket of this connection has closed: a later open (a reconnect) refreshes what
     // changed while disconnected; the first open refreshes only reads served from an old cache.
@@ -159,7 +198,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     let sessionCheckInFlight = false;
     // Disposal settles a pending check at once, so it clears its timer and retries nothing.
     const sessionCheckCancel = new AbortController();
-    const expectedUserId = session.user.id;
+    const expectedUserId = userId;
     let socket: WebSocket | null = null;
     let invalidationTimer: ReturnType<typeof setTimeout> | null = null;
     const invalidationDelay =
@@ -208,7 +247,74 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     }
 
     function setStatus(nextStatus: WorkItemRealtimeStatus) {
-      setConnection({ connectionKey, status: nextStatus });
+      setConnection({
+        connectionKey: `${userId}\u0001${topicKeyRef.current}`,
+        status: nextStatus,
+        subscribedAt: new Map(subscribedAt),
+      });
+    }
+
+    function sendTopics(
+      type: "subscribe" | "unsubscribe",
+      topicsToSend: Iterable<string>,
+    ) {
+      if (socket?.readyState !== WebSocket.OPEN) return;
+      for (const topic of topicsToSend) {
+        socket.send(JSON.stringify({ type, topic }));
+      }
+    }
+
+    // "available" only while every current topic is acknowledged on the open socket.
+    function settle() {
+      if (
+        denied ||
+        socket?.readyState !== WebSocket.OPEN ||
+        [...selectedTopics].some((topic) => !subscribedAt.has(topic))
+      ) {
+        setStatus(hasOutage ? "unavailable" : "connecting");
+        return;
+      }
+      retriesRef.current = 0;
+      sessionRefreshAttempted = false;
+      hasOutage = false;
+      setStatus("available");
+      // A read that mounted before the acknowledgement with a stale or invalidated cache is
+      // refreshed once; the page's fresh reads are not asked again.
+      if (refreshOnAck) {
+        refreshOnAck = false;
+        void queryClient.invalidateQueries({
+          queryKey: ["work-items"],
+          predicate: firstConnectPredicate,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ["my-work"],
+          predicate: firstConnectPredicate,
+        });
+      }
+    }
+
+    // Topics that change on an open or connecting socket are sent as frames: reconnecting would
+    // leave the carried-over topics uncovered and read their fresh data again.
+    function syncTopics() {
+      const next = new Set(topicKeyRef.current.split("\u0000"));
+      for (const topic of selectedTopics) {
+        if (next.has(topic)) continue;
+        uncoverTopic(topic);
+        sendTopics("unsubscribe", [topic]);
+      }
+      const added = [...next].filter((topic) => !selectedTopics.has(topic));
+      for (const topic of added) coverTopic(topic);
+      if (added.length > 0) refreshOnAck = true;
+      if (denied) {
+        // Ask for every topic again: one that is still refused says so again.
+        denied = false;
+        hasOutage = false;
+        subscribedAt.clear();
+        sendTopics("subscribe", selectedTopics);
+      } else {
+        sendTopics("subscribe", added);
+      }
+      settle();
     }
 
     function stopPing() {
@@ -366,7 +472,9 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       )
         return;
       const processedEventInvalidations = new Map<string, Set<string>>();
-      const unacknowledgedTopics = new Set(selectedTopics);
+      denied = false;
+      subscribedAt.clear();
+      refreshOnAck = !hasDisconnected;
       const nextSocket = new WebSocket(realtimeUrl());
       socket = nextSocket;
       socketRef.current = nextSocket;
@@ -376,9 +484,7 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       nextSocket.onopen = () => {
         if (isDisposed || socketRef.current !== nextSocket) return;
         opened = true;
-        for (const topic of selectedTopics) {
-          nextSocket.send(JSON.stringify({ type: "subscribe", topic }));
-        }
+        sendTopics("subscribe", selectedTopics);
         stopPing();
         pingTimerRef.current = setInterval(() => {
           if (nextSocket.readyState === WebSocket.OPEN) {
@@ -404,28 +510,14 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
           return;
         }
         if (frame.type === "subscribed") {
-          if (frame.topic) unacknowledgedTopics.delete(frame.topic);
-          if (unacknowledgedTopics.size === 0) {
-            retriesRef.current = 0;
-            sessionRefreshAttempted = false;
-            hasOutage = false;
-            setStatus("available");
-            // A read that mounted between the open and the acknowledgement with a stale or
-            // invalidated cache is refreshed once; the page's fresh reads are not asked again.
-            if (!hasDisconnected) {
-              void queryClient.invalidateQueries({
-                queryKey: ["work-items"],
-                predicate: firstConnectPredicate,
-              });
-              void queryClient.invalidateQueries({
-                queryKey: ["my-work"],
-                predicate: firstConnectPredicate,
-              });
-            }
+          if (frame.topic && selectedTopics.has(frame.topic)) {
+            subscribedAt.set(frame.topic, Date.now());
           }
+          settle();
           return;
         }
         if (frame.type === "subscription_denied") {
+          denied = true;
           hasOutage = true;
           setStatus("unavailable");
           // The server denies a topic the person cannot reach, for example a direct visit to an
@@ -472,6 +564,8 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
         stopPing();
         socketRef.current = null;
         if (isDisposed) return;
+        denied = false;
+        subscribedAt.clear();
         hasDisconnected = true;
         hasOutage = true;
         setStatus("unavailable");
@@ -518,23 +612,16 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     window.addEventListener("online", resumeAfterRecovery);
     window.addEventListener("focus", resumeAfterRecovery);
     document.addEventListener("visibilitychange", resumeWhenVisible);
+    syncTopicsRef.current = syncTopics;
     connect();
     return () => {
       isDisposed = true;
+      syncTopicsRef.current = null;
       sessionCheckCancel.abort();
       window.removeEventListener("online", resumeAfterRecovery);
       window.removeEventListener("focus", resumeAfterRecovery);
       document.removeEventListener("visibilitychange", resumeWhenVisible);
-      const disconnectedAt = Date.now();
-      for (const topic of selectedTopics) {
-        const remaining = (coverage.open.get(topic) ?? 1) - 1;
-        if (remaining > 0) {
-          coverage.open.set(topic, remaining);
-        } else {
-          coverage.open.delete(topic);
-          coverage.endedAt.set(topic, disconnectedAt);
-        }
-      }
+      for (const topic of selectedTopics) uncoverTopic(topic);
       stopPing();
       if (invalidationTimer) clearTimeout(invalidationTimer);
       invalidationTimer = null;
@@ -545,10 +632,11 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       if (socketRef.current === socket) socketRef.current = null;
       socket?.close();
     };
-  }, [connectionKey, session?.user?.id, topicKey, queryClient, topics.length]);
+  }, [userId, idleKey, queryClient]);
 
   return {
     status,
     isUnavailable: status === "unavailable",
+    subscribedAt: connection.subscribedAt,
   };
 }

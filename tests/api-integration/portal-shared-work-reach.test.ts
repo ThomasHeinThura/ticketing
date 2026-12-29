@@ -21,6 +21,12 @@ import {
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { requireRow } from "./helpers/fixtures";
+import {
+  backendPid,
+  openPostgresClient,
+  settlePromise,
+  waitForLockBlockedBy,
+} from "./helpers/postgres-lock-wait";
 
 type Customer = Awaited<ReturnType<typeof addCustomer>>;
 type CasePage = {
@@ -118,6 +124,16 @@ async function refsFor(tenant: Tenant, who: Customer) {
 async function detailStatus(tenant: Tenant, who: Customer, key: string) {
   return (await portalRequest(tenant, who, `/api/portal/requests/${key}`))
     .status;
+}
+
+async function submissionPage(tenant: Tenant, who: Customer, path: string) {
+  const response = await portalRequest(tenant, who, path);
+  return {
+    status: response.status,
+    canReply: (
+      (await response.json().catch(() => ({}))) as { canReply?: boolean }
+    ).canReply,
+  };
 }
 
 async function seed() {
@@ -758,7 +774,9 @@ describe("portal reach of shared work items", () => {
 
       const page = await portalRequest(s.contoso, s.alice, path);
       expect(page.status).toBe(200);
-      expect(await page.text()).toContain("REPLY-ON-ARCHIVED-WORK");
+      const body = await page.text();
+      expect(body).toContain("REPLY-ON-ARCHIVED-WORK");
+      expect(JSON.parse(body).canReply).toBe(false);
       const reply = await portalRequest(
         s.contoso,
         s.alice,
@@ -780,6 +798,94 @@ describe("portal reach of shared work items", () => {
         .delete(schema.submissionTable)
         .where(eq(schema.submissionTable.id, submission.id));
       expect(await canAnyCustomerReadWorkItem(db, item.id)).toBe(false);
+    },
+  );
+
+  it("offers a reply to the requester of a clarifying or live accepted request only", async () => {
+    const s = await seed();
+    const item = await workItem(s.contoso, "Live linked work", {
+      requesterId: s.alice.person.id,
+      customerVisibility: "organisation",
+    });
+    const submission = await submissionFor(s.contoso, s.alice, item.id);
+    const path = `/api/portal/submissions/SUB-${submission.number}`;
+    for (const [state, canReply] of [
+      ["new", false],
+      ["clarifying", true],
+      ["accepted", true],
+    ] as const) {
+      await db
+        .update(schema.submissionTable)
+        .set({ state })
+        .where(eq(schema.submissionTable.id, submission.id));
+      expect(await submissionPage(s.contoso, s.alice, path), state).toEqual({
+        status: 200,
+        canReply,
+      });
+    }
+    expect(await submissionPage(s.contoso, s.bob, path)).toEqual({
+      status: 200,
+      canReply: false,
+    });
+    const reply = await portalRequest(s.contoso, s.alice, `${path}/messages`, {
+      method: "POST",
+      body: { body: "Customer answer" },
+    });
+    expect(reply.status, await reply.clone().text()).toBe(200);
+  });
+
+  // The change commits after the reply passed its access check, while it waits for the row.
+  it.each([
+    ["work_item", "archived_at", 409, { status: 200, canReply: false }],
+    ["work_item", "deleted_at", 404, { status: 200, canReply: false }],
+    ["project", "archived_at", 409, { status: 200, canReply: false }],
+    ["project", "deleted_at", 404, { status: 404, canReply: undefined }],
+  ] as const)(
+    "answers a reply racing a %s %s change with %i",
+    async (table, column, status, after) => {
+      const s = await seed();
+      const item = await workItem(s.contoso, "Linked work", {
+        requesterId: s.alice.person.id,
+        customerVisibility: "private",
+      });
+      const submission = await submissionFor(s.contoso, s.alice, item.id);
+      await db
+        .update(schema.submissionTable)
+        .set({ state: "accepted" })
+        .where(eq(schema.submissionTable.id, submission.id));
+      const path = `/api/portal/submissions/SUB-${submission.number}`;
+      const send = () =>
+        portalRequest(s.contoso, s.alice, `${path}/messages`, {
+          method: "POST",
+          body: { body: "Customer answer" },
+        });
+
+      const holder = await openPostgresClient();
+      try {
+        await holder.query("BEGIN");
+        await holder.query(
+          `UPDATE ${table} SET ${column} = now() WHERE id = $1`,
+          [table === "work_item" ? item.id : s.contoso.project.id],
+        );
+        const pending = settlePromise(send());
+        await waitForLockBlockedBy(await backendPid(holder));
+        await holder.query("COMMIT");
+        const raced = await pending;
+        if (raced.status !== "fulfilled") throw raced.reason;
+        expect(raced.value.status).toBe(status);
+      } finally {
+        await holder.query("ROLLBACK").catch(() => {});
+        await holder.end();
+      }
+
+      expect((await send()).status).toBe(status);
+      expect(await submissionPage(s.contoso, s.alice, path)).toEqual(after);
+      expect(
+        await db
+          .select({ id: schema.commentTable.id })
+          .from(schema.commentTable)
+          .where(eq(schema.commentTable.workItemId, item.id)),
+      ).toEqual([]);
     },
   );
 

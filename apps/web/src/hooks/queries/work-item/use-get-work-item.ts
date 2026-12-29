@@ -29,13 +29,30 @@ export const workItemDetailQueryKey = (key: string | undefined) =>
  */
 const lastClosedByClient = new WeakMap<QueryClient, Map<string, number>>();
 
-function lastClosed(queryClient: QueryClient) {
-  let closed = lastClosedByClient.get(queryClient);
-  if (!closed) {
-    closed = new Map();
-    lastClosedByClient.set(queryClient, closed);
+/**
+ * When the latest successful read of each item was started, per query client. A read still in
+ * flight when a topic is acknowledged may have been answered before the server registered it, so
+ * the start counts, not `dataUpdatedAt`.
+ */
+const readStartedByClient = new WeakMap<QueryClient, Map<string, number>>();
+
+function timesFor(
+  byClient: WeakMap<QueryClient, Map<string, number>>,
+  queryClient: QueryClient,
+) {
+  let times = byClient.get(queryClient);
+  if (!times) {
+    times = new Map();
+    byClient.set(queryClient, times);
   }
-  return closed;
+  return times;
+}
+
+async function readWorkItem(queryClient: QueryClient, key: string) {
+  const startedAt = Date.now();
+  const item = await getWorkItem(key);
+  timesFor(readStartedByClient, queryClient).set(key, startedAt);
+  return item;
 }
 
 function isReusable(updatedAt: number, closedAt: number) {
@@ -79,7 +96,7 @@ function isReusableRefusal(
 export function prefetchWorkItemDetail(queryClient: QueryClient, key: string) {
   void queryClient.prefetchQuery({
     queryKey: workItemDetailQueryKey(key),
-    queryFn: () => getWorkItem(key),
+    queryFn: () => readWorkItem(queryClient, key),
     staleTime: WORK_ITEM_READ_REUSE_MS,
   });
 }
@@ -89,15 +106,19 @@ function useGetWorkItem({ key }: { key: string | undefined }) {
   const projectId = queryClient.getQueryData<WorkItemDetailRow>(
     workItemDetailQueryKey(key),
   )?.projectId;
-  const { status: realtimeStatus } = useNativeWorkItemRealtime(
+  const { status: realtimeStatus, subscribedAt } = useNativeWorkItemRealtime(
     key
       ? [`work_item:${key}`, ...(projectId ? [`project:${projectId}`] : [])]
       : [],
   );
-  const closedAt = () => (key ? (lastClosed(queryClient).get(key) ?? 0) : 0);
+  // A project hint (customer access) sent before this topic was registered is lost, so a read
+  // started before the acknowledgement is repeated by one tick of the fallback poll.
+  const projectSubscribedAt = subscribedAt?.get(`project:${projectId}`) ?? 0;
+  const closedAt = () =>
+    key ? (timesFor(lastClosedByClient, queryClient).get(key) ?? 0) : 0;
   const query = useQuery({
     queryKey: workItemDetailQueryKey(key),
-    queryFn: () => getWorkItem(key as string),
+    queryFn: () => readWorkItem(queryClient, key as string),
     enabled: !!key,
     // The detail page and side pane re-read the item on mount (the app default is not to), so
     // opening an item never shows a cached copy that changed while no screen watched it. A read
@@ -109,13 +130,22 @@ function useGetWorkItem({ key }: { key: string | undefined }) {
         ? "always"
         : false,
     retryOnMount: (current) => !isReusableRefusal(current.state, closedAt()),
-    refetchInterval: realtimeStatus === "available" ? false : 30_000,
+    refetchInterval:
+      realtimeStatus !== "available"
+        ? 30_000
+        : projectSubscribedAt
+          ? () =>
+              (timesFor(readStartedByClient, queryClient).get(key as string) ??
+                0) < projectSubscribedAt
+                ? 30_000
+                : false
+          : false,
     refetchIntervalInBackground: false,
   });
   useEffect(() => {
     if (!key) return;
     return () => {
-      lastClosed(queryClient).set(key, Date.now());
+      timesFor(lastClosedByClient, queryClient).set(key, Date.now());
     };
   }, [key, queryClient]);
   return {
