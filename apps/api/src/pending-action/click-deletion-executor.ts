@@ -392,7 +392,7 @@ export async function approveClickDeletion<Result>(
       // Original API-key ceiling and current human session must independently permit every stored target.
       const originalAccess = await evaluateActionRequiredAccess(tx, row, {
         existingPendingAction: true,
-        lockRecordsHierarchy: true,
+        lockImportHierarchy: true,
       });
       const sessionAccess = await evaluateActionRequiredAccess(
         tx,
@@ -401,7 +401,7 @@ export async function approveClickDeletion<Result>(
           credentialType: "session",
           credentialId: session.id,
         },
-        { lockRecordsHierarchy: true },
+        { lockImportHierarchy: true },
       );
       const refused = !originalAccess.allowed
         ? originalAccess

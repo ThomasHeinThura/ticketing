@@ -68,6 +68,17 @@ export async function assertProjectStillLive(
 }
 
 /**
+ * For a writer that locks the project before the item (`project FOR SHARE` -> `work_item`, the
+ * order imports and moves use; the reverse deadlocks): the item moved between the unlocked project
+ * read and its row lock, so the wrong project is held.
+ */
+export function workItemProjectChanged() {
+  return new HTTPException(409, {
+    message: "The work item's project changed concurrently; reload and retry",
+  });
+}
+
+/**
  * The WHERE-clause form of the same project-freeze invariant, for a conditional
  * `UPDATE ... WHERE` that folds it in alongside a version/CAS check rather than a separate
  * `SELECT` -- `update-work-item.ts`/`set-work-item-parent.ts`/`detach-work-item-parent.ts`'s

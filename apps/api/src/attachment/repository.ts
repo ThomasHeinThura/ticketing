@@ -40,6 +40,7 @@ import {
 } from "../database/schema";
 import { getActiveStaffPerson } from "../instance/users/repository";
 import { dbClockUtc } from "../utils/db-time";
+import { lockWorkItemProjectsShare } from "../work-item/repository";
 
 export async function getAttachmentSettings(executor: Executor) {
   return await executor
@@ -1440,6 +1441,8 @@ export async function lockAttachmentRestoreParent(
   if (!candidate || !itemId || candidate.attachment.submissionId)
     return undefined;
 
+  // Project before item: an import holds the project lock while it locks linked items.
+  const projectIds = await lockWorkItemProjectsShare(executor, [itemId]);
   const [item] = await executor
     .select()
     .from(workItemTable)
@@ -1450,7 +1453,8 @@ export async function lockAttachmentRestoreParent(
     !item ||
     item.deletedAt !== null ||
     item.archivedAt !== null ||
-    item.workspaceId !== candidate.attachment.workspaceId
+    item.workspaceId !== candidate.attachment.workspaceId ||
+    !projectIds.has(item.projectId)
   )
     return undefined;
 

@@ -15,6 +15,8 @@ import { replaceWorkItemLabels } from "./labels-repository";
 import { publishWorkItemHint, recordWorkItemEvent } from "./native-event";
 
 type Item = typeof workItemTable.$inferSelect;
+/** Audit appends a bulk writer runs after its row locks: the audit-chain lock is global. */
+export type DeferredAudits = Array<() => Promise<unknown>>;
 export async function recordInitialWorkItemFields(
   tx: Transaction,
   item: Item,
@@ -23,7 +25,13 @@ export async function recordInitialWorkItemFields(
   actorType: ActivityActorType,
   /** `import`: the events are history, not triggers (automation and webhook consumers skip them). */
   eventSource?: "import",
+  deferAudit?: DeferredAudits,
 ) {
+  const audit = async (entry: Parameters<typeof appendAuditLog>[1]) => {
+    const append = () => appendAuditLog(tx, entry);
+    if (deferAudit) deferAudit.push(append);
+    else await append();
+  };
   const sourcePayload = eventSource ? { source: eventSource } : {};
   const common = {
     workItemId: item.id,
@@ -102,7 +110,7 @@ export async function recordInitialWorkItemFields(
       : []),
   ];
   if (auditedFields.length)
-    await appendAuditLog(tx, {
+    await audit({
       actorId,
       actorType,
       workspaceId: item.workspaceId,
@@ -123,7 +131,7 @@ export async function recordInitialWorkItemFields(
         newValue: fields.assigneeId,
       },
     ]);
-    await appendAuditLog(tx, {
+    await audit({
       actorId,
       actorType,
       workspaceId: item.workspaceId,

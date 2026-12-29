@@ -593,7 +593,7 @@ export async function lockReminderWorkItem(
 }
 
 /**
- * Holds the item's project with `FOR SHARE` after the item lock: the item lock does not
+ * Holds the item's project with `FOR SHARE`, taken before the item lock: the item lock does not
  * serialise a concurrent project archive or delete, so this waits for it and rechecks.
  */
 export async function lockLiveReminderProject(

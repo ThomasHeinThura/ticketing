@@ -40,19 +40,15 @@ export type InitialWorkItemFields = {
   priority?: "low" | "medium" | "high" | "urgent";
 };
 
-/** Read live configuration under row locks; caller supplies a serializable transaction. */
-export async function prepareWorkItemCreation(
+/**
+ * Label family -> workspace -> project (exclusive: the number counter), before any work_item lock.
+ * Catalogue writers lock the label family before project/item rows.
+ */
+export async function lockCreationScope(
   tx: Transaction,
-  input: InitialWorkItemFields & {
-    projectId: string;
-    workspaceId: string;
-    typeId: string;
-    authorization?: CreateAuthorization;
-  },
+  input: { workspaceId: string; projectId: string; labels: boolean },
 ) {
-  // Catalogue writers lock this family before project/item rows.
-  if (input.labelIds !== undefined)
-    await lockWorkspaceLabelNames(tx, input.workspaceId, []);
+  if (input.labels) await lockWorkspaceLabelNames(tx, input.workspaceId, []);
   const [workspace] = await tx
     .select()
     .from(schema.workspaceTable)
@@ -70,6 +66,43 @@ export async function prepareWorkItemCreation(
       ),
     )
     .for("update");
+  return { workspace, project };
+}
+
+/** Read live configuration under row locks; caller supplies a serializable transaction. */
+export async function prepareWorkItemCreation(
+  tx: Transaction,
+  input: InitialWorkItemFields & {
+    projectId: string;
+    workspaceId: string;
+    typeId: string;
+    authorization?: CreateAuthorization;
+  },
+) {
+  // Credential before configuration: approvals and account revocation lock the key before the
+  // project, so the key must not be locked while this transaction holds the project.
+  const apiKeyId = input.authorization?.apiKey?.id;
+  const [key] = apiKeyId
+    ? await tx
+        .select()
+        .from(schema.apikeyTable)
+        .where(
+          and(
+            eq(schema.apikeyTable.id, apiKeyId),
+            eq(schema.apikeyTable.enabled, true),
+            or(
+              isNull(schema.apikeyTable.expiresAt),
+              gt(schema.apikeyTable.expiresAt, dbNowUtc()),
+            ),
+          ),
+        )
+        .for("share")
+    : [];
+  const { workspace, project } = await lockCreationScope(tx, {
+    workspaceId: input.workspaceId,
+    projectId: input.projectId,
+    labels: input.labelIds !== undefined,
+  });
   if (!workspace || !project)
     throw new HTTPException(404, { message: "Project not found" });
   const needsAuthority =
@@ -91,20 +124,6 @@ export async function prepareWorkItemCreation(
       credential: auth.impersonatedBy ? "impersonation" : "session",
     };
     if (auth.apiKey) {
-      const [key] = await tx
-        .select()
-        .from(schema.apikeyTable)
-        .where(
-          and(
-            eq(schema.apikeyTable.id, auth.apiKey.id),
-            eq(schema.apikeyTable.enabled, true),
-            or(
-              isNull(schema.apikeyTable.expiresAt),
-              gt(schema.apikeyTable.expiresAt, dbNowUtc()),
-            ),
-          ),
-        )
-        .for("share");
       if (
         !key ||
         (key.referenceId !== auth.userId && key.userId !== auth.userId)

@@ -215,12 +215,11 @@ async function executeApprovedChunk(
   await requireImportInstanceAdmin(tx, actor, row.routeKey);
   // Re-entrant under approveClickDeletion (evaluateImportChunkAccess already holds it before
   // project FOR SHARE and step-up audit); kept here if executeApprovedChunk is called directly.
-  if (binding.operation === "records")
-    await lockProjectHierarchy(
-      tx,
-      WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
-      run.projectId,
-    );
+  await lockProjectHierarchy(
+    tx,
+    WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+    run.projectId,
+  );
   await requireImportProjectCapability(
     tx,
     actor,

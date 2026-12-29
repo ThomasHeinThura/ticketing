@@ -20,6 +20,7 @@ import {
   assertProjectStillLive,
   assertWorkItemStillLive,
   projectNotDeletedClause,
+  workItemProjectChanged,
 } from "../assert-work-item-live";
 import type { BulkItemDecision } from "../bulk-reach";
 import { assertCustomerShareable } from "../customer-visibility";
@@ -29,6 +30,7 @@ import {
 } from "../labels-repository";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
 import { runWithParentWriteDeadlockRetry } from "../parent-write-deadlock-retry";
+import { findWorkItemProjectIdByKey } from "../repository";
 import {
   workItemDatePairIsInvalid,
   workItemDatePairValidationMessage,
@@ -140,6 +142,14 @@ async function updateBulkFields(
       db.transaction(async (tx) => {
         if (op.operation === "add_label" || op.operation === "remove_label")
           await lockWorkspaceLabelNames(tx, workspaceId, []);
+        const projectId = await findWorkItemProjectIdByKey(
+          tx,
+          key,
+          workspaceId,
+        );
+        if (!projectId)
+          throw new HTTPException(404, { message: "Work item not found" });
+        await assertProjectStillLive(tx, projectId);
         const [locked] = await tx
           .select()
           .from(workItemTable)
@@ -154,7 +164,7 @@ async function updateBulkFields(
           .for("update");
 
         assertWorkItemStillLive(locked);
-        await assertProjectStillLive(tx, locked.projectId);
+        if (locked.projectId !== projectId) throw workItemProjectChanged();
         // CP-16: a new share is checked per item; unsharing is never refused.
         if (
           op.operation === "set_customer_visibility" &&

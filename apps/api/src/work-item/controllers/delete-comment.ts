@@ -9,6 +9,7 @@ import { fenceLegalHolds } from "../../scheduler/soft-delete-purge.repository";
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../assert-work-item-live";
 import {
   commentAccess,
@@ -16,6 +17,7 @@ import {
   resolveCommentAuthors,
 } from "../comment-access";
 import { purgeDeletedCommentText } from "../comment-purge.repository";
+import { lockWorkItemProjectsShare } from "../repository";
 
 /** Executor-only CA-18 tombstone, inside the locked and freshly authorized pending-action transaction.
  * Retains the row/history and existing user-ID deletedBy convention; repeated execution is write-free.
@@ -43,6 +45,8 @@ export async function deleteCommentInTransaction(
     throw new HTTPException(404, { message: "Comment not found" });
   }
 
+  // Project before item; liveness is still judged after authorization and the tombstone return.
+  const projectIds = await lockWorkItemProjectsShare(tx, [locked.workItemId]);
   const [workItem] = await tx
     .select({
       id: workItemTable.id,
@@ -59,6 +63,7 @@ export async function deleteCommentInTransaction(
     )
     .for("share");
   if (!workItem) throw new HTTPException(404, { message: "Comment not found" });
+  if (!projectIds.has(workItem.projectId)) throw workItemProjectChanged();
   const caller = await loadCommentCaller(
     tx,
     { userId: actorId, apiKey, impersonated },

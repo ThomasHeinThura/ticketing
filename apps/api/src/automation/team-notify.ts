@@ -1,6 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import type { JsonValue } from "@taskdesk/domain";
 import { and, eq } from "drizzle-orm";
+import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
 import db from "../database";
 import { teamTable, workItemTable } from "../database/schema";
@@ -12,7 +13,9 @@ import { recordWorkItemActivity } from "../work-item/activity";
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../work-item/assert-work-item-live";
+import { findWorkItemProjectIdById } from "../work-item/repository";
 import type { AutomationAction } from "./actions";
 import type { ActionContext } from "./actions-executor";
 import type { LoadedWorkItem } from "./facts";
@@ -59,6 +62,11 @@ export async function notifyTeam(
     },
     () =>
       db.transaction(async (tx) => {
+        // Project before item: an import holds the project lock while it locks linked items.
+        const projectId = await findWorkItemProjectIdById(tx, item.id);
+        if (!projectId)
+          throw new HTTPException(404, { message: "Work item not found" });
+        await assertProjectStillLive(tx, projectId);
         const [locked] = await tx
           .select({
             id: workItemTable.id,
@@ -72,7 +80,7 @@ export async function notifyTeam(
           .where(eq(workItemTable.id, item.id))
           .for("update");
         assertWorkItemStillLive(locked);
-        await assertProjectStillLive(tx, locked.projectId);
+        if (locked.projectId !== projectId) throw workItemProjectChanged();
         if (locked.workspaceId !== ctx.automation.workspaceId)
           return failure("reference_unavailable");
 

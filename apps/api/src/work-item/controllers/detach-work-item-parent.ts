@@ -12,9 +12,11 @@ import {
   assertProjectStillLive,
   assertWorkItemStillLive,
   projectNotDeletedClause,
+  workItemProjectChanged,
 } from "../assert-work-item-live";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
 import { runWithParentWriteDeadlockRetry } from "../parent-write-deadlock-retry";
+import { findWorkItemProjectIdByKey } from "../repository";
 import { WorkItemVersionConflictError } from "./update-work-item";
 
 /**
@@ -50,6 +52,14 @@ export async function detachWorkItemParent(
   const { updated, oldParentId, changed, realtimeEvent } =
     await runWithParentWriteDeadlockRetry(() =>
       db.transaction(async (tx) => {
+        const projectId = await findWorkItemProjectIdByKey(
+          tx,
+          key,
+          workspaceId,
+        );
+        if (!projectId)
+          throw new HTTPException(404, { message: "Work item not found" });
+        await assertProjectStillLive(tx, projectId);
         const [item] = await tx
           .select()
           .from(workItemTable)
@@ -67,10 +77,10 @@ export async function detachWorkItemParent(
         // reach-check and this transaction's own `FOR UPDATE` re-read would otherwise let
         // this detach still succeed against a since-deleted/archived item.
         assertWorkItemStillLive(item);
-        await assertProjectStillLive(tx, item.projectId);
         if (assertedVersion !== undefined && item.version !== assertedVersion) {
           throw new WorkItemVersionConflictError(assertedVersion, item.version);
         }
+        if (item.projectId !== projectId) throw workItemProjectChanged();
 
         if (item.parentId === null) {
           return { updated: item, oldParentId: null, changed: false };

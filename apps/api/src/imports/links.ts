@@ -10,6 +10,7 @@ import { lockInstanceAdminSerialization } from "../instance/users/repository";
 import { z } from "../openapi";
 import { lockPendingActionLifecycle } from "../pending-action/lifecycle-invalidation";
 import { isUniqueViolation } from "../utils/is-unique-violation";
+import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../work-item/hierarchy-lock";
 import {
   importActor,
   importOrigin,
@@ -26,6 +27,7 @@ import {
   type ImportApprovalRequest,
   reportImportAuditWriteFailure,
 } from "./service";
+import { lockProjectHierarchy } from "./writer/relations.repository";
 
 const RUN = schema.importRunTable;
 const CHUNK = schema.importChunkTable;
@@ -71,6 +73,13 @@ export async function lockRun(
   ).limit(1);
   if (!run) throw new HTTPException(404, { message: "Import run not found" });
   if (run.projectId) {
+    // Link writes lock several work items: serialize them with move/delete (hierarchy first).
+    if (lock === "update")
+      await lockProjectHierarchy(
+        tx,
+        WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+        run.projectId,
+      );
     await requireImportProjectCapability(
       tx,
       actor,
@@ -408,12 +417,13 @@ export async function createImportLinks(
   try {
     const result = await db.transaction(async (tx) => {
       await lockInstanceAdminSerialization(tx);
+      // Lifecycle before the key lock inside the admin check: revocation takes them in that order.
+      if (entries.length > 50) await lockPendingActionLifecycle(tx);
       await requireImportInstanceAdmin(
         tx,
         actor,
         "POST /api/imports/{id}/links",
       );
-      if (entries.length > 50) await lockPendingActionLifecycle(tx);
       const origin = await importOrigin(tx, actor);
       const run = await lockRun(tx, actor, runId, "work_item:create", "update");
       assertRetainedChunkRun(run);

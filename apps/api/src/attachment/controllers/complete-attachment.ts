@@ -23,7 +23,9 @@ import { recordWorkItemActivity } from "../../work-item/activity";
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../../work-item/assert-work-item-live";
+import { findWorkItemProjectIdById } from "../../work-item/repository";
 import { magicBytesMatchDeclaredMime } from "../magic-bytes";
 import {
   deletePendingWorkItemAttachment,
@@ -55,6 +57,11 @@ async function lockLiveWorkItem(
   tx: Executor,
   input: { workItemId: string; workspaceId: string },
 ) {
+  // Project before item: an import holds the project lock while it locks linked items.
+  const projectId = await findWorkItemProjectIdById(tx, input.workItemId);
+  if (!projectId)
+    throw new HTTPException(404, { message: "Work item not found" });
+  await assertProjectStillLive(tx, projectId);
   const [locked] = await tx
     .select({
       projectId: workItemTable.projectId,
@@ -70,7 +77,7 @@ async function lockLiveWorkItem(
     )
     .for("share");
   assertWorkItemStillLive(locked);
-  await assertProjectStillLive(tx, locked.projectId);
+  if (locked.projectId !== projectId) throw workItemProjectChanged();
 }
 
 async function deleteRejectedPendingAttachmentRow(input: {
@@ -269,7 +276,7 @@ export async function completeAttachment(input: CompleteAttachmentInput) {
 
     const updatedRows = await db.transaction(async (tx) => {
       // Issue #493: liveness re-check in the transaction that writes `ready`. Lock order:
-      // work_item -> project -> attachment -> quota advisory (last) -> activity.
+      // project -> work_item -> attachment -> quota advisory (last) -> activity.
       await lockLiveWorkItem(tx, { workItemId, workspaceId });
 
       // L5: `WHERE state = 'pending'` makes exactly one concurrent `complete` the winner.
@@ -288,9 +295,9 @@ export async function completeAttachment(input: CompleteAttachmentInput) {
         excludeAttachmentId: attachmentId,
       });
 
-      // PTM-06: the intent is consumed atomically with `ready`. Order: work_item SHARE ->
-      // project -> attachment -> quota advisory -> gc row -> activity. A missing intent rolls
-      // the ready update back (the bytes may already be gone).
+      // PTM-06: the intent is consumed atomically with `ready`. Order: project SHARE ->
+      // work_item SHARE -> attachment -> quota advisory -> gc row -> activity. A missing
+      // intent rolls the ready update back (the bytes may already be gone).
       if (
         !(await consumeCompletionIntent(tx, {
           objectKey: finalObjectKey,

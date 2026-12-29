@@ -298,7 +298,7 @@ describe("API integration: work item due-date reminders (#1294)", () => {
     expect(await notifications(id)).toHaveLength(0);
   });
 
-  it("sends nothing when the project is archived while the send waits for the item lock", async () => {
+  it("sends nothing when the project is archived while the send waits for the project lock", async () => {
     const { item, project } = await setup();
     const id = await item("Archived in flight");
     const [selected] = await listWorkItemsNeedingReminder(
@@ -309,11 +309,11 @@ describe("API integration: work item due-date reminders (#1294)", () => {
     expect(selected?.id).toBe(id);
     let sending: Promise<void> | undefined;
     await db.transaction(async (tx) => {
-      // Hold the item lock so the send blocks, then archive the project before releasing it.
+      // Lock the project as `archive-project.ts` does so the send blocks, then archive it.
       await tx
-        .select({ id: schema.workItemTable.id })
-        .from(schema.workItemTable)
-        .where(eq(schema.workItemTable.id, id))
+        .select({ id: schema.projectTable.id })
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.id, project.id))
         .for("update");
       if (selected)
         sending = processWorkItemReminder(selected, "overdue", new Date());

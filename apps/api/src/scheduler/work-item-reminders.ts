@@ -53,11 +53,13 @@ export async function processWorkItemReminder(
   await db.transaction(async (tx) => {
     const timeZone =
       reminderType === "overdue" ? await shareInstanceTimezone(tx) : "UTC";
+    // Project before item: an import holds the project lock while it locks linked items.
+    if (!(await lockLiveReminderProject(item.projectId, tx))) return;
     const locked = await lockReminderWorkItem(item.id, tx);
     if (!locked || !workItemReminderStillApplies(locked, item)) return;
     if (reminderType === "overdue" && !isPastDue(dueDate, now, timeZone))
       return;
-    if (!(await lockLiveReminderProject(locked.projectId, tx))) return;
+    if (locked.projectId !== item.projectId) return;
     if (!(await insertWorkItemReminderSent(item.id, reminderType, tx))) return;
     const comparison =
       reminderType === "overdue"

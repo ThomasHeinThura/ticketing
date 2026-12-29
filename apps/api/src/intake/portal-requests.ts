@@ -13,6 +13,7 @@ import { dbNowUtc } from "../utils/db-time";
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../work-item/assert-work-item-live";
 import { resolveCommentAuthors } from "../work-item/comment-access";
 import { findWorkItemMentionContext } from "../work-item/mention-access";
@@ -20,6 +21,7 @@ import {
   publishWorkItemHint,
   recordWorkItemEvent,
 } from "../work-item/native-event";
+import { lockWorkItemProjectsShare } from "../work-item/repository";
 import {
   recordReopenRequested,
   requestCustomerReopen,
@@ -288,6 +290,8 @@ export async function replyToPortalRequest(input: {
   body: string;
 }) {
   const result = await db.transaction(async (tx) => {
+    // Project before item; the requester check still precedes the project judgement.
+    const projectIds = await lockWorkItemProjectsShare(tx, [input.workItemId]);
     const [locked] = await tx
       .select({
         key: schema.workItemTable.key,
@@ -309,6 +313,7 @@ export async function replyToPortalRequest(input: {
     // The requester may have changed since the reach check; the lock makes this final.
     if (locked.requesterId !== input.personId || locked.key !== input.ref)
       notFound();
+    if (!projectIds.has(locked.projectId)) throw workItemProjectChanged();
     await assertProjectStillLive(tx, locked.projectId);
     const context = await findWorkItemMentionContext(tx, input.workItemId);
     if (!context || !context.organisationId) notFound();

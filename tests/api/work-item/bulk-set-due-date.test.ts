@@ -39,6 +39,9 @@ vi.mock("../../../apps/api/src/work-item/assert-work-item-live", () => ({
   }),
   projectNotDeletedClause: undefined,
 }));
+vi.mock("../../../apps/api/src/work-item/repository", () => ({
+  findWorkItemProjectIdByKey: vi.fn(async () => "project-1"),
+}));
 vi.mock("../../../apps/api/src/work-item/customer-visibility", () => ({
   assertCustomerShareable: vi.fn(),
 }));

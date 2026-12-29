@@ -14,6 +14,7 @@ import {
   assertProjectStillLive,
   assertWorkItemStillLive,
   projectNotDeletedClause,
+  workItemProjectChanged,
 } from "../assert-work-item-live";
 import { ancestorChain, descendantDepth } from "../hierarchy";
 import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../hierarchy-lock";
@@ -110,6 +111,7 @@ export async function setWorkItemParent(
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(${WORK_ITEM_HIERARCHY_LOCK_NAMESPACE}, hashtext(${pre.projectId}))`,
       );
+      await assertProjectStillLive(tx, pre.projectId);
 
       const [item] = await tx
         .select()
@@ -129,10 +131,10 @@ export async function setWorkItemParent(
       // transaction still succeed against a since-deleted item -- belt-and-suspenders,
       // matching #481's own guard on the parent lookup just below.
       assertWorkItemStillLive(item);
-      await assertProjectStillLive(tx, item.projectId);
       if (assertedVersion !== undefined && item.version !== assertedVersion) {
         throw new WorkItemVersionConflictError(assertedVersion, item.version);
       }
+      if (item.projectId !== pre.projectId) throw workItemProjectChanged();
 
       const [parent] = await tx
         .select()

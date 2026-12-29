@@ -24,6 +24,7 @@ import {
 } from "../scheduler/position-rebalance";
 import { assertProjectStillLive } from "../work-item/assert-work-item-live";
 import { publishRankHint } from "../work-item/native-event";
+import { lockProjectShareForTransition } from "../work-item/repository";
 import { loadPortalViewer, type PortalViewer } from "./repository";
 
 const {
@@ -513,6 +514,8 @@ export async function rankPortalBacklog(
       projectId: targetAnchor.projectId,
       stateId: targetAnchor.stateId,
     };
+    // Project before the partition and item locks; liveness is judged by the reads below.
+    await lockProjectShareForTransition(tx, partition.projectId);
     await lockRankPartition(tx, partition);
     const target = await findReachableBacklogItem(tx, viewer, targetAnchor.id);
     if (

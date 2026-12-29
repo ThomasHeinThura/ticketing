@@ -9,7 +9,9 @@ import {
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../assert-work-item-live";
+import { findWorkItemProjectIdByKey } from "../repository";
 
 // #23's fourth slice: `POST`/`DELETE /api/work-items/{key}/watch` (`work_item:read` --
 // deliberate, `work-items.md` § Permissions: "WI-28 already lets anyone with read access
@@ -42,8 +44,6 @@ export type WorkItemWatchState = {
   watching: boolean;
 };
 
-type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
-
 /**
  * Issue #493: this used to be a plain, unlocked `findFirst` checking only `deletedAt`, not
  * `archivedAt` -- and, being unlocked, it could not have closed the reach-check-to-write
@@ -52,14 +52,18 @@ type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
  * Now takes `tx` and locks the row with `.for("share")` (read-only from this route's own
  * point of view -- nothing here writes to `work_item` itself), so the caller must run this
  * INSIDE the same transaction that goes on to write the `watcher` row, and a concurrent
- * soft-delete blocks on the lock until that transaction finishes.
+ * soft-delete blocks on the lock until that transaction finishes. The project is locked first.
  */
 async function resolveCallerPersonAndItem(
-  tx: DbOrTx,
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   key: string,
   workspaceId: string,
   userId: string,
 ) {
+  const projectId = await findWorkItemProjectIdByKey(tx, key, workspaceId);
+  if (!projectId)
+    throw new HTTPException(404, { message: "Work item not found" });
+  await assertProjectStillLive(tx, projectId);
   const [item] = await tx
     .select()
     .from(workItemTable)
@@ -69,7 +73,7 @@ async function resolveCallerPersonAndItem(
     throw new HTTPException(404, { message: "Work item not found" });
   }
   assertWorkItemStillLive(item);
-  await assertProjectStillLive(tx, item.projectId);
+  if (item.projectId !== projectId) throw workItemProjectChanged();
 
   const person = await tx.query.personTable.findFirst({
     where: eq(personTable.userId, userId),

@@ -16,7 +16,9 @@ import { createPortalAttachmentUploadUrl } from "../../storage/portal-servable";
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../../work-item/assert-work-item-live";
+import { lockWorkItemProjectsShare } from "../../work-item/repository";
 import { isMimeTypeAllowedForExtension } from "../magic-bytes";
 import {
   countSubmissionAttachments,
@@ -191,6 +193,8 @@ export async function presignSubmissionAttachment(input: {
     if (acceptedParent) {
       // The converted item must still be live, in the request's workspace (the completion step
       // checks the same workspace), and under its per-item file limit.
+      // Project before item; liveness is still judged after the requester check.
+      const projectIds = await lockWorkItemProjectsShare(tx, [acceptedParent]);
       const [item] = await lockAttachmentWorkItem(tx, {
         workItemId: acceptedParent,
         workspaceId: input.workspaceId,
@@ -200,6 +204,7 @@ export async function presignSubmissionAttachment(input: {
       // the share lock orders this check against that change.
       if (item.requesterId !== input.requesterId)
         throw new HTTPException(404, { message: "Submission not found" });
+      if (!projectIds.has(item.projectId)) throw workItemProjectChanged();
       await assertProjectStillLive(tx, item.projectId);
       await assertOrganisationStorageQuota(tx, {
         workspaceId: input.workspaceId,

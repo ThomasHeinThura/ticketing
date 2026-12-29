@@ -12,6 +12,7 @@ import {
   recordWorkItemActivity,
   resolveVisibility,
 } from "../work-item/activity";
+import type { DeferredAudits } from "../work-item/create-initial-fields";
 import { replaceWorkItemLabels } from "../work-item/labels-repository";
 import {
   publishWorkItemHint,
@@ -48,6 +49,8 @@ export async function updateImportedWorkItemInTransaction(
     apiKeyId: string | null;
     origin?: "mcp";
     item: ImportItem;
+    /** Collects the audit append so the caller runs it once it holds all its row locks. */
+    deferAudit?: DeferredAudits;
   },
 ): Promise<ImportUpdateResult> {
   const [locked] = await tx
@@ -196,8 +199,17 @@ export async function updateImportedWorkItemInTransaction(
         },
       })
     : undefined;
-  const auditFailed = activityRows.length
-    ? await appendAuditSavepoint(tx, {
+  const result: ImportUpdateResult = {
+    updated,
+    realtimeEvent,
+    changes,
+    auditFailed: false,
+    actorId: input.actorId,
+    actorType: input.actorType,
+  };
+  const appendAudit = async () => {
+    if (activityRows.length)
+      result.auditFailed = await appendAuditSavepoint(tx, {
         actorId: input.actorId,
         actorType: input.actorType,
         apiKeyId: input.apiKeyId,
@@ -217,16 +229,11 @@ export async function updateImportedWorkItemInTransaction(
           ],
           ...(input.origin ? { origin: input.origin } : {}),
         },
-      })
-    : false;
-  return {
-    updated,
-    realtimeEvent,
-    changes,
-    auditFailed,
-    actorId: input.actorId,
-    actorType: input.actorType,
+      });
   };
+  if (input.deferAudit) input.deferAudit.push(appendAudit);
+  else await appendAudit();
+  return result;
 }
 
 export async function publishImportedWorkItemUpdate(

@@ -402,6 +402,57 @@ export async function lockProjectShareForTransition(
   return row !== undefined;
 }
 
+/** Unlocked read of an item's project, so a caller can lock the project before the item. */
+export async function findWorkItemProjectIdByKey(
+  tx: Transaction,
+  key: string,
+  workspaceId: string,
+) {
+  const [row] = await tx
+    .select({ projectId: workItemTable.projectId })
+    .from(workItemTable)
+    .where(
+      and(
+        eq(workItemTable.key, key),
+        eq(workItemTable.workspaceId, workspaceId),
+      ),
+    )
+    .limit(1);
+  return row?.projectId;
+}
+
+/** ID form of `findWorkItemProjectIdByKey`. */
+export async function findWorkItemProjectIdById(
+  tx: Executor,
+  workItemId: string,
+) {
+  const [row] = await tx
+    .select({ projectId: workItemTable.projectId })
+    .from(workItemTable)
+    .where(eq(workItemTable.id, workItemId))
+    .limit(1);
+  return row?.projectId;
+}
+
+/**
+ * Project before item, without judging liveness: locks each item's project `FOR SHARE` in id order
+ * and returns the locked project ids. The caller keeps its own 404/403 order and, after locking an
+ * item, refuses one whose project is not in the set (it moved in between).
+ */
+export async function lockWorkItemProjectsShare(
+  tx: Executor,
+  workItemIds: readonly string[],
+) {
+  const projectIds = new Set<string>();
+  for (const workItemId of workItemIds) {
+    const projectId = await findWorkItemProjectIdById(tx, workItemId);
+    if (projectId) projectIds.add(projectId);
+  }
+  for (const projectId of [...projectIds].sort())
+    await lockProjectShareForTransition(tx, projectId);
+  return projectIds;
+}
+
 export async function listActiveProjectStatesForProject(
   executor: Executor,
   projectId: string,

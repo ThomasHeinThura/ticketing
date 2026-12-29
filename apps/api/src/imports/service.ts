@@ -29,7 +29,9 @@ import {
   createWorkItemInTransaction,
   publishCreatedWorkItem,
 } from "../work-item/controllers/create-work-item";
+import type { DeferredAudits } from "../work-item/create-initial-fields";
 import {
+  lockCreationScope,
   prepareWorkItemCreation,
   withCreationTransaction,
 } from "../work-item/create-preparation";
@@ -2208,6 +2210,20 @@ export async function commitImportChunk(
     outcome: "create" | "update" | "skip" | "reject";
     code?: string;
   }> = [];
+  // A chunk that writes items takes the project's exclusive lock before any record locks a
+  // work_item: upgrading it later deadlocks against native writers that lock project -> item.
+  if (
+    (chunk.report.rows as ClassifiedRow[]).some(
+      (row) => row.outcome === "create" || row.outcome === "update",
+    )
+  )
+    await lockCreationScope(tx, {
+      workspaceId: run.workspaceId,
+      projectId: run.projectId,
+      labels: input.records.some((r) => r.item.labelIds !== undefined),
+    });
+  // Per-record audits take the global audit-chain lock, so they run after the last row lock.
+  const deferredAudits: DeferredAudits = [];
   for (let index = 0; index < input.records.length; index += 1) {
     const record = input.records[index];
     if (!record)
@@ -2316,6 +2332,7 @@ export async function commitImportChunk(
           apiKeyId: actor.apiKeyId,
           origin,
           item: record.item,
+          deferAudit: deferredAudits,
         });
       } catch (error) {
         const datePairMessages = new Set([
@@ -2391,6 +2408,7 @@ export async function commitImportChunk(
       actorType: actor.actorType,
       eventSource: "import",
       sla: "none",
+      deferAudit: deferredAudits,
       authorization: {
         userId: actor.userId,
         ...(actor.apiKey ? { apiKey: actor.apiKey } : {}),
@@ -2477,6 +2495,7 @@ export async function commitImportChunk(
       : {}),
     ...(origin ? { origin } : {}),
   };
+  for (const append of deferredAudits) await append();
   const auditFailure = await appendImportAudit(tx, {
     actorId: actor.userId,
     actorType: actor.actorType,

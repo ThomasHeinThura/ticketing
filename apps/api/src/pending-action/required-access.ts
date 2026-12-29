@@ -132,7 +132,7 @@ export async function evaluateActionRequiredAccess(
     /** Use nonlocking target/credential reads for a read-only DTO projection. */
     readOnly?: boolean;
     /** Opt-in: acquire the records project hierarchy advisory lock before project FOR SHARE. */
-    lockRecordsHierarchy?: boolean;
+    lockImportHierarchy?: boolean;
   } = {},
 ): Promise<RequiredAccessDecision> {
   const route = policyRegistry.get(input.routeKey);
@@ -236,7 +236,7 @@ export async function evaluateActionRequiredAccess(
       identity,
       capabilityPolicy,
       options.readOnly === true,
-      options.lockRecordsHierarchy === true && options.readOnly !== true,
+      options.lockImportHierarchy === true && options.readOnly !== true,
     );
 
   if (
@@ -356,7 +356,7 @@ async function evaluateImportChunkAccess(
   identity: ResolvedIdentity,
   capabilityPolicy: CapabilityPolicy | undefined,
   readOnly: boolean,
-  lockRecordsHierarchy: boolean,
+  lockImportHierarchy: boolean,
 ): Promise<RequiredAccessDecision> {
   const binding = readImportChunkBinding(
     input.targetVersions,
@@ -437,8 +437,8 @@ async function evaluateImportChunkAccess(
     return { allowed: false, failure: "target_version", status: 409 };
   // Match native move-work-item.ts order (HIER -> project -> work_item -> audit): acquire the
   // hierarchy advisory lock only for opt-in approval execution, never inside multi-row
-  // invalidation loops or links-only approvals.
-  if (lockRecordsHierarchy && binding.binding.operation === "records") {
+  // invalidation loops.
+  if (lockImportHierarchy) {
     await lockProjectHierarchy(
       tx,
       WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
@@ -1031,9 +1031,11 @@ export async function resolvePendingActionCredentialIdentity(
       })
       .from(apikeyTable)
       .where(eq(apikeyTable.id, input.credentialId));
+    // Share, not exclusive: it still blocks revocation, and request and approval paths reach this
+    // while holding the project lock, which work-item creation takes after sharing the key.
     const [apiKey] = options.readOnly
       ? await apiKeyQuery.limit(1)
-      : await apiKeyQuery.for("update").limit(1);
+      : await apiKeyQuery.for("share").limit(1);
     const ownerUserId =
       apiKey?.referenceId === requester.userId
         ? apiKey.referenceId

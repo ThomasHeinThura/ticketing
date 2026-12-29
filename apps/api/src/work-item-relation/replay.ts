@@ -6,7 +6,9 @@ import { z } from "../openapi";
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../work-item/assert-work-item-live";
+import { lockWorkItemProjectsShare } from "../work-item/repository";
 import {
   loadRelationReplayEndpoints,
   loadRelationReplayRow,
@@ -58,7 +60,7 @@ export async function revalidateCreateWorkItemRelationReplay(
     // so a missing or purged request target keeps the fresh write's ordinary 404
     // even when the stored receipt is malformed or inconsistent. The unlocked key
     // lookup only resolves the requested IDs; the rows are then locked in the
-    // approved endpoint -> project -> relation order and judged for liveness
+    // approved project -> endpoint -> relation order and judged for liveness
     // before receipt parsing, exactly as a fresh write would judge its targets.
     const requestedSource = await findEndpoint(key, workspaceId, tx);
     const requestedTarget = await findEndpoint(
@@ -69,6 +71,10 @@ export async function revalidateCreateWorkItemRelationReplay(
     if (!requestedSource || !requestedTarget)
       throw new HTTPException(404, { message: "Work item not found" });
 
+    const lockedProjectIds = await lockWorkItemProjectsShare(tx, [
+      requestedSource.id,
+      requestedTarget.id,
+    ]);
     const endpoints = await loadRelationReplayEndpoints(tx, [
       requestedSource.id,
       requestedTarget.id,
@@ -88,8 +94,10 @@ export async function revalidateCreateWorkItemRelationReplay(
     }
     for (const projectId of [
       ...new Set(endpoints.map((endpoint) => endpoint.projectId)),
-    ].sort())
+    ].sort()) {
+      if (!lockedProjectIds.has(projectId)) throw workItemProjectChanged();
       await assertProjectStillLive(tx, projectId);
+    }
 
     const body = createRelationReceiptSchema.safeParse(receipt);
     if (!body.success) unavailable();

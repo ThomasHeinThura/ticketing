@@ -30,6 +30,9 @@ vi.mock("../../../apps/api/src/work-item-relation/replay.repository", () => ({
   loadRelationReplayRow: mocks.loadRow,
   loadRelationReplayEndpoints: mocks.loadEndpoints,
 }));
+vi.mock("../../../apps/api/src/work-item/repository", () => ({
+  lockWorkItemProjectsShare: vi.fn(async () => new Set(["project-1"])),
+}));
 vi.mock("../../../apps/api/src/work-item-relation/repository", () => ({
   findEndpoint: mocks.findEndpoint,
 }));

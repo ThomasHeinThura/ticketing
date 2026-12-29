@@ -27,6 +27,7 @@ import { recordWorkItemActivity } from "../work-item/activity";
 import {
   assertProjectStillLive,
   assertWorkItemStillLive,
+  workItemProjectChanged,
 } from "../work-item/assert-work-item-live";
 import {
   type BulkWorkItemOperation,
@@ -42,6 +43,7 @@ import {
   publishWorkItemHint,
   recordWorkItemEvent,
 } from "../work-item/native-event";
+import { findWorkItemProjectIdById } from "../work-item/repository";
 import {
   type AutomationAction,
   POST_COMMENT_MAX_LENGTH,
@@ -291,6 +293,11 @@ async function postComment(
     },
     () =>
       db.transaction(async (tx) => {
+        // Project before item: an import holds the project lock while it locks linked items.
+        const projectId = await findWorkItemProjectIdById(tx, item.id);
+        if (!projectId)
+          throw new HTTPException(404, { message: "Work item not found" });
+        await assertProjectStillLive(tx, projectId);
         const [locked] = await tx
           .select({
             projectId: workItemTable.projectId,
@@ -302,7 +309,7 @@ async function postComment(
           .where(eq(workItemTable.id, item.id))
           .for("update");
         assertWorkItemStillLive(locked);
-        await assertProjectStillLive(tx, locked.projectId);
+        if (locked.projectId !== projectId) throw workItemProjectChanged();
         const [row] = await tx
           .insert(commentTable)
           .values({

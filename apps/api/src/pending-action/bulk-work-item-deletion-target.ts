@@ -20,6 +20,7 @@ import {
   publishWorkItemDeletion,
 } from "../work-item/controllers/delete-work-item";
 import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../work-item/hierarchy-lock";
+import { lockProjectShareForTransition } from "../work-item/repository";
 import { lockRelationGraph } from "../work-item-relation/blockers";
 import {
   approveClickDeletion,
@@ -117,10 +118,14 @@ async function lockBatch(
       ),
     )
     .orderBy(asc(schema.workItemTable.projectId));
-  for (const projectId of [...new Set(anchors.map((r) => r.projectId))])
+  const projectIds = [...new Set(anchors.map((r) => r.projectId))];
+  for (const projectId of projectIds)
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(${WORK_ITEM_HIERARCHY_LOCK_NAMESPACE},hashtext(${projectId}))`,
     );
+  // All project rows before the first item lock, not one project per target.
+  for (const projectId of projectIds)
+    await lockProjectShareForTransition(tx, projectId);
 }
 export async function resolveBulkWorkItemDeletionRequestScope(
   tx: PendingActionTransaction,

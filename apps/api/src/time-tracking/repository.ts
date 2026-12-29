@@ -463,8 +463,9 @@ export async function loadWorkItemTarget(
         projectReach(identity, executor),
       ),
     );
+  // PostgreSQL locks in `OF` order: project before item, as imports and moves do.
   const [row] = lock
-    ? await query.for("share", { of: [workItemTable, projectTable] })
+    ? await query.for("share", { of: [projectTable, workItemTable] })
     : await query;
   return row;
 }
