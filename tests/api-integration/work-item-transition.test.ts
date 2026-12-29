@@ -579,6 +579,86 @@ describe("API integration: work item transition (#442, workflows.md)", () => {
     ).toHaveLength(1);
   });
 
+  it("completion with an open manual SLA pause returns 409 and rolls back all writes", async () => {
+    const { creator, workspace, project } = await setupProject();
+    const open = await makeState(workspace.id, project.id, {
+      group: "started",
+      isDefault: true,
+    });
+    const done = await makeState(workspace.id, project.id, {
+      group: "completed",
+    });
+    const { workflow } = await makeWorkflow(workspace.id, [
+      {
+        fromStateTemplateId: open.stateTemplate.id,
+        toStateTemplateId: done.stateTemplate.id,
+        roleId: null,
+        effects: [],
+      },
+    ]);
+    const type = await makeWorkItemType(workspace.id, workflow.id);
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+    const item = requireRow(
+      await db
+        .select()
+        .from(schema.workItemTable)
+        .where(eq(schema.workItemTable.key, key)),
+      "manual pause item",
+    );
+    await db.insert(slaPauseTable).values([
+      {
+        workItemId: item.id,
+        metric: "first_response",
+        reason: "waiting_customer",
+      },
+      { workItemId: item.id, metric: "resolution", reason: "manual" },
+    ]);
+    await db.insert(schema.workItemSlaCacheTable).values({
+      workItemId: item.id,
+      metric: "resolution",
+      state: "at_risk",
+      dueAt: new Date(),
+      computedAt: new Date(),
+    });
+    const pauses = await db
+      .select()
+      .from(slaPauseTable)
+      .where(eq(slaPauseTable.workItemId, item.id));
+    const cache = await db
+      .select()
+      .from(schema.workItemSlaCacheTable)
+      .where(eq(schema.workItemSlaCacheTable.workItemId, item.id));
+    const outbox = await db.select().from(schema.outboxTable);
+    const response = await transitionRequest(app, key, {
+      toStateTemplateId: done.stateTemplate.id,
+    });
+    expect(response.status).toBe(409);
+    const after = requireRow(
+      await db
+        .select()
+        .from(schema.workItemTable)
+        .where(eq(schema.workItemTable.id, item.id)),
+      "rolled back item",
+    );
+    expect(after.stateId).toBe(item.stateId);
+    expect(after.resolvedAt).toBeNull();
+    expect(
+      await db
+        .select()
+        .from(slaPauseTable)
+        .where(eq(slaPauseTable.workItemId, item.id)),
+    ).toEqual(pauses);
+    expect(
+      await db
+        .select()
+        .from(schema.workItemSlaCacheTable)
+        .where(eq(schema.workItemSlaCacheTable.workItemId, item.id)),
+    ).toEqual(cache);
+    expect(await db.select().from(schema.outboxTable)).toEqual(outbox);
+  });
+
   it("rejects a caller without work_item:transition with 403", async () => {
     const { creator, workspace, project } = await setupProject();
     const backlog = await makeState(workspace.id, project.id, {

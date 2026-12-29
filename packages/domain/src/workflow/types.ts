@@ -168,8 +168,8 @@ export type EffectKind = Effect["kind"];
  *
  * - `resolve_sla` — `WF-17`: entering a `completed`-group state from a non-`completed`
  *   one. The impure edge sets `work_item.resolved_at` to the current time and opens an
- *   `sla_pause` row with reason `resolved`, for every metric this item's SLA policy
- *   tracks (`sla.md` `SLA-11`). Neither a clock nor a metric list is threaded through
+ *   `sla_pause` row with reason `resolved` for both SLA metrics (`sla.md` `SLA-11`).
+ *   Neither a clock nor a metric list is threaded through
  *   here, for the same reason `resolveEffects`'s own doc comment gives for
  *   `schedule_transition`'s `due_at`: that work belongs where the row is written, not in
  *   the pure core — and, like `pause_sla`/`resume_sla` above, per-metric fan-out is
