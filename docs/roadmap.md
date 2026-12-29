@@ -10,7 +10,7 @@
 | 2 | Align lock order between team roster updates and person deactivation (`#1550` Sol R2) | Consistent lock order across `team/repository.ts`, `identity/repository.ts`, and `audit/audit-writer.ts` so roster changes and deactivation cannot deadlock |
 | 3 | Clean `SIGTERM` graceful shutdown drain (`apps/api/src/index.ts`) | Drain active WebSocket and HTTP keep-alive sockets within the shutdown timeout and avoid duplicate `http.lifecycle_failure` logging |
 | 4 | Conflict-safe `pending_action` insert (`apps/api/src/pending-action/service.ts:463`) | Add `.onConflictDoNothing()` on the second `pendingActionTable` insert site (matching line `264`) and return `409 Conflict` instead of surfacing a unique-constraint error |
-| 5 | HTTP request observability and startup warning hygiene | Emit non-PII integer `statusCode` on `http.request` logs, remove duplicate `"module":"http"` Pino child-logger binding, and omit unconfigured Better Auth social providers from startup warnings |
+| 5 | HTTP request observability and startup warning hygiene | Emit non-PII integer `status` on `http.request` logs, remove duplicate `"module":"http"` Pino child-logger binding, and omit unconfigured Better Auth social providers from startup warnings |
 | 6 | Close deferred `#1543` Mediums and minor UI polish | Cross-session `customerCanRead` composer refresh, hide Public reply control on archived projects, close duplicate-submission public-thread guard, plus `390px` `sla_attainment` filter label spacing and Calendar month pill line-clipping polish |
 | 7 | Bump default `TASKDESK_IMAGE_TAG` (`v2.1.0` → `v2.2.0`) | Update defaults in `compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`, and `scripts/restore.sh` |
 

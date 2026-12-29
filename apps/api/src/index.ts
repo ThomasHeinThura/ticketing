@@ -3509,9 +3509,7 @@ export function createNodeServer(
       logHttpLifecycleFailure();
       try {
         httpServer.closeAllConnections();
-      } catch {
-        logHttpLifecycleFailure();
-      }
+      } catch {}
       for (const client of websocketServer.clients) {
         try {
           client.terminate();
@@ -3536,7 +3534,6 @@ export function createNodeServer(
         if (error) {
           const errorCode = (error as NodeJS.ErrnoException).code;
           if (errorCode !== "ERR_SERVER_NOT_RUNNING" || server.listening) {
-            logHttpLifecycleFailure();
             forceResources();
           }
         }
@@ -3549,7 +3546,6 @@ export function createNodeServer(
       httpServer.keepAliveTimeout = 1;
     } catch {
       if (server.listening) {
-        logHttpLifecycleFailure();
         forceResources();
       }
       httpClosed = true;

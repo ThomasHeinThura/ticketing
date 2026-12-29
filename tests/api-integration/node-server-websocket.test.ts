@@ -1,6 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import type { ClientRequest, IncomingMessage } from "node:http";
+import type {
+  ClientRequest,
+  Server as HttpServer,
+  IncomingMessage,
+} from "node:http";
 import { request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo, Socket } from "node:net";
@@ -2252,6 +2256,53 @@ describe("P0 #557: real Node HTTP and WebSocket adapter", () => {
       await client.closed;
       expect(lifecycleFailures(write)).toHaveLength(0);
       closeServer = undefined;
+    },
+  );
+
+  it.each(["callback", "throw", "closeAllConnections"] as const)(
+    "logs one lifecycle failure and completes teardown when HTTP %s fails",
+    async (failure) => {
+      const { app } = createApp();
+      const forceAdapter = vi.fn();
+      const node = createNodeServer(app, 0, {
+        forceAdapter,
+        shutdownAdapter: async () => {},
+      });
+      await listening(node.server);
+      const actualClose = node.server.close.bind(node.server);
+      const terminate = vi.fn();
+      const client = { terminate, close: vi.fn() } as never;
+      node.websocketServer.clients.add(client);
+      const write = vi.spyOn(process.stdout, "write");
+      const closeAll = vi.spyOn(
+        node.server as HttpServer,
+        "closeAllConnections",
+      );
+      if (failure === "closeAllConnections")
+        closeAll.mockImplementation(() => {
+          throw new Error("injected");
+        });
+      vi.spyOn(node.server, "close").mockImplementation(((
+        callback: (error?: Error) => void,
+      ) => {
+        if (failure === "throw") throw new Error("injected");
+        callback(new Error("injected"));
+        return node.server;
+      }) as typeof node.server.close);
+      vi.spyOn(node.websocketServer, "close").mockImplementation((callback) => {
+        callback?.();
+        return node.websocketServer;
+      });
+      try {
+        await expect(node.close()).resolves.toBe("forced");
+        expect(terminate).toHaveBeenCalledOnce();
+        expect(forceAdapter).toHaveBeenCalledOnce();
+        expect(lifecycleFailures(write)).toHaveLength(1);
+      } finally {
+        node.websocketServer.clients.delete(client);
+        closeAll.mockRestore();
+        await new Promise<void>((resolve) => actualClose(() => resolve()));
+      }
     },
   );
 

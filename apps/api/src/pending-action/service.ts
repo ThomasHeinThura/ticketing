@@ -218,12 +218,17 @@ export function assertPendingActionNotImpersonating(
 /** An insert that did nothing lost to an outstanding request; name it when it is still pending. */
 async function throwPendingActionConflict(
   tx: PendingActionTransaction,
-  input: Pick<CreatePendingActionInput, "requesterPersonId" | "action">,
+  input: Pick<
+    CreatePendingActionInput,
+    "requesterPersonId" | "action" | "targetType" | "routeKey"
+  >,
   targetIds: string[],
 ): Promise<never> {
   const existingId = await findOutstandingPendingActionId(tx, {
     requestedByPersonId: input.requesterPersonId,
     action: input.action,
+    targetType: input.targetType,
+    routeKey: input.routeKey,
     targetIds,
   });
   throw new HTTPException(409, {

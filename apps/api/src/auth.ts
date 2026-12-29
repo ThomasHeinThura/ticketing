@@ -187,6 +187,21 @@ export function configuredSocialProviders<
   ) as Partial<P>;
 }
 
+export function configuredAgentSocialProviders() {
+  const github = getGithubSsoOAuthCredentials();
+  return configuredSocialProviders({
+    github: { ...github, scope: ["user:email"] },
+    google: {
+      clientId: process.env.GOOGLE_CLIENT_ID || "",
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+    },
+    discord: {
+      clientId: process.env.DISCORD_CLIENT_ID || "",
+      clientSecret: process.env.DISCORD_CLIENT_SECRET || "",
+    },
+  });
+}
+
 export function assertCookieDomainIsNotConfiguredForHostIsolation() {
   if (process.env.COOKIE_DOMAIN)
     throw new Error(
@@ -195,8 +210,6 @@ export function assertCookieDomainIsNotConfiguredForHostIsolation() {
 }
 
 config();
-
-const githubSso = getGithubSsoOAuthCredentials();
 
 const isPasswordRegistrationDisabled =
   process.env.DISABLE_PASSWORD_REGISTRATION === "true";
@@ -662,24 +675,7 @@ function createAuth(
         },
       },
     },
-    socialProviders:
-      portal === "agent"
-        ? configuredSocialProviders({
-            github: {
-              clientId: githubSso.clientId,
-              clientSecret: githubSso.clientSecret,
-              scope: ["user:email"],
-            },
-            google: {
-              clientId: process.env.GOOGLE_CLIENT_ID || "",
-              clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
-            },
-            discord: {
-              clientId: process.env.DISCORD_CLIENT_ID || "",
-              clientSecret: process.env.DISCORD_CLIENT_SECRET || "",
-            },
-          })
-        : {},
+    socialProviders: portal === "agent" ? configuredAgentSocialProviders() : {},
     plugins: [
       identityOidcPlugin(portal),
       // anonymous() guest sign-in removed in #6. kaneo enabled it BY DEFAULT —

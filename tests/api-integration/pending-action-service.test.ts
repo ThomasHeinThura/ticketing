@@ -1625,6 +1625,34 @@ describe("pending-action service persistence", () => {
     }
   });
 
+  it.each(["targetType", "routeKey"] as const)(
+    "PA-4: does not name a conflicting request with a different %s",
+    async (field) => {
+      const input = requestInput();
+      const first = await createPendingAction(input);
+      await db
+        .update(schema.pendingActionTable)
+        .set({
+          [field]:
+            field === "targetType" ? "different-target" : "different-route",
+        })
+        .where(eq(schema.pendingActionTable.id, first.pendingActionId));
+      await db.execute(
+        sql.raw(
+          "CREATE UNIQUE INDEX test_one_request_per_person ON pending_action (requested_by_person_id)",
+        ),
+      );
+      try {
+        await expect(createPendingAction(input)).rejects.toMatchObject({
+          status: 409,
+          message: "pending_action_conflict",
+        });
+      } finally {
+        await db.execute(sql.raw("DROP INDEX test_one_request_per_person"));
+      }
+    },
+  );
+
   it.each([
     ["denied", "denied"],
     ["cancelled", "cancelled"],

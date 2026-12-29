@@ -21,6 +21,8 @@ export async function findOutstandingPendingActionId(
     requestedByPersonId: string;
     action: (typeof pendingActionTable.$inferSelect)["action"];
     targetIds: string[];
+    targetType: string;
+    routeKey: string;
   },
 ): Promise<string | undefined> {
   const [row] = await executor
@@ -31,6 +33,8 @@ export async function findOutstandingPendingActionId(
         eq(pendingActionTable.requestedByPersonId, request.requestedByPersonId),
         eq(pendingActionTable.action, request.action),
         eq(pendingActionTable.targetIds, request.targetIds),
+        eq(pendingActionTable.targetType, request.targetType),
+        eq(pendingActionTable.routeKey, request.routeKey),
         eq(pendingActionTable.state, "pending"),
       ),
     )
