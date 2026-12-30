@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceTimelineResponse } from "@/fetchers/work-item/get-workspace-timeline";
 import { HttpError } from "@/lib/http-error";
 import WorkspaceTimeline, {
+  computeProjectLaneSummary,
+  computeTargetScrollLeft,
   getWorkspaceTimelineBarPosition,
 } from "./workspace-timeline";
 
@@ -390,5 +392,127 @@ describe("workspace timeline", () => {
     state.query = query([{ ...page([]), milestones: [] }]);
     render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
     expect(screen.getByTestId("workspace-timeline-empty")).toBeInTheDocument();
+  });
+  it("renders sticky date and project headers inside a single 2D scroll owner", () => {
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    const scroller = screen.getByTestId("workspace-timeline-scroll");
+    expect(scroller).toHaveAttribute("data-scroll-owner", "virtualized");
+    expect(scroller.className).toContain("overflow-auto");
+    const axis = screen.getByTestId("workspace-timeline-axis");
+    expect(axis.parentElement?.className).toContain("sticky top-0");
+    const header = screen.getByTestId("workspace-timeline-project-header-ENG");
+    expect(header.className).toContain("sticky top-8");
+  });
+  it("shows a project summary bar and milestone marker when a project is collapsed", () => {
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    expect(
+      screen.getByTestId("workspace-timeline-project-span-ENG"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("workspace-timeline-project-bar-ENG"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Engineering/ }));
+    expect(
+      screen.queryByRole("link", { name: /^ENG-1 · Plan/ }),
+    ).not.toBeInTheDocument();
+    const summaryBar = screen.getByTestId("workspace-timeline-project-bar-ENG");
+    expect(summaryBar).toHaveAttribute("title", "Engineering · Jan 1 – Jan 15");
+    expect(
+      screen.getByTestId("workspace-timeline-project-milestone-milestone-1"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("workspace-timeline-project-span-ENG"),
+    ).not.toBeInTheDocument();
+  });
+  it("computes project lane summaries across states, timezones, and milestone-only lanes", () => {
+    expect(computeProjectLaneSummary([], [])).toBeNull();
+    expect(
+      computeProjectLaneSummary(
+        [
+          {
+            ...item,
+            id: "a",
+            stateGroup: "completed",
+            startDate: "2026-01-01",
+            dueDate: "2026-01-05",
+          },
+          {
+            ...item,
+            id: "b",
+            stateGroup: "started",
+            startDate: "2026-01-03",
+            dueDate: "2026-01-09T22:00:00.000Z",
+          },
+          {
+            ...item,
+            id: "c",
+            stateGroup: "cancelled",
+            startDate: "2026-01-02",
+            dueDate: "2026-01-04",
+          },
+        ],
+        [milestone],
+        "Asia/Yangon",
+      ),
+    ).toEqual({
+      startDay: "2026-01-01",
+      endDay: "2026-01-15",
+      totalCount: 3,
+      completedCount: 1,
+      cancelledCount: 1,
+      stateKind: "open",
+      progressPct: 50,
+    });
+    expect(computeProjectLaneSummary([], [milestone])).toEqual({
+      startDay: "2026-01-15",
+      endDay: "2026-01-15",
+      totalCount: 0,
+      completedCount: 0,
+      cancelledCount: 0,
+      stateKind: "open",
+      progressPct: 0,
+    });
+  });
+  it("clamps horizontal target scroll positions for center and start alignment", () => {
+    expect(
+      computeTargetScrollLeft({
+        scrollerWidth: 1000,
+        railWidth: 200,
+        trackWidth: 4000,
+        targetPct: 50,
+        align: "center",
+      }),
+    ).toBe(1600);
+    expect(
+      computeTargetScrollLeft({
+        scrollerWidth: 1000,
+        railWidth: 200,
+        trackWidth: 4000,
+        targetPct: 0,
+        align: "start",
+      }),
+    ).toBe(0);
+    expect(
+      computeTargetScrollLeft({
+        scrollerWidth: 1000,
+        railWidth: 200,
+        trackWidth: 4000,
+        targetPct: 100,
+        align: "center",
+      }),
+    ).toBe(3200);
+  });
+  it("renders a jump to today action that recenters the horizontal scroller", () => {
+    render(<WorkspaceTimeline scale="weeks" onScaleChange={vi.fn()} />);
+    const scroller = screen.getByTestId("workspace-timeline-scroll");
+    const axis = screen.getByTestId("workspace-timeline-axis");
+    Object.defineProperty(scroller, "clientWidth", { value: 1200 });
+    Object.defineProperty(scroller, "scrollWidth", { value: 5256 });
+    Object.defineProperty(axis, "offsetWidth", { value: 5000 });
+    scroller.scrollLeft = 0;
+    fireEvent.click(
+      screen.getByRole("button", { name: "tasksExtra:gantt.jumpToToday" }),
+    );
+    expect(scroller.scrollLeft).toBeGreaterThan(0);
   });
 });

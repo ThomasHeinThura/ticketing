@@ -287,6 +287,10 @@ function CanonicalProjectFrame({
 
 // No `useTranslation` here: a translation load would re-render this route and with it the
 // whole page under `<Outlet />` (500 work-list rows, G11 LCP). Only the title subscribes.
+function isWorkspaceTimelinePath(pathname: string): boolean {
+  return pathname === "/agent/timeline" || pathname === "/agent/timeline/";
+}
+
 function AgentRootRoute() {
   const pathname = useLocation({ select: (location) => location.pathname });
   if (isAgentHomePath(pathname)) {
@@ -322,7 +326,10 @@ function AgentRootRoute() {
   }
   return (
     <Layout>
-      <WorkspaceLayout title={<AgentSectionTitle pathname={pathname} />}>
+      <WorkspaceLayout
+        title={<AgentSectionTitle pathname={pathname} />}
+        scroll={!isWorkspaceTimelinePath(pathname)}
+      >
         <Outlet />
       </WorkspaceLayout>
     </Layout>

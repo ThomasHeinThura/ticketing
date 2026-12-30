@@ -14,6 +14,7 @@ import {
   Skeleton,
 } from "@taskdesk/ui";
 import {
+  addDays,
   addMonths,
   differenceInCalendarDays,
   eachMonthOfInterval,
@@ -45,9 +46,87 @@ import { routes } from "@/lib/routes";
 import { isoToDay } from "@/lib/work-item-date";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
-const DAY_WIDTH_REM = { weeks: 0.5, months: 0.15 } as const;
+const DAY_WIDTH_REM = { weeks: 0.5, months: 0.25 } as const;
+const AXIS_HEIGHT_PX = 32;
 const RAIL_CLASS =
   "sticky left-0 z-10 w-36 shrink-0 border-r border-border bg-background sm:w-64";
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export type ProjectLaneSummary = {
+  startDay: string;
+  endDay: string;
+  totalCount: number;
+  completedCount: number;
+  cancelledCount: number;
+  stateKind: "completed" | "cancelled" | "open";
+  progressPct: number;
+};
+
+export function computeProjectLaneSummary(
+  items: WorkspaceTimelineResponse["items"],
+  milestones: WorkspaceTimelineResponse["milestones"],
+  timeZone?: string,
+): ProjectLaneSummary | null {
+  const days: string[] = [];
+  let completedCount = 0;
+  let cancelledCount = 0;
+  for (const item of items) {
+    if (item.stateGroup === "completed") completedCount += 1;
+    else if (item.stateGroup === "cancelled") cancelledCount += 1;
+    const start = item.startDate?.slice(0, 10) ?? "";
+    if (ISO_DAY_RE.test(start)) days.push(start);
+    if (item.dueDate) {
+      const due = dueDay(item.dueDate, timeZone);
+      if (ISO_DAY_RE.test(due)) days.push(due);
+    }
+  }
+  for (const milestone of milestones) {
+    const day = milestone.date.slice(0, 10);
+    if (ISO_DAY_RE.test(day)) days.push(day);
+  }
+  if (days.length === 0) return null;
+  days.sort();
+  const totalCount = items.length;
+  const activeTotal = totalCount - cancelledCount;
+  const stateKind: ProjectLaneSummary["stateKind"] =
+    totalCount > 0 && completedCount === totalCount
+      ? "completed"
+      : totalCount > 0 && cancelledCount === totalCount
+        ? "cancelled"
+        : "open";
+  const progressPct =
+    activeTotal > 0 ? Math.round((completedCount / activeTotal) * 100) : 0;
+  return {
+    startDay: days[0] as string,
+    endDay: days[days.length - 1] as string,
+    totalCount,
+    completedCount,
+    cancelledCount,
+    stateKind,
+    progressPct,
+  };
+}
+
+export function computeTargetScrollLeft({
+  scrollerWidth,
+  railWidth,
+  trackWidth,
+  targetPct,
+  align,
+}: {
+  scrollerWidth: number;
+  railWidth: number;
+  trackWidth: number;
+  targetPct: number;
+  align: "center" | "start";
+}): number {
+  const viewportTrackWidth = Math.max(0, scrollerWidth - railWidth);
+  const maxScrollLeft = Math.max(0, trackWidth - viewportTrackWidth);
+  const targetPx = (targetPct / 100) * trackWidth;
+  const raw =
+    align === "center" ? targetPx - viewportTrackWidth / 2 : targetPx - 32;
+  return Math.max(0, Math.min(maxScrollLeft, raw));
+}
 
 type WorkspaceTimelineProps = {
   scale: "weeks" | "months";
@@ -152,6 +231,9 @@ export default function WorkspaceTimeline({
   const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
   const scrollRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const laneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const lastScrollTopRef = useRef(0);
+  const activeLaneIdRef = useRef<string | null>(null);
   const { ticks, trackWidth } = useMemo(() => {
     const interval = { start: parseISO(from), end: parseISO(to) };
     const dates =
@@ -257,19 +339,140 @@ export default function WorkspaceTimeline({
     return [...groups.values()].map((lane) => ({
       ...lane,
       milestones: stackMilestones(lane.milestones, DAY_WIDTH_REM[scale]),
+      summary: computeProjectLaneSummary(lane.items, lane.milestones, timeZone),
     }));
-  }, [items, milestones, scale]);
+  }, [items, milestones, scale, timeZone]);
   const hasLanes = lanes.length > 0;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a scale change resizes the track, so today must be centred again.
+  function getRailWidth(scroller: HTMLElement, track: HTMLDivElement) {
+    return Math.max(0, scroller.scrollWidth - track.offsetWidth);
+  }
+  function scrollToPct(targetPct: number, align: "center" | "start") {
+    const scroller = scrollRef.current;
+    const track = trackRef.current;
+    if (!scroller || !track) return;
+    scroller.scrollLeft = computeTargetScrollLeft({
+      scrollerWidth: scroller.clientWidth,
+      railWidth: getRailWidth(scroller, track),
+      trackWidth: track.offsetWidth,
+      targetPct,
+      align,
+    });
+  }
+  function scrollLaneIntoViewIfOffscreen(lane: (typeof lanes)[number]) {
+    const scroller = scrollRef.current;
+    const track = trackRef.current;
+    if (!scroller || !track || !lane.summary) return;
+    const trackWidthPx = track.offsetWidth;
+    if (trackWidthPx <= 0) return;
+    const railWidth = getRailWidth(scroller, track);
+    const pos = getWorkspaceTimelineBarPosition(
+      lane.summary.startDay,
+      lane.summary.endDay,
+      from,
+      to,
+      timeZone,
+    );
+    const leftPct = Number.parseFloat(pos.left);
+    const widthPct = Number.parseFloat(pos.width);
+    const laneLeftPx = (leftPct / 100) * trackWidthPx;
+    const laneRightPx =
+      laneLeftPx + Math.max((widthPct / 100) * trackWidthPx, 8);
+    const visibleLeft = scroller.scrollLeft;
+    const visibleRight =
+      visibleLeft + Math.max(0, scroller.clientWidth - railWidth);
+    if (laneRightPx < visibleLeft + 8 || laneLeftPx > visibleRight - 8) {
+      scroller.scrollLeft = computeTargetScrollLeft({
+        scrollerWidth: scroller.clientWidth,
+        railWidth,
+        trackWidth: trackWidthPx,
+        targetPct: leftPct,
+        align: "start",
+      });
+    }
+  }
+  function handleScroll() {
+    const scroller = scrollRef.current;
+    const track = trackRef.current;
+    if (!scroller || !track) return;
+    const nextScrollTop = scroller.scrollTop;
+    if (nextScrollTop === lastScrollTopRef.current) return;
+    lastScrollTopRef.current = nextScrollTop;
+    const scrollerRect = scroller.getBoundingClientRect();
+    const headerBottom = scrollerRect.top + AXIS_HEIGHT_PX;
+    const scrollerBottom = scrollerRect.bottom;
+    const activeId = activeLaneIdRef.current;
+    if (activeId) {
+      const activeEl = laneRefs.current.get(activeId);
+      if (activeEl) {
+        const activeRect = activeEl.getBoundingClientRect();
+        // Keep the active lane anchored while it remains visible so collapse clamping
+        // (or a short bottom lane below a tall lane) does not yank horizontal scroll back.
+        if (
+          activeRect.bottom > headerBottom + 1 &&
+          activeRect.top < scrollerBottom - 1
+        ) {
+          return;
+        }
+      }
+    }
+    let topLane: (typeof lanes)[number] | undefined;
+    for (const lane of lanes) {
+      const el = laneRefs.current.get(lane.projectId);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom > headerBottom + 1) {
+        topLane = lane;
+        break;
+      }
+    }
+    if (topLane && topLane.projectId !== activeLaneIdRef.current) {
+      activeLaneIdRef.current = topLane.projectId;
+      scrollLaneIntoViewIfOffscreen(topLane);
+    }
+  }
+  function jumpToToday() {
+    scrollToPct(Number.parseFloat(todayLeft), "center");
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a scale change resizes the track, so initial alignment must run again.
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
     const track = trackRef.current;
     if (!hasLanes || !scroller || !track) return;
-    const railWidth = scroller.scrollWidth - track.offsetWidth;
-    scroller.scrollLeft =
-      (Number.parseFloat(todayLeft) / 100) * track.offsetWidth -
-      (scroller.clientWidth - railWidth) / 2;
-  }, [hasLanes, scale, todayLeft]);
+    const summaries = lanes.flatMap((lane) =>
+      lane.summary ? [lane.summary] : [],
+    );
+    activeLaneIdRef.current = lanes[0]?.projectId ?? null;
+    lastScrollTopRef.current = scroller.scrollTop;
+    if (summaries.length === 0) {
+      scrollToPct(Number.parseFloat(todayLeft), "center");
+      return;
+    }
+    const dataMin = summaries.reduce(
+      (min, s) => (s.startDay < min ? s.startDay : min),
+      summaries[0]?.startDay ?? today,
+    );
+    const dataMax = summaries.reduce(
+      (max, s) => (s.endDay > max ? s.endDay : max),
+      summaries[0]?.endDay ?? today,
+    );
+    const todayDate = parseISO(today);
+    const nearToday =
+      todayDate >= addDays(parseISO(dataMin), -14) &&
+      todayDate <= addDays(parseISO(dataMax), 14);
+    if (nearToday) {
+      scrollToPct(Number.parseFloat(todayLeft), "center");
+    } else {
+      const firstStart = summaries[0]?.startDay ?? today;
+      const firstPos = getWorkspaceTimelineBarPosition(
+        firstStart,
+        firstStart,
+        from,
+        to,
+        timeZone,
+      );
+      scrollToPct(Number.parseFloat(firstPos.left), "start");
+    }
+  }, [hasLanes, scale, todayLeft, from, to, timeZone]);
   const title = t("tasksExtra:gantt.workspaceTimeline");
   if (workspaceLoading || features.isLoading)
     return (
@@ -338,11 +541,20 @@ export default function WorkspaceTimeline({
   return (
     <>
       <PageTitle title={title} />
-      <PageContainer>
+      <PageContainer
+        scroll={!hasLanes}
+        className={hasLanes ? "h-full min-h-0" : undefined}
+      >
         <PageHeader
+          className="shrink-0"
           title={title}
           actions={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {hasLanes ? (
+                <Button size="sm" variant="outline" onClick={jumpToToday}>
+                  {t("tasksExtra:gantt.jumpToToday")}
+                </Button>
+              ) : null}
               <Button
                 size="sm"
                 variant={scale === "weeks" ? "default" : "outline"}
@@ -368,7 +580,7 @@ export default function WorkspaceTimeline({
           </LoadingStatus>
         ) : null}
         {query.isError && !query.isFetchNextPageError ? (
-          <Alert variant="error" role="alert">
+          <Alert variant="error" role="alert" className="shrink-0">
             <AlertCircle className="size-4" />
             <AlertTitle>
               {t("tasksExtra:gantt.workspaceTimelineLoadFailed")}
@@ -396,7 +608,7 @@ export default function WorkspaceTimeline({
         {outsideRangeCount > 0 ? (
           <p
             data-testid="workspace-timeline-outside"
-            className="text-sm text-muted-foreground"
+            className="shrink-0 text-sm text-muted-foreground"
           >
             {t("tasksExtra:gantt.outsideRange", { count: outsideRangeCount })}{" "}
             <Link className="underline" to={routes.agentAllTasks.path}>
@@ -405,7 +617,7 @@ export default function WorkspaceTimeline({
           </p>
         ) : null}
         {milestonesTruncated ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="shrink-0 text-sm text-muted-foreground">
             {t("tasksExtra:gantt.milestonesTruncated", {
               count: milestones.length,
             })}
@@ -415,18 +627,23 @@ export default function WorkspaceTimeline({
           <section
             ref={scrollRef}
             aria-label={title}
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: a horizontal scroller must be reachable by keyboard.
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be reachable by keyboard.
             tabIndex={0}
+            data-scroll-owner="virtualized"
             data-testid="workspace-timeline-scroll"
-            className="overflow-x-auto overscroll-x-contain rounded-md border border-border focus-visible:outline-2 focus-visible:outline-ring"
+            onScroll={handleScroll}
+            className="min-h-0 flex-1 overflow-auto overscroll-x-contain rounded-md border border-border focus-visible:outline-2 focus-visible:outline-ring"
           >
-            <div className="relative w-max">
+            <div className="relative min-w-full w-max">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex"
+                className="pointer-events-none absolute inset-0 z-0 flex"
               >
                 <div className="w-36 shrink-0 sm:w-64" />
-                <div className="relative" style={{ width: trackWidth }}>
+                <div
+                  className="relative min-w-0 flex-1"
+                  style={{ width: trackWidth, minWidth: trackWidth }}
+                >
                   {ticks.map((tick) => (
                     <span
                       key={tick.day}
@@ -441,13 +658,15 @@ export default function WorkspaceTimeline({
                   />
                 </div>
               </div>
-              <div className="flex border-b border-border">
-                <div className={RAIL_CLASS} />
+              <div className="sticky top-0 z-30 flex h-8 border-b border-border bg-background">
+                <div className="sticky left-0 z-40 flex w-36 shrink-0 items-center border-r border-border bg-background px-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:w-64">
+                  {t("tasksExtra:gantt.taskHeader")}
+                </div>
                 <div
                   ref={trackRef}
                   data-testid="workspace-timeline-axis"
-                  className="relative h-8 text-xs text-muted-foreground"
-                  style={{ width: trackWidth }}
+                  className="relative h-8 min-w-0 flex-1 overflow-hidden text-xs text-muted-foreground"
+                  style={{ width: trackWidth, minWidth: trackWidth }}
                 >
                   {ticks.map((tick) => (
                     <span
@@ -465,124 +684,241 @@ export default function WorkspaceTimeline({
                   ))}
                 </div>
               </div>
-              {lanes.map((lane) => (
-                <Collapsible
-                  key={lane.projectId}
-                  className="border-b border-border last:border-b-0"
-                  open={!collapsed.has(lane.projectId)}
-                  onOpenChange={(open) =>
-                    setCollapsed((current) => {
-                      const next = new Set(current);
-                      if (open) next.delete(lane.projectId);
-                      else next.add(lane.projectId);
-                      return next;
-                    })
-                  }
-                >
-                  <div className={RAIL_CLASS}>
-                    <CollapsibleTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        className="w-full justify-start gap-2 px-2"
+              {lanes.map((lane) => {
+                const isCollapsed = collapsed.has(lane.projectId);
+                const summary = lane.summary;
+                const summaryPos = summary
+                  ? getWorkspaceTimelineBarPosition(
+                      summary.startDay,
+                      summary.endDay,
+                      from,
+                      to,
+                      timeZone,
+                    )
+                  : null;
+                const summaryScheduleText = summary
+                  ? summary.startDay === summary.endDay
+                    ? formatCalendarDateShort(summary.startDay)
+                    : describeSchedule(
+                        {
+                          startDate: summary.startDay,
+                          dueDate: summary.endDay,
+                        },
+                        timeZone,
+                      )
+                  : "";
+                return (
+                  <div
+                    key={lane.projectId}
+                    ref={(el) => {
+                      if (el) laneRefs.current.set(lane.projectId, el);
+                      else laneRefs.current.delete(lane.projectId);
+                    }}
+                    className="border-b border-border last:border-b-0"
+                  >
+                    <Collapsible
+                      open={!isCollapsed}
+                      onOpenChange={(open) => {
+                        setCollapsed((current) => {
+                          const next = new Set(current);
+                          if (open) next.delete(lane.projectId);
+                          else next.add(lane.projectId);
+                          return next;
+                        });
+                        activeLaneIdRef.current = lane.projectId;
+                        scrollLaneIntoViewIfOffscreen(lane);
+                      }}
+                    >
+                      <div
+                        data-testid={`workspace-timeline-project-header-${lane.key}`}
+                        className="sticky top-8 z-20 flex min-h-10 items-stretch border-b border-border/60 bg-background"
                       >
-                        <span aria-hidden="true">
-                          {collapsed.has(lane.projectId) ? (
-                            <ChevronRight className="size-4" />
-                          ) : (
-                            <ChevronDown className="size-4" />
-                          )}
-                        </span>
-                        <span className="truncate font-medium">
-                          {lane.name}
-                        </span>
-                        <span className="text-muted-foreground">
-                          <span className="hidden sm:inline">
-                            {lane.key} ·{" "}
-                          </span>
-                          {lane.items.length}
-                        </span>
-                      </Button>
-                    </CollapsibleTrigger>
-                  </div>
-                  <CollapsiblePanel className="overflow-visible">
-                    {lane.items.map((item) => (
-                      <div key={item.id} className="flex min-h-9">
-                        <div className={`${RAIL_CLASS} flex items-center px-2`}>
-                          <Link
-                            className="truncate text-xs text-muted-foreground underline"
-                            to={routes.workItemDetail.path}
-                            params={{ key: item.key }}
-                          >
-                            {item.key} · {item.title}
-                            <span className="sr-only">
-                              {`, ${describeSchedule(item, timeZone)}, ${t(
-                                item.stateGroup === "completed"
-                                  ? "tasksExtra:calendar.stateDone"
-                                  : item.stateGroup === "cancelled"
-                                    ? "tasksExtra:calendar.stateCancelled"
-                                    : "tasksExtra:calendar.stateOpen",
-                              )}`}
-                            </span>
-                          </Link>
+                        <div className="sticky left-0 z-30 flex w-36 shrink-0 items-center border-r border-border bg-background sm:w-64">
+                          <CollapsibleTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              className="h-full w-full justify-start gap-2 rounded-none px-2"
+                            >
+                              <span aria-hidden="true">
+                                {isCollapsed ? (
+                                  <ChevronRight className="size-4" />
+                                ) : (
+                                  <ChevronDown className="size-4" />
+                                )}
+                              </span>
+                              <span className="truncate font-medium">
+                                {lane.name}
+                              </span>
+                              <span className="shrink-0 text-muted-foreground">
+                                <span className="hidden sm:inline">
+                                  {lane.key} ·{" "}
+                                </span>
+                                {lane.items.length}
+                              </span>
+                              {isCollapsed && summaryScheduleText ? (
+                                <span className="sr-only">
+                                  {`, ${summaryScheduleText}`}
+                                </span>
+                              ) : null}
+                            </Button>
+                          </CollapsibleTrigger>
                         </div>
-                        <div className="relative" style={{ width: trackWidth }}>
-                          <div
-                            className={`absolute inset-y-1.5 min-w-1.5 rounded-sm border ${getGanttTaskBarStateClass(item.stateGroup === "completed" ? "completed" : item.stateGroup === "cancelled" ? "cancelled" : "open")}`}
-                            style={getWorkspaceTimelineBarPosition(
-                              item.startDate,
-                              item.dueDate,
-                              from,
-                              to,
-                              timeZone,
-                            )}
-                            title={describeSchedule(item, timeZone)}
-                          />
+                        <div
+                          className="relative min-w-0 flex-1"
+                          style={{ width: trackWidth, minWidth: trackWidth }}
+                        >
+                          {summary && summaryPos && isCollapsed ? (
+                            <>
+                              <div
+                                data-testid={`workspace-timeline-project-bar-${lane.key}`}
+                                className={`absolute inset-y-1.5 min-w-2 overflow-hidden rounded-sm border ${getGanttTaskBarStateClass(summary.stateKind)}`}
+                                style={summaryPos}
+                                title={`${lane.name} · ${summaryScheduleText}`}
+                              >
+                                {summary.stateKind === "open" &&
+                                summary.progressPct > 0 ? (
+                                  <div
+                                    aria-hidden="true"
+                                    className="h-full bg-primary/25"
+                                    style={{ width: `${summary.progressPct}%` }}
+                                  />
+                                ) : null}
+                              </div>
+                              {lane.milestones.length === 0 &&
+                              summaryScheduleText ? (
+                                <span
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[11px] text-muted-foreground"
+                                  style={{
+                                    left: `calc(${summaryPos.left} + max(${summaryPos.width}, 0.5rem) + 0.5rem)`,
+                                  }}
+                                >
+                                  {summaryScheduleText}
+                                </span>
+                              ) : null}
+                              {lane.milestones.map(({ milestone }) => {
+                                const label = `${milestone.name} · ${formatCalendarDateShort(milestone.date)}`;
+                                return (
+                                  <span
+                                    key={milestone.id}
+                                    data-testid={`workspace-timeline-project-milestone-${milestone.id}`}
+                                    className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 text-xs leading-none text-primary"
+                                    style={{
+                                      left: getWorkspaceTimelineBarPosition(
+                                        milestone.date,
+                                        milestone.date,
+                                        from,
+                                        to,
+                                      ).left,
+                                    }}
+                                    title={label}
+                                  >
+                                    ◆<span className="sr-only">{label}</span>
+                                  </span>
+                                );
+                              })}
+                            </>
+                          ) : null}
+                          {summary && summaryPos && !isCollapsed ? (
+                            <div
+                              data-testid={`workspace-timeline-project-span-${lane.key}`}
+                              aria-hidden="true"
+                              className="pointer-events-none absolute top-1/2 h-1.5 min-w-1.5 -translate-y-1/2 rounded-full bg-primary/35"
+                              style={summaryPos}
+                            />
+                          ) : null}
                         </div>
                       </div>
-                    ))}
-                    {lane.milestones.length > 0 ? (
-                      <div className="flex min-h-9">
-                        <div
-                          className={`${RAIL_CLASS} flex items-center px-2 text-xs text-muted-foreground`}
-                        >
-                          {t("projectOverview:milestones.title")}
-                        </div>
-                        <div
-                          className="relative"
-                          style={{
-                            width: trackWidth,
-                            minHeight: `${1 + 1.25 * Math.max(...lane.milestones.map(({ line }) => line + 1))}rem`,
-                          }}
-                        >
-                          {lane.milestones.map(({ milestone, line }) => (
-                            <span
-                              key={milestone.id}
-                              className="absolute whitespace-nowrap text-xs text-muted-foreground"
+                      <CollapsiblePanel className="overflow-visible">
+                        {lane.items.map((item) => (
+                          <div key={item.id} className="flex min-h-9">
+                            <div
+                              className={`${RAIL_CLASS} flex items-center px-2`}
+                            >
+                              <Link
+                                className="truncate text-xs text-muted-foreground underline"
+                                to={routes.workItemDetail.path}
+                                params={{ key: item.key }}
+                              >
+                                {item.key} · {item.title}
+                                <span className="sr-only">
+                                  {`, ${describeSchedule(item, timeZone)}, ${t(
+                                    item.stateGroup === "completed"
+                                      ? "tasksExtra:calendar.stateDone"
+                                      : item.stateGroup === "cancelled"
+                                        ? "tasksExtra:calendar.stateCancelled"
+                                        : "tasksExtra:calendar.stateOpen",
+                                  )}`}
+                                </span>
+                              </Link>
+                            </div>
+                            <div
+                              className="relative min-w-0 flex-1"
                               style={{
-                                top: `${0.5 + 1.25 * line}rem`,
-                                left: getWorkspaceTimelineBarPosition(
-                                  milestone.date,
-                                  milestone.date,
-                                  from,
-                                  to,
-                                ).left,
+                                width: trackWidth,
+                                minWidth: trackWidth,
                               }}
                             >
-                              ◆ {milestone.name} ·{" "}
-                              {formatCalendarDateShort(milestone.date)}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-                  </CollapsiblePanel>
-                </Collapsible>
-              ))}
+                              <div
+                                className={`absolute inset-y-1.5 min-w-1.5 rounded-sm border ${getGanttTaskBarStateClass(item.stateGroup === "completed" ? "completed" : item.stateGroup === "cancelled" ? "cancelled" : "open")}`}
+                                style={getWorkspaceTimelineBarPosition(
+                                  item.startDate,
+                                  item.dueDate,
+                                  from,
+                                  to,
+                                  timeZone,
+                                )}
+                                title={describeSchedule(item, timeZone)}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                        {lane.milestones.length > 0 ? (
+                          <div className="flex min-h-9">
+                            <div
+                              className={`${RAIL_CLASS} flex items-center px-2 text-xs text-muted-foreground`}
+                            >
+                              {t("projectOverview:milestones.title")}
+                            </div>
+                            <div
+                              className="relative min-w-0 flex-1"
+                              style={{
+                                width: trackWidth,
+                                minWidth: trackWidth,
+                                minHeight: `${1 + 1.25 * Math.max(...lane.milestones.map(({ line }) => line + 1))}rem`,
+                              }}
+                            >
+                              {lane.milestones.map(({ milestone, line }) => (
+                                <span
+                                  key={milestone.id}
+                                  className="absolute whitespace-nowrap text-xs text-muted-foreground"
+                                  style={{
+                                    top: `${0.5 + 1.25 * line}rem`,
+                                    left: getWorkspaceTimelineBarPosition(
+                                      milestone.date,
+                                      milestone.date,
+                                      from,
+                                      to,
+                                    ).left,
+                                  }}
+                                >
+                                  ◆ {milestone.name} ·{" "}
+                                  {formatCalendarDateShort(milestone.date)}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
+                      </CollapsiblePanel>
+                    </Collapsible>
+                  </div>
+                );
+              })}
             </div>
           </section>
         ) : null}
         {query.isFetchNextPageError ? (
-          <Alert variant="error" role="alert">
+          <Alert variant="error" role="alert" className="shrink-0">
             <AlertCircle className="size-4" />
             <AlertTitle>
               {t("tasksExtra:gantt.workspaceTimelineLoadFailed")}
@@ -607,7 +943,7 @@ export default function WorkspaceTimeline({
         ) : null}
         {query.hasNextPage ? (
           <Button
-            className="self-start"
+            className="shrink-0 self-start"
             variant="outline"
             disabled={query.isFetchingNextPage}
             onClick={() => void query.fetchNextPage()}

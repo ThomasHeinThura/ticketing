@@ -1752,6 +1752,183 @@ for (const viewport of [
   });
 }
 
+test("workspace timeline keeps dates fixed on vertical scroll, adjusts to off-screen project dates, and shows project summary timeline when collapsed", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message);
+  });
+  await installPerformanceApiFixture(page);
+  const day = (offset: number) =>
+    `${new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)}T00:00:00.000Z`;
+  const alpha = {
+    projectId: "project-alpha",
+    projectKey: "ALP",
+    projectName: "Alpha historical rollout",
+  };
+  const beta = {
+    projectId: "project-beta",
+    projectKey: "BET",
+    projectName: "Beta follow-up service",
+  };
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const body =
+      path === "/api/features/resolved" ||
+      path === `/api/workspaces/${WORKSPACE_ID}/features/resolved`
+        ? {
+            features: DEFAULT_RESOLVED_FEATURES.map((feature) =>
+              feature.key === "feature.timeline"
+                ? { ...feature, enabled: true }
+                : feature,
+            ),
+          }
+        : path === `/api/workspaces/${WORKSPACE_ID}/timeline`
+          ? {
+              items: [
+                ...Array.from({ length: 25 }, (_, index) => ({
+                  ...alpha,
+                  id: `alpha-${index}`,
+                  key: `ALP-${index + 1}`,
+                  title: `Historical checklist item ${index + 1}`,
+                  stateId: "state-open",
+                  stateGroup: index < 5 ? "completed" : "started",
+                  stateColor: null,
+                  startDate: day(-240),
+                  dueDate: day(-225),
+                  assigneeId: null,
+                  assigneeName: null,
+                })),
+                ...Array.from({ length: 20 }, (_, index) => ({
+                  ...beta,
+                  id: `beta-${index}`,
+                  key: `BET-${index + 1}`,
+                  title: `Later maintenance window ${index + 1}`,
+                  stateId: "state-open",
+                  stateGroup: index < 2 ? "completed" : "started",
+                  stateColor: null,
+                  startDate: day(-60),
+                  dueDate: day(-40),
+                  assigneeId: null,
+                  assigneeName: null,
+                })),
+              ],
+              milestones: [
+                {
+                  ...beta,
+                  id: "beta-milestone-1",
+                  name: "Beta review",
+                  date: day(-42),
+                },
+              ],
+              milestonesTruncated: false,
+              nextCursor: null,
+              outsideRangeCount: 0,
+              undatedCount: 0,
+            }
+          : null;
+    return body
+      ? route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          headers: jsonHeaders,
+          body: JSON.stringify(body),
+        })
+      : route.fallback();
+  });
+
+  await page.goto("/agent/timeline?scale=weeks");
+  const frame = page.getByTestId("workspace-timeline-scroll");
+  const axis = page.getByTestId("workspace-timeline-axis");
+  await expect(frame).toBeVisible();
+  await expect(axis).toBeVisible();
+  await expect(page.getByRole("link", { name: /^ALP-1 · / })).toBeVisible();
+
+  // All data is well before today, so initial load aligns to Project 1 instead of blank today space.
+  const initialAlphaSpan = page.getByTestId(
+    "workspace-timeline-project-span-ALP",
+  );
+  await expect(initialAlphaSpan).toBeInViewport();
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath("timeline-initial-alpha.png"),
+  });
+
+  // Scrolling vertically keeps the date axis pinned to the top edge of the scroll frame.
+  await frame.evaluate((element) => {
+    element.scrollTop = 450;
+  });
+  await page.waitForTimeout(50);
+  const frameBox = await frame.boundingBox();
+  const axisBox = await axis.boundingBox();
+  expect(frameBox).not.toBeNull();
+  expect(axisBox).not.toBeNull();
+  expect(Math.abs((axisBox?.y ?? 0) - (frameBox?.y ?? 0))).toBeLessThanOrEqual(
+    2,
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("timeline-sticky-scrolled.png"),
+  });
+
+  // Scrolling down into Project 2 adjusts horizontal scroll so Project 2's bar comes into view.
+  const beforeScrollLeft = await frame.evaluate(
+    (element) => element.scrollLeft,
+  );
+  const betaHeader = page.getByTestId("workspace-timeline-project-header-BET");
+  await frame.evaluate((element) => {
+    const target = element.querySelector(
+      '[data-testid="workspace-timeline-project-header-BET"]',
+    );
+    if (!target) throw new Error("Beta header missing");
+    // Move scrollTop so Project 2 becomes the top-most lane under the 32px sticky date axis.
+    const alphaSection =
+      target.parentElement?.parentElement?.previousElementSibling;
+    element.scrollTop =
+      alphaSection instanceof HTMLElement
+        ? alphaSection.offsetHeight + 8
+        : element.scrollHeight;
+  });
+  await page.waitForTimeout(50);
+  await expect(betaHeader).toBeVisible();
+  const afterScrollLeft = await frame.evaluate((element) => element.scrollLeft);
+  expect(afterScrollLeft).toBeGreaterThan(beforeScrollLeft);
+  await expect(
+    page.getByTestId("workspace-timeline-project-span-BET"),
+  ).toBeInViewport();
+
+  // Collapsing Project 2 hides its task links while keeping its summary timeline bar & milestone visible.
+  await page.getByRole("button", { name: /Beta follow-up service/ }).click();
+  await expect(page.getByRole("link", { name: /^BET-1 · / })).toHaveCount(0);
+  await expect(
+    page.getByTestId("workspace-timeline-project-bar-BET"),
+  ).toBeInViewport();
+  await expect(
+    page.getByTestId("workspace-timeline-project-milestone-beta-milestone-1"),
+  ).toBeInViewport();
+  await page.screenshot({
+    path: testInfo.outputPath("timeline-collapsed-beta.png"),
+  });
+
+  // Jump to today brings the today marker line back into view.
+  await page.getByRole("button", { name: "Jump to today" }).click();
+  await expect(page.getByTestId("workspace-timeline-today")).toBeInViewport();
+
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
 function timelineWorkItem(date: string) {
   return {
     id: "timeline-one-day",
