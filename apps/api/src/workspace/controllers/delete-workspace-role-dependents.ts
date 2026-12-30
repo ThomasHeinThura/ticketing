@@ -6,7 +6,15 @@ import { customFieldTable } from "../../database/migration-schema";
 import { retireImportProjectTargets } from "../../imports/project-retention";
 import { queueAttachmentObjectsForWorkspaces } from "../../utils/attachment-object-queue";
 import { isLockNotAvailable } from "../../utils/is-lock-not-available";
-import { lockWorkspaceProjectsForDeletion } from "../deletion.repository";
+import {
+  clearWorkspaceProjectParents,
+  deleteWorkspaceAutomations,
+  deleteWorkspaceNotificationDigests,
+  deleteWorkspacePreProjectDependents,
+  deleteWorkspaceSlaPolicies,
+  deleteWorkspaceSubmissions,
+  lockWorkspaceProjectsForDeletion,
+} from "../deletion.repository";
 
 type WorkspaceDeletionTransaction = Parameters<
   Parameters<DatabaseInstance["transaction"]>[0]
@@ -272,22 +280,7 @@ export async function deleteWorkspaceRoleDependents(
   // 7. Submissions and request types (`submission` restricts `work_item` and
   // `request_type_version`; `request_type_version` and `request_type` restrict
   // `project`, `work_item_type`, and `sla_policy`).
-  const workspaceRequestTypeIds = tx
-    .select({ id: schema.requestTypeTable.id })
-    .from(schema.requestTypeTable)
-    .where(inArray(schema.requestTypeTable.workspaceId, ids));
-  const workspaceWorkItemIds = tx
-    .select({ id: schema.workItemTable.id })
-    .from(schema.workItemTable)
-    .where(inArray(schema.workItemTable.workspaceId, ids));
-  await tx
-    .delete(schema.submissionTable)
-    .where(
-      or(
-        inArray(schema.submissionTable.requestTypeId, workspaceRequestTypeIds),
-        inArray(schema.submissionTable.workItemId, workspaceWorkItemIds),
-      ),
-    );
+  await deleteWorkspaceSubmissions(tx, ids);
   await tx
     .delete(schema.requestTypeVersionTable)
     .where(inArray(schema.requestTypeVersionTable.workspaceId, ids));
@@ -295,10 +288,11 @@ export async function deleteWorkspaceRoleDependents(
     .delete(schema.requestTypeTable)
     .where(inArray(schema.requestTypeTable.workspaceId, ids));
 
-  // 8. Custom fields scoped to the workspace.
+  // 8. Custom fields, templates, organisation defaults, snapshots, and workspace defaults.
   await tx
     .delete(customFieldTable)
     .where(inArray(customFieldTable.workspaceId, ids));
+  await deleteWorkspacePreProjectDependents(tx, ids);
 
   // 9. Work items and projects (`work_item.parent_id` self-FK and `project.parent_id`
   // self-FK are ON DELETE RESTRICT; `work_item` restricts `state`, `work_item_type`,
@@ -321,34 +315,16 @@ export async function deleteWorkspaceRoleDependents(
     tx,
     importProjectIds.map((row) => row.id),
   );
+  await clearWorkspaceProjectParents(tx, ids);
   await tx
     .delete(schema.projectTable)
     .where(inArray(schema.projectTable.workspaceId, ids));
 
-  // 10. SLA goals, policy versions, and policies (`sla_goal` restricts
-  // `sla_policy_version` and `work_item_type`; `sla_policy.active_version_id`
-  // restricts `sla_policy_version`; `sla_policy_version` restricts `sla_policy`
-  // and `service_calendar`).
-  await tx
-    .delete(schema.slaGoalTable)
-    .where(inArray(schema.slaGoalTable.workspaceId, ids));
-  await tx
-    .update(schema.slaPolicyTable)
-    .set({ activeVersionId: null })
-    .where(
-      and(
-        inArray(schema.slaPolicyTable.workspaceId, ids),
-        isNotNull(schema.slaPolicyTable.activeVersionId),
-      ),
-    );
-  await tx
-    .delete(schema.slaPolicyVersionTable)
-    .where(inArray(schema.slaPolicyVersionTable.workspaceId, ids));
-  await tx
-    .delete(schema.slaPolicyTable)
-    .where(inArray(schema.slaPolicyTable.workspaceId, ids));
-
-  // 11. Work item types, state templates, and workspace-scoped roles.
+  // 10. SLA policies, notification digests, automations, work item types,
+  // state templates, and workspace-scoped roles.
+  await deleteWorkspaceSlaPolicies(tx, ids);
+  await deleteWorkspaceNotificationDigests(tx, ids);
+  await deleteWorkspaceAutomations(tx, ids);
   await tx
     .delete(schema.workItemTypeTable)
     .where(inArray(schema.workItemTypeTable.workspaceId, ids));

@@ -1898,6 +1898,13 @@
 			"when": 1798306800000,
 			"tag": "0270_report_effective_created_index",
 			"breakpoints": true
+		},
+		{
+			"idx": 271,
+			"version": "7",
+			"when": 1798609410316,
+			"tag": "0271_workspace_delete_sla_immutability",
+			"breakpoints": true
 		}
 	]
 }
