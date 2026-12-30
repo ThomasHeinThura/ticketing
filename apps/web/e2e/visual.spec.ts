@@ -8445,9 +8445,12 @@ test("portal home screen @visual", async ({ page }) => {
     page.getByRole("link", { name: "Visual rollout", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Average first response")).toBeVisible();
-  // The lazy shell is ready: navigation and the top bar have both painted.
+  // The lazy shell is ready: navigation, project selector, and the top bar have painted.
   await expect(
     page.getByRole("link", { name: "Dashboard", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Project: All projects" }),
   ).toBeVisible();
   await expect(page.getByText("Get help", { exact: true })).toBeVisible();
   await expect(page).toHaveScreenshot("portal-home.png", {

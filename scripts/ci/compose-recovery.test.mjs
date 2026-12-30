@@ -288,7 +288,7 @@ test("production restore verifies a cached configured image before starting it",
   }
 });
 
-test("production cold restore defaults omitted TASKDESK_IMAGE_TAG to v2.2.0", () => {
+test("production cold restore defaults omitted TASKDESK_IMAGE_TAG to v2.2.1", () => {
   const f = fixture();
   try {
     const result = f.run(
@@ -301,7 +301,7 @@ test("production cold restore defaults omitted TASKDESK_IMAGE_TAG to v2.2.0", ()
       },
     );
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.calls, /cosign verify .*--annotations tag=v2\.2\.0/);
+    assert.match(result.calls, /cosign verify .*--annotations tag=v2\.2\.1/);
     assert.match(result.calls, /up -d --wait taskdesk/);
   } finally {
     f.close();
