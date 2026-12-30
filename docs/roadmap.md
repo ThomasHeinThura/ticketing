@@ -1,6 +1,6 @@
 # Roadmap — linear backlog
 
-**Current (30 Dec 2026).** **`v2.2.1` release candidate is merged on `main` (`feaf3baae`, `migrations=271`) and verified on Local SIT and Technexus UAT** (6 PRs: `#1549`, `#1563`–`#1567`; see [status](status.md)). All 7 planned `v2.2.1` items shipped (including `#1566` and `#1567` UI/WCAG 2.5.3 fixes caught on Local SIT and UAT).
+**Current (30 Dec 2026).** **`v2.2.1` is released and live on Local SIT, Technexus UAT, and Production** from `087138a5b` (`#1568`, Release run `52643008477`, signed multi-arch digest `ghcr.io/thomasheinthura/taskdesk@sha256:e7ea7c4fd10d1d82093427f0abd824199b983f8fca9dffbc776325399ec81b27`, `migrations=271`, zero new schema migrations; 6 code PRs: `#1549`, `#1563`–`#1567` plus `#1568`; see [status](status.md)). All 7 planned `v2.2.1` items shipped (including `#1566` and `#1567` UI/WCAG 2.5.3 fixes caught on Local SIT and UAT).
 
 **Post-`v2.2.1` backlog:**
 

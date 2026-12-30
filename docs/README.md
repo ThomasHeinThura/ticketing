@@ -1,6 +1,6 @@
 # TaskDesk: current direction
 
-**30 December 2026:** **`v2.2.1` release candidate is merged on `main` (`feaf3baae`, `migrations=271`) and verified on Local SIT and Technexus UAT** (6 PRs: `#1549`, `#1563`–`#1567`), ready to tag signed `v2.2.1` and promote to Production. **`v2.2.0`** (`79cc10b54`, signed multi-arch digest `sha256:1c43e7dc5174a2435c92249292fcd82754cb8f232242c7e0a864c78712434a51`) remains live on Production until upgraded. See [status](status.md) and [roadmap](roadmap.md).
+**30 December 2026:** **`v2.2.1` is released and live on Local SIT, Technexus UAT, and Production** from `087138a5b` (`#1568`, Release run `52643008477`, signed multi-arch digest `ghcr.io/thomasheinthura/taskdesk@sha256:e7ea7c4fd10d1d82093427f0abd824199b983f8fca9dffbc776325399ec81b27`, `migrations=271`, zero new schema migrations; 6 code PRs: `#1549`, `#1563`–`#1567`). See [status](status.md) and [roadmap](roadmap.md).
 
 | Read | Purpose |
 | --- | --- |
