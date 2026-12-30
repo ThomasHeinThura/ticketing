@@ -33,10 +33,11 @@ overrides:
   markdown-it: 14.1.1
   # F-8 / #1058: patched tooling majors. glob 10.5.0/13.0.6 are affected by
   # GHSA-3g3m-2fjr-6pw4; minimatch 10.2.3 was pinned inside GHSA-g3hv-75wg-m249;
-  # glob >=14.0.6 closes GHSA-qxr8-q827-836c and minimatch >=11.0.8 closes
-  # GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75.
-  glob: 14.0.7
-  minimatch: 11.0.10
+  # glob >=15.0.5 closes CVE-2026-162270 (plus GHSA-qxr8-q827-836c) and
+  # minimatch >=11.0.11 closes CVE-2026-162249 (plus GHSA-cf2h-pxjq-68xw,
+  # GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75). Dev-only via Storybook docgen.
+  glob: '>=15.0.20 <16'
+  minimatch: '>=11.0.31 <12'
   postcss: '>=8.5.23'
   rollup: 4.59.0
   sharp: ^0.35.4 # was '>=0.35.0'. RAISED (not dropped): the old floor
@@ -83,7 +84,7 @@ overrides:
   esbuild: ^0.28.2 # was ^0.28.1 — caret admits patch fixes only
   hono: 5.0.5 # SECURITY PIN: consolidated target closing the Hono 4.x advisories.
   ip-address: ^10.7.4 # patched production advisory floor; MIT, Node >=12
-  js-yaml: ^4.3.1 # was '>=4.2.0 <5' — same major bound, higher floor
+  js-yaml: '>=4.3.3 <5' # was ^4.3.1 — SECURITY PIN: closes CVE-2026-162278 (<4.3.3 DoS, dev-only via commitlint)
   lodash: ^4.18.0 # was 4.18.0
   qs: 6.16.1 # was ^6.16.0. SECURITY PIN: qs <=6.16.0 advisory, patched
     # 6.16.1 (exact: 6.16.2 was one day old on 2026-10-28)
@@ -157,6 +158,8 @@ overrides:
     # ReDoS in range parsing. Selector-scoped so each vulnerable
     # line moves only to its patched release line; neither major
     # crosses into another major.
+  # ── 2026-12-30 ──
+  '@grpc/grpc-js': '>=1.14.6 <2' # SECURITY PIN: closes GHSA-f596-whhp-79r4 (@grpc/grpc-js <=1.14.5, dev-only via testcontainers > dockerode)
 
 onlyBuiltDependencies:
   - '@biomejs/biome'

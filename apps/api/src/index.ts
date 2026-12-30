@@ -2908,7 +2908,10 @@ export function createApp(
             ws.close(1007, "invalid frame");
             return;
           }
-          if (nativeConnection) void handleNativeFrame(nativeConnection, raw);
+          if (nativeConnection)
+            void handleNativeFrame(nativeConnection, raw).catch(() =>
+              logRealtimeFailure(),
+            );
         },
         onClose() {
           removeNativeConnection(nativeConnection);

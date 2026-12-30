@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as localFactorService from "../../../apps/api/src/auth/local-factor-service";
 import { createApp, createNodeServer } from "../../../apps/api/src/index";
 import { renderObservabilityMetrics } from "../../../apps/api/src/instance/observability/runtime";
+import * as nativeWorkItemRealtime from "../../../apps/api/src/ws/native-work-item-realtime";
 
 // The local-factor rejection test needs an authenticated caller without a database;
 // the control flag keeps every other test on the real authentication path.
@@ -339,5 +340,58 @@ describe("WebSocket upgrade contract", () => {
     expect(
       (await upgradeMetric("rejected", "origin_mismatch")) - beforeOrigin,
     ).toBe(0);
+  });
+
+  it("logs realtime.failure without an unhandledRejection when handleNativeFrame rejects", async () => {
+    const records = captureStdoutLogs();
+    const rejections: unknown[] = [];
+    const onUnhandledRejection = (reason: unknown) => {
+      rejections.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandledRejection);
+    try {
+      authControl.mode = "authenticated";
+      vi.spyOn(localFactorService, "loadLocalFactorState").mockResolvedValue({
+        policy: { mode: "off", requiredRoleId: null },
+        required: false,
+        enabled: false,
+        setupCompleted: true,
+        personId: "person-1",
+        personSide: "staff",
+      });
+      vi.spyOn(
+        nativeWorkItemRealtime,
+        "handleNativeFrame",
+      ).mockRejectedValueOnce(new Error("simulated frame failure"));
+      process.env.TASKDESK_AGENT_URL = "http://localhost:5173";
+      const nodeServer = await startContractServer();
+      const socket = new WebSocket(websocketUrl(nodeServer.server, "/api/ws"), {
+        headers: {
+          host: "localhost:5173",
+          origin: "http://localhost:5173",
+        },
+      });
+      await new Promise<void>((resolve, reject) => {
+        socket.once("open", () => resolve());
+        socket.once("error", reject);
+      });
+      socket.send(JSON.stringify({ type: "ping" }));
+      await vi.waitFor(() => {
+        expect(
+          records.some(
+            (record) =>
+              record.messageKey === "realtime.failure" &&
+              record.level === 50 &&
+              record.result === "failed",
+          ),
+        ).toBe(true);
+      });
+      socket.close(1000, "done");
+      await closeCode(socket);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandledRejection);
+    }
   });
 });
