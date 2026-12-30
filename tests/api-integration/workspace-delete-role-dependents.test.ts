@@ -7,17 +7,24 @@
  * dependents explicitly (`deleteWorkspaceRoleDependents`); the RESTRICT FKs stay.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createServiceApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
-import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
+import {
+  apiKeyExtensionTable,
+  automationTable,
+  notificationDeliveryTable,
+  notificationDigestTable,
+  workItemTemplateTable,
+} from "../../apps/api/src/database/schema";
 import { encryptIdentityClientSecret } from "../../apps/api/src/identity/client-secret";
 import { createApp } from "../../apps/api/src/index";
 import deleteAccountData, {
   ERASURE_LOCK_TIMEOUT_MS,
 } from "../../apps/api/src/user/controllers/delete-account-data";
 import { ensureStaffPersonForUser } from "../../apps/api/src/utils/seed-internal-organisation";
+import { deleteWorkspaceSlaPolicies } from "../../apps/api/src/workspace/deletion.repository";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
@@ -1493,6 +1500,67 @@ describe("#734 account erasure and IdP-provisioned members", () => {
     ).toHaveLength(0);
   });
 
+  async function seedPublishedSlaPolicy(workspaceId: string, typeId: string) {
+    const [calendar] = await db
+      .insert(schema.serviceCalendarTable)
+      .values({
+        workspaceId,
+        name: `Calendar ${randomUUID().slice(0, 8)}`,
+        timezone: "UTC",
+        windows: {
+          mon: [{ from: 540, to: 1020 }],
+          tue: [{ from: 540, to: 1020 }],
+          wed: [{ from: 540, to: 1020 }],
+          thu: [{ from: 540, to: 1020 }],
+          fri: [{ from: 540, to: 1020 }],
+        },
+        holidays: [],
+      })
+      .returning();
+    if (!calendar) throw new Error("failed to seed service calendar");
+    const [policy] = await db
+      .insert(schema.slaPolicyTable)
+      .values({
+        workspaceId,
+        name: `SLA Policy ${randomUUID().slice(0, 8)}`,
+      })
+      .returning();
+    if (!policy) throw new Error("failed to seed SLA policy");
+    const [version] = await db
+      .insert(schema.slaPolicyVersionTable)
+      .values({
+        workspaceId,
+        policyId: policy.id,
+        number: 1,
+        calendarId: calendar.id,
+        atRiskThresholdPct: 80,
+        effectiveFrom: null,
+      })
+      .returning();
+    if (!version) throw new Error("failed to seed SLA policy version");
+    const goals = (["first_response", "resolution"] as const).flatMap(
+      (metric) =>
+        (["low", "medium", "high", "urgent"] as const).map((priority) => ({
+          workspaceId,
+          versionId: version.id,
+          metric,
+          workItemTypeId: typeId,
+          priority,
+          targetMinutes: 60,
+        })),
+    );
+    await db.insert(schema.slaGoalTable).values(goals);
+    await db
+      .update(schema.slaPolicyVersionTable)
+      .set({ effectiveFrom: new Date() })
+      .where(eq(schema.slaPolicyVersionTable.id, version.id));
+    await db
+      .update(schema.slaPolicyTable)
+      .set({ activeVersionId: version.id })
+      .where(eq(schema.slaPolicyTable.id, policy.id));
+    return { calendar, policy, version };
+  }
+
   it("refuses (409) deleting a workspace referenced by identity_connection.default_workspace_id (#731)", async () => {
     const { app, owner, workspaceId } = await createWorkspaceViaRoute(
       "IdP Default Workspace",
@@ -1535,5 +1603,301 @@ describe("#734 account erasure and IdP-provisioned members", () => {
         .from(schema.workspaceTable)
         .where(eq(schema.workspaceTable.id, workspaceId)),
     ).toHaveLength(1);
+  });
+
+  it("deletes a workspace holding a published SLA policy and all remaining ON DELETE RESTRICT dependents", async () => {
+    const { app, owner, workspaceId } = await createWorkspaceViaRoute(
+      "Published SLA Dependents Workspace",
+    );
+    const ownerPersonId = await personIdFor(owner.user.id);
+    const { project } = await createProjectFixture({ workspaceId });
+    const { project: childProject } = await createProjectFixture({
+      workspaceId,
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ parentId: project.id })
+      .where(eq(schema.projectTable.id, childProject.id));
+    const [workItemType] = await db
+      .insert(schema.workItemTypeTable)
+      .values({
+        workspaceId,
+        key: `sla-wit-${randomUUID().slice(0, 8)}`,
+        name: "Incident",
+        category: "service",
+      })
+      .returning();
+    if (!workItemType) throw new Error("failed to seed work item type");
+    const { calendar, policy, version } = await seedPublishedSlaPolicy(
+      workspaceId,
+      workItemType.id,
+    );
+    await db
+      .update(schema.workspaceTable)
+      .set({
+        defaultSlaPolicyId: policy.id,
+        defaultServiceCalendarId: calendar.id,
+      })
+      .where(eq(schema.workspaceTable.id, workspaceId));
+    await db
+      .update(schema.workItemTypeTable)
+      .set({ slaPolicyId: policy.id })
+      .where(eq(schema.workItemTypeTable.id, workItemType.id));
+
+    const [org] = await db
+      .insert(schema.organisationTable)
+      .values({
+        key: `org-${randomUUID().slice(0, 8)}`,
+        name: "Customer Org",
+        domain: [],
+        isInternal: false,
+      })
+      .returning();
+    if (!org) throw new Error("failed to seed organisation");
+    await db.insert(schema.organisationProjectDefaultTable).values({
+      organisationId: org.id,
+      workspaceId,
+      serviceCalendarId: calendar.id,
+      slaPolicyId: policy.id,
+    });
+    const opId = `op-${randomUUID().slice(0, 8)}`;
+    await db.insert(schema.organisationDeletionSnapshotTable).values({
+      organisationId: org.id,
+      operationId: opId,
+      generation: 1,
+      deletedAt: new Date(),
+      purgeAfter: new Date(Date.now() + 86_400_000),
+      priorActive: true,
+      priorPortalAccess: true,
+    });
+    await db.insert(schema.organisationDeletionProjectSnapshotTable).values({
+      operationId: opId,
+      organisationId: org.id,
+      projectId: project.id,
+      priorArchivedAt: null,
+      priorArchiveVersion: 1,
+      expectedArchiveVersion: 1,
+      archivedByOperation: false,
+    });
+    await db.insert(workItemTemplateTable).values({
+      workspaceId,
+      typeId: workItemType.id,
+      name: "Incident template",
+      title: "Incident",
+    });
+    const role = await createRole(workspaceId, "workspace");
+    await db.insert(automationTable).values({
+      workspaceId,
+      name: "Auto route",
+      trigger: "work_item.created",
+      effectiveRoleId: role.id,
+      createdBy: ownerPersonId,
+    });
+    const eventId = `evt-${randomUUID()}`;
+    await db.insert(schema.outboxTable).values({
+      eventId,
+      kind: "work_item.updated",
+      payload: {},
+      workspaceId,
+      organisationId: org.id,
+    });
+    const [digest] = await db
+      .insert(notificationDigestTable)
+      .values({
+        recipientPersonId: ownerPersonId,
+        channel: "notify.email",
+        workspaceId,
+        organisationId: org.id,
+        cadence: "hourly",
+        timezone: "UTC",
+        windowStartAt: new Date(),
+        windowEndAt: new Date(Date.now() + 3_600_000),
+      })
+      .returning();
+    if (!digest) throw new Error("failed to seed notification digest");
+    await db.insert(notificationDeliveryTable).values({
+      eventId,
+      recipientPersonId: ownerPersonId,
+      channel: "notify.email",
+      workspaceId,
+      organisationId: org.id,
+      dedupeKey: `dedupe-${randomUUID()}`,
+      digestId: digest.id,
+    });
+
+    const removal = await deleteWorkspaceThroughApproval(
+      app,
+      owner.cookie,
+      workspaceId,
+    );
+    expect(removal.requested.status).toBe(202);
+    expect(
+      removal.approved?.status,
+      await removal.approved?.clone().text(),
+    ).toBe(200);
+    expect(
+      await db
+        .select()
+        .from(schema.workspaceTable)
+        .where(eq(schema.workspaceTable.id, workspaceId)),
+    ).toHaveLength(0);
+    expect(
+      await db
+        .select()
+        .from(schema.slaPolicyVersionTable)
+        .where(eq(schema.slaPolicyVersionTable.id, version.id)),
+    ).toHaveLength(0);
+  });
+
+  it("erases a sole-member account whose workspace has a published SLA policy", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const [workItemType] = await db
+      .insert(schema.workItemTypeTable)
+      .values({
+        workspaceId: owner.workspace.id,
+        key: `erase-wit-${randomUUID().slice(0, 8)}`,
+        name: "Request",
+        category: "service",
+      })
+      .returning();
+    if (!workItemType) throw new Error("failed to seed work item type");
+    const { policy, version } = await seedPublishedSlaPolicy(
+      owner.workspace.id,
+      workItemType.id,
+    );
+
+    await deleteAccountData(owner.user.id);
+
+    expect(
+      await db
+        .select()
+        .from(schema.workspaceTable)
+        .where(eq(schema.workspaceTable.id, owner.workspace.id)),
+    ).toHaveLength(0);
+    expect(
+      await db
+        .select()
+        .from(schema.slaPolicyTable)
+        .where(eq(schema.slaPolicyTable.id, policy.id)),
+    ).toHaveLength(0);
+    expect(
+      await db
+        .select()
+        .from(schema.slaPolicyVersionTable)
+        .where(eq(schema.slaPolicyVersionTable.id, version.id)),
+    ).toHaveLength(0);
+  });
+
+  it("keeps published SLA policy versions, goals, and active pointers immutable on live workspaces", async () => {
+    const { workspaceId } = await createWorkspaceViaRoute(
+      "Immutable SLA Live Workspace",
+    );
+    await createProjectFixture({ workspaceId });
+    const [workItemType] = await db
+      .insert(schema.workItemTypeTable)
+      .values({
+        workspaceId,
+        key: `imm-wit-${randomUUID().slice(0, 8)}`,
+        name: "Incident",
+        category: "service",
+      })
+      .returning();
+    if (!workItemType) throw new Error("failed to seed work item type");
+    const { policy, version } = await seedPublishedSlaPolicy(
+      workspaceId,
+      workItemType.id,
+    );
+
+    const expectPgError = async (
+      fn: () => Promise<unknown>,
+      code: string,
+      pattern: RegExp,
+    ) => {
+      try {
+        await fn();
+        throw new Error("expected query to fail");
+      } catch (error) {
+        const pgError =
+          (error as { cause?: { code?: string; message?: string } }).cause ??
+          (error as { code?: string; message?: string });
+        expect(pgError.code).toBe(code);
+        expect(pgError.message ?? "").toMatch(pattern);
+      }
+    };
+
+    // 1. Direct DELETE of published version fails without GUC.
+    await expectPgError(
+      () =>
+        db
+          .delete(schema.slaPolicyVersionTable)
+          .where(eq(schema.slaPolicyVersionTable.id, version.id)),
+      "P0001",
+      /Published SLA policy versions are immutable/,
+    );
+    // 2. Direct DELETE of published version fails even with GUC set while parent sla_policy exists.
+    await expectPgError(
+      () =>
+        db.transaction(async (tx) => {
+          await tx.execute(
+            sql`SELECT set_config('taskdesk.workspace_delete_id', ${workspaceId}, true)`,
+          );
+          await tx
+            .delete(schema.slaPolicyVersionTable)
+            .where(eq(schema.slaPolicyVersionTable.id, version.id));
+        }),
+      "P0001",
+      /Published SLA policy versions are immutable/,
+    );
+    // 3. DELETE FROM sla_policy fails without GUC.
+    await expectPgError(
+      () =>
+        db
+          .delete(schema.slaPolicyTable)
+          .where(eq(schema.slaPolicyTable.id, policy.id)),
+      "P0001",
+      /Published SLA policy versions are immutable/,
+    );
+    // 4. DELETE FROM sla_policy fails even with GUC set while a project still exists.
+    await expectPgError(
+      () =>
+        db.transaction(async (tx) => {
+          await tx.execute(
+            sql`SELECT set_config('taskdesk.workspace_delete_id', ${workspaceId}, true)`,
+          );
+          await tx
+            .delete(schema.slaPolicyTable)
+            .where(eq(schema.slaPolicyTable.id, policy.id));
+        }),
+      "P0001",
+      /Published SLA policy versions are immutable/,
+    );
+    // 5. Direct DELETE of goal for a published version fails.
+    await expectPgError(
+      () =>
+        db
+          .delete(schema.slaGoalTable)
+          .where(eq(schema.slaGoalTable.versionId, version.id)),
+      "P0001",
+      /Goals for a published SLA policy version are immutable/,
+    );
+    // 6. Direct UPDATE clearing active_version_id fails.
+    await expectPgError(
+      () =>
+        db
+          .update(schema.slaPolicyTable)
+          .set({ activeVersionId: null })
+          .where(eq(schema.slaPolicyTable.id, policy.id)),
+      "P0001",
+      /An active SLA policy version cannot be cleared/,
+    );
+    // 7. Repository helper preserves P0001 (never masked by 25P02) while a project exists.
+    await expectPgError(
+      () =>
+        db.transaction(async (tx) => {
+          await deleteWorkspaceSlaPolicies(tx, [workspaceId]);
+        }),
+      "P0001",
+      /Published SLA policy versions are immutable/,
+    );
   });
 });
